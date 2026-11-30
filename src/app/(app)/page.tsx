@@ -16,8 +16,7 @@ import {
   isFase1, isFase2, isFase5,
 } from "@/lib/dashboard";
 import type { DelayMap } from "@/lib/delay";
-import { healthStatusFromIndex, pmHealthStatus, weightedEvm, vemCfg, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, HEALTH_CFG, VEM_RANGOS_TXT, type HealthStatus } from "@/lib/health";
-import { notasPorClase, partesEvm } from "@/lib/evmClase";
+import { healthStatusFromIndex, pmHealthStatus, vemCfg, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, HEALTH_CFG, VEM_RANGOS_TXT, type HealthStatus } from "@/lib/health";
 import { calcNpsFromRecords, npsCfg } from "@/lib/nps";
 import { REQ_ACTIVE_GRUPOS } from "@/lib/req";
 import { resumenPorClase } from "@/lib/claseCard";
@@ -33,7 +32,7 @@ import KpiModal from "@/components/KpiModal";
 import ReprocesoDetailModal from "@/components/ReprocesoDetailModal";
 import EntregaDetailModal from "@/components/EntregaDetailModal";
 import { colorIndicadorCku, computeKpi, kpiColorFor, metaConfirmacionAcumulada, ratioConfirmacion } from "@/lib/kpi";
-import { buildVpaActions } from "@/lib/vpaActions";
+import { colorDeTono, conteoVpaActions, evmDelEquipo, isHiddenFromControlTower, tonoEntregas, vpaActionsVisibles } from "@/lib/controlTower";
 import type { EnOnHold } from "@/lib/onHold";
 import WeeklyProgressChart from "@/components/WeeklyProgressChart";
 import NotificationsBell from "@/components/NotificationsBell";
@@ -42,17 +41,12 @@ import BuenasNoticias from "@/components/BuenasNoticias";
 import PmScoreboard, { playerPalette } from "@/components/PmScoreboard";
 import MetricCell from "@/components/MetricCell";
 import VpaPlayerCard from "@/components/VpaPlayerCard";
-import { buildBoardMaps, listPMs, pmLabel } from "@/lib/players";
+import { listPMs, pmLabel } from "@/lib/players";
 import { metodologiaActual, metodologiaPromedioActual, type MetodologiaMap } from "@/lib/metodologia";
 
 const INI_HEALTH_CFG = HEALTH_CFG;
 
-// Proyectos ocultos de la VISTA del Control Tower por decisión de negocio —
-// no se excluyen de ningún cálculo (Player/KPI, EVM, Beneficio, etc.), solo
-// de las listas/tarjetas que los muestran por nombre (Value Gate, la lista
-// de proyectos de su PM, VPA Actions).
-const HIDDEN_FROM_CONTROL_TOWER = ["PM-014"];
-const isHiddenFromControlTower = (boardName: string) => HIDDEN_FROM_CONTROL_TOWER.some((code) => boardName.startsWith(code));
+// Proyectos ocultos de la VISTA del Control Tower (PM-014): ver isHiddenFromControlTower en lib/controlTower.ts.
 
 export default function ControlTowerPage() {
   const { data, enPausa, loading, error } = useData();
@@ -142,35 +136,15 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
   } = useMemo(() => {
-  const reqProc = req.filter((r) => REQ_ACTIVE_GRUPOS.has(r.grupo));
-
-  // ── Board health map ──
+  // ── Board health map + VEM del equipo ──
   // SPI/CPI/Scope/EVM de cada board salen de la medición única de proyectos
   // (projectMetrics.ts — misma fórmula que el Status Card/reporte por proyecto
-  // y que /proyectos → "Ver cálculo"), vía boardHealthFromMetrics. `ac` (costo
-  // actual de Monday) no forma parte de esa medición única — sigue viniendo de
-  // calcBoardMetrics, la única fuente de ese dato.
-  const { boardHealthMap, boardCompleteMap } = buildBoardMaps(proj, projBoards, projItemBaselines);
-  const boardsWithHealth = projBoards.filter((b) => boardHealthMap.get(b.id)?.healthStatus !== null);
-
-  const allPMs = listPMs(ini, req);
-
-  // ── VEM del equipo ──
-  const teamIniHIs = allPMs
-    .map((pm) => calcIniPMHealth(pm, ini, calMap))
-    .filter((h) => h.total > 0)
-    .map((h) => h.index);
-  const teamIniHealth = teamIniHIs.length > 0 ? teamIniHIs.reduce((a, b) => a + b, 0) / teamIniHIs.length : null;
-
-  // Nota EVM del equipo: promedio PONDERADO de Iniciativas y de las Clases A, B y C (cada clase vale el
-  // promedio de sus Proyectos y PML, según Calidad & Cumplimiento → Clasificación; ver EVM_WEIGHTS /
-  // weightedEvm en lib/health.ts y partesEvm en lib/evmClase.ts).
-  const teamPartes = partesEvm(teamIniHealth, notasPorClase(
-    reqProc,
-    boardsWithHealth.map((board) => ({ board, healthIndex: boardHealthMap.get(board.id)?.healthIndex })),
-    clases,
-  ));
-  const teamVem = weightedEvm(teamPartes);
+  // y que /proyectos → "Ver cálculo"). La nota EVM del equipo es el promedio
+  // PONDERADO de Iniciativas y de las Clases A, B y C — compartida con la
+  // Reunión Diaria (ver evmDelEquipo en lib/controlTower.ts).
+  const { boardHealthMap, boardCompleteMap, allPMs, teamPartes, teamVem } = evmDelEquipo({
+    ini, req, proj, projBoards, projItemBaselines, calMap, clases,
+  });
   const vemPct = teamVem !== null ? Math.round(teamVem * 100) : null;
   // Estado del equipo = el de su nota EVM (el % de arriba) con los mismos umbrales que cada PM
   // (VEM_THRESHOLDS). Ya no es «el peor de los PMs»; sin nota queda «Sin datos».
@@ -296,11 +270,8 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   // Acciones que debe realizar el VPA, con visibilidad de su estado — toda la
   // lógica (qué steps de Proyecto / qué fases de REQ cuentan) vive en
   // lib/vpaActions.ts (pura, con test).
-  const vpaActions = buildVpaActions(proj, req).filter((a) => a.source !== "PM" || !isHiddenFromControlTower(a.title));
-  const vpaPending = vpaActions.filter((a) => !a.done);
-  const vgEnTiempo = vpaPending.filter((a) => a.estado === "EN TIEMPO").length;
-  const vgHoy      = vpaPending.filter((a) => a.estado === "PARA HOY").length;
-  const vgAtrasado = vpaPending.filter((a) => a.estado === "ATRASADO").length;
+  const vpaActions = vpaActionsVisibles(proj, req);
+  const { pendientes: vpaPending, enTiempo: vgEnTiempo, hoy: vgHoy, atrasado: vgAtrasado } = conteoVpaActions(vpaActions);
 
   // ── Cumplimiento de Entrega (tarjeta principal) ──
   // % REAL sin excusas: REQ cerrados + hitos ÚNICOS de Proyectos (por PMS ID — el
@@ -310,7 +281,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   // TODO atraso sin importar el responsable asignado. Players/KPI sí excusan por
   // responsable (ver calcEntregaStats, usada en calcPmMetrics y en la tarjeta de PM).
   const { onTime: entOn, late: entLate, total: entTotal, pct: entPct } = calcEntregaStatsRaw(req, proj, ini);
-  const entColor = entPct === null ? "#6b7280" : entPct >= 90 ? "var(--ok)" : entPct >= 75 ? "var(--warn)" : "var(--bad)";
+  const entColor = colorDeTono(tonoEntregas(entPct));
   const entLateRows = buildLateResponsibleRowsRaw(req, proj, projBoards, delays, ini);
 
   // ── Calidad de Entregas (Reproceso) ──
@@ -327,7 +298,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   // cualquier otra selección = 0; sin selección se ignora.
   const mainReprocesoStats = calcReprocesoStatsRaw(req, proj, reproceso, ini);
   const mainReprocesoPct = mainReprocesoStats.pct;
-  const mainRepColor = mainReprocesoPct === null ? "#6b7280" : mainReprocesoPct >= 90 ? "var(--ok)" : mainReprocesoPct >= 75 ? "var(--warn)" : "var(--bad)";
+  const mainRepColor = colorDeTono(tonoEntregas(mainReprocesoPct));
   const mainReprocesoRows = buildReprocesoRowsRaw(req, proj, projBoards, reproceso, ini);
 
   // ── KPI PMO ──

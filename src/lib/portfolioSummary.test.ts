@@ -198,6 +198,10 @@ describe("buildDelayRadar", () => {
     expect(radar[0].diasAtraso).toBe(diasPeor);
     expect(radar[0].diasAtraso).not.toBe(diasSumaIngenua); // no se suman los días en común
     expect(radar[0].diasAtraso).not.toBe(999);
+    // Para la Reunión Diaria: el peor entregable, desde cuándo (el Limit Date más antiguo) y su dueño (sin
+    // Responsible → el PM del proyecto).
+    expect(radar[0]).toMatchObject({ entregable: "Step A", owner: "Ana", nAtrasos: 2 });
+    expect(radar[0].desde?.getTime()).toBe(daysFromToday(-15).getTime());
   });
 
   it("sin atrasos de Fase 3 (aunque worstOverdueDays > 0) → el proyecto NO aparece en el radar", () => {

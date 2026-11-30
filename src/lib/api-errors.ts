@@ -48,6 +48,12 @@ export function apiError(err: unknown): NextResponse {
       return NextResponse.json({ error: "Esta reunión está en el calendario de otra persona: solo quien la agendó puede cambiarla o cancelarla" }, { status: 403 });
     case "google-evento-cambiado":
       return NextResponse.json({ error: "Alguien cambió este evento directo en Google Calendar. Ya se actualizó con lo que hay allá; revisa los datos y vuelve a intentar", codigo: "google-evento-cambiado" }, { status: 409 });
+    case "reunion-diaria-datos-invalidos":
+      return NextResponse.json({ error: "Falta el dato principal de la fila (título, atasco o solicitud)" }, { status: 400 });
+    case "reunion-diaria-item-no-encontrado":
+      return NextResponse.json({ error: "Esa fila de la Reunión Diaria ya no existe" }, { status: 404 });
+    case "reunion-diaria-informe-invalido":
+      return NextResponse.json({ error: "El informe de la reunión no es válido" }, { status: 400 });
     case "reunion-datos-invalidos":
       return NextResponse.json({ error: "Los datos de la reunión no son válidos" }, { status: 400 });
     case "google-no-configurado":

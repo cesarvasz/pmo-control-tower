@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   atrasoDetallesDe, attributionsDe, clasesDe, iso, metasImplementacionDe, metodologiaDe,
-  npsRecordsDe, onHoldDe, surveyDe, vpaDe, weeklySnapshotDe,
+  npsRecordsDe, onHoldDe, reunionDiaDe, reunionItemDe, surveyDe, vpaDe, weeklySnapshotDe,
 } from "@/lib/storeRows";
 import type { Tables } from "@/types/supabase";
 
@@ -152,5 +152,32 @@ describe("npsRecordsDe", () => {
       { answers: { nps: 9 }, pm: "Ana", invalidated: true, respondentEmail: "x@c807.com", submittedAt: T2_ISO, reqCode: "REQ-1", reqId: "R1", cku: "Javier", token: "t1" },
       { answers: { nps: 4 }, pm: "", invalidated: false, respondentEmail: "y@c807.com", submittedAt: T1_ISO, reqCode: "", reqId: "", cku: "", token: "sheet-7" },
     ]);
+  });
+});
+
+describe("Reunión Diaria", () => {
+  const fila = (o: Partial<Tables<"reunion_items">>): Tables<"reunion_items"> => ({
+    id: "u1", tipo: "atasco", datos: { atasco: " Sin ambiente ", desde: "2026-11-20" }, orden: 3, cerrado_at: null, cerrado_por: null,
+    creado_at: T1, creado_por: null, updated_at: T1, updated_by: null, ...o,
+  });
+
+  it("reunionItemDe normaliza los datos, pasa fechas a ISO y descarta tipos desconocidos", () => {
+    expect(reunionItemDe(fila({}))).toEqual({
+      id: "u1", tipo: "atasco", orden: 3, cerradoAt: null, cerradoPor: null, creadoAt: T1_ISO,
+      datos: { atasco: "Sin ambiente", proyecto: "", owner: "", desde: "2026-11-20", accion: "" },
+    });
+    expect(reunionItemDe(fila({ cerrado_at: T2, cerrado_por: "pmo@c807.com" }))).toMatchObject({ cerradoAt: T2_ISO, cerradoPor: "pmo@c807.com" });
+    expect(reunionItemDe(fila({ tipo: "otro" }))).toBeNull();
+  });
+
+  it("reunionDiaDe: una foto con forma inválida o de otra fecha cuenta como «sin cerrar»", () => {
+    const dia = (snapshot: unknown): Tables<"reunion_diaria"> => ({
+      fecha: "2026-11-25", informa: null, buenas_noticias: "", snapshot: snapshot as Tables<"reunion_diaria">["snapshot"],
+      cerrada_at: T2, cerrada_por: "a@c807.com", updated_at: T2, updated_by: null,
+    });
+    const valido = { version: 1, fecha: "2026-11-25", informa: "", buenasNoticias: "", buenasNoticiasDa: "", indicadores: [], prioridades: [], atascos: [], ayuda: [], generadoAt: T2_ISO };
+    expect(reunionDiaDe(dia(valido))).toMatchObject({ fecha: "2026-11-25", informa: "", informe: valido, cerradaAt: T2_ISO });
+    expect(reunionDiaDe(dia({ ...valido, fecha: "2026-11-24" })).informe).toBeNull();
+    expect(reunionDiaDe(dia(null)).informe).toBeNull();
   });
 });

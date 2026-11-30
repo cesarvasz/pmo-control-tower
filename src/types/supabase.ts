@@ -1021,6 +1021,78 @@ export type Database = {
         }
         Relationships: []
       }
+      reunion_diaria: {
+        Row: {
+          buenas_noticias: string
+          cerrada_at: string | null
+          cerrada_por: string | null
+          fecha: string
+          informa: string | null
+          snapshot: Json | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          buenas_noticias?: string
+          cerrada_at?: string | null
+          cerrada_por?: string | null
+          fecha: string
+          informa?: string | null
+          snapshot?: Json | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          buenas_noticias?: string
+          cerrada_at?: string | null
+          cerrada_por?: string | null
+          fecha?: string
+          informa?: string | null
+          snapshot?: Json | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      reunion_items: {
+        Row: {
+          cerrado_at: string | null
+          cerrado_por: string | null
+          creado_at: string
+          creado_por: string | null
+          datos: Json
+          id: string
+          orden: number
+          tipo: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          cerrado_at?: string | null
+          cerrado_por?: string | null
+          creado_at?: string
+          creado_por?: string | null
+          datos?: Json
+          id?: string
+          orden?: number
+          tipo: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          cerrado_at?: string | null
+          cerrado_por?: string | null
+          creado_at?: string
+          creado_por?: string | null
+          datos?: Json
+          id?: string
+          orden?: number
+          tipo?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       reuniones: {
         Row: {
           actualizado_at: string

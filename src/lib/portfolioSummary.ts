@@ -247,6 +247,14 @@ export interface DelayRadarRow {
   diasAtraso: number;
   responsable: string;            // rol dominante, o "Sin asignar" si nadie lo atribuyó
   actionItem: string;
+  /** Entregable con el peor atraso (el que da el action item). */
+  entregable: string;
+  /** Persona a cargo de ese entregable (columna "Responsible" de Monday), o el PM del proyecto si está vacía. */
+  owner: string;
+  /** Desde cuándo está atascado: el Limit Date más antiguo entre sus atrasos de Fase 3 (null si ninguno tiene fecha). */
+  desde: Date | null;
+  /** Cuántos entregables/hitos de Fase 3 están atrasados. */
+  nAtrasos: number;
 }
 
 export function buildDelayRadar(
@@ -289,7 +297,12 @@ export function buildDelayRadar(
       const responsable = top ? top[0] : "Sin asignar";
       const motivo = peor ? atrasoDetalles?.[peor.id]?.motivo : undefined;
       const actionItem = motivo || (peor ? `Quitar atasco "${peor.name}" (a cargo de ${peor.responsible || "sin asignar"}).` : `Atender: ${r.mainRisk.label}`);
-      return { boardId: r.boardId, code: r.code, name: r.name, diasAtraso, responsable, actionItem };
+      const fechas = atrasos.map((a) => a.deadline).filter((d): d is Date => d != null);
+      const desde = fechas.length > 0 ? new Date(Math.min(...fechas.map((d) => d.getTime()))) : null;
+      return {
+        boardId: r.boardId, code: r.code, name: r.name, diasAtraso, responsable, actionItem,
+        entregable: peor?.name ?? "", owner: peor?.responsible || board?.pm || r.pm || "", desde, nAtrasos: atrasos.length,
+      };
     })
     .filter((x): x is DelayRadarRow => x !== null)
     .sort((a, b) => b.diasAtraso - a.diasAtraso);

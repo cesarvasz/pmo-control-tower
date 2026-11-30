@@ -14,6 +14,9 @@ import { leerDocMetas } from "@/lib/implementaciones";
 import { leerOnHold } from "@/lib/onHold";
 import { esMesValido } from "@/lib/metodologia";
 import { leerCalifVpa, type VpaCalifs } from "@/lib/vpa";
+import {
+  esInformeValido, normalizarDatos, TIPOS_ITEM, type InformeReunion, type ReunionDia, type ReunionItem, type TipoItem,
+} from "@/lib/reunionDiaria";
 
 /** timestamptz de PostgREST ("2026-11-05T16:28:01.333+00:00") → ISO de JS ("…01.333Z"),
  *  el mismo formato que guardaba Firestore con `new Date().toISOString()`. */
@@ -265,4 +268,26 @@ export function ckuNpsRecordsDe(responses: Tables<"cku_survey_responses">[], sur
     });
   }
   return out;
+}
+
+// ── Reunión Diaria (/reunion-diaria) ──────────────────────────────────────
+
+/** Una fila de reunion_items → ReunionItem. Un tipo desconocido se descarta (null); los datos se normalizan
+ *  (ver normalizarDatos) para que una fila vieja o a medias nunca rompa la página. */
+export function reunionItemDe(r: Tables<"reunion_items">): ReunionItem | null {
+  if (!(TIPOS_ITEM as readonly string[]).includes(r.tipo)) return null;
+  const tipo = r.tipo as TipoItem;
+  return {
+    id: r.id, tipo, datos: normalizarDatos(tipo, r.datos), orden: r.orden,
+    cerradoAt: iso(r.cerrado_at) ?? null, cerradoPor: r.cerrado_por ?? null, creadoAt: iso(r.creado_at),
+  };
+}
+
+/** Una fila de reunion_diaria → ReunionDia. Una foto con forma inválida se trata como «sin cerrar». */
+export function reunionDiaDe(r: Tables<"reunion_diaria">): ReunionDia {
+  return {
+    fecha: r.fecha, informa: r.informa ?? "", buenasNoticias: r.buenas_noticias ?? "",
+    informe: esInformeValido(r.snapshot, r.fecha) ? (r.snapshot as unknown as InformeReunion) : null,
+    cerradaAt: iso(r.cerrada_at) ?? null, cerradaPor: r.cerrada_por,
+  };
 }

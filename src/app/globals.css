@@ -408,6 +408,17 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
   }
 }
 
+/* ── Reunión Diaria (/reunion-diaria): la hoja del informe se imprime en A4
+   horizontal con margen chico; puede ocupar más de una hoja. Cada tabla
+   procura no partirse y ninguna fila se corta a la mitad. La barra de
+   controles y los botones de edición llevan print:hidden. */
+@page reunion-diaria { size: A4 landscape; margin: 9mm; }
+@media print {
+  .reunion-hoja { page: reunion-diaria; font-size: 11px !important; }
+  .reunion-hoja tr { break-inside: avoid; }
+  .reunion-hoja .reunion-bloque { break-inside: avoid-page; }
+}
+
 /* ── Pestaña "Clonación de Files" (ROI): tipografía más grande para lectura
    ejecutiva. Scoped a .clonacion-report para no tocar el resto de la app. */
 .clonacion-report table.pmo { font-size: 1rem; }

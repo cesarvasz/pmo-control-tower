@@ -8,14 +8,15 @@ import type {
   DelayResponsible, MetaCliente, MetasImplementacionDoc, MetodologiaCalif, ObjetivoMes, OnHoldDoc,
   ProjItemBaseline, ReqBaseline, WeeklySnapshotDoc,
 } from "@/types";
-import type { Json } from "@/types/supabase";
+import type { Json, TablesInsert } from "@/types/supabase";
 import type { OnHoldTipo } from "@/lib/onHold";
 import type { VpaCalifs } from "@/lib/vpa";
 import { enTrozos, getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
 import {
   atrasoDetallesDe, attributionsDe, boardAlcancesDe, clasesDe, metasImplementacionDe, metodologiaDe,
-  onHoldDe, projItemBaselinesDe, reqBaselinesDe, vpaDe, weeklySnapshotDe,
+  onHoldDe, projItemBaselinesDe, reqBaselinesDe, reunionDiaDe, reunionItemDe, vpaDe, weeklySnapshotDe,
 } from "@/lib/storeRows";
+import { validarDatos, type InformeReunion, type ReunionDia, type ReunionItem, type TipoItem } from "@/lib/reunionDiaria";
 
 const db = getSupabaseAdmin;
 const ahora = () => new Date().toISOString();
@@ -249,4 +250,108 @@ export async function setBuenasNoticiasSuplente(semana: string, nombre: string |
   const limite = `${corte.getFullYear()}-${String(corte.getMonth() + 1).padStart(2, "0")}-${String(corte.getDate()).padStart(2, "0")}`;
   unwrap(await db().from("buenas_noticias_suplentes").delete().lt("semana", limite));
   return getBuenasNoticiasSuplentes();
+}
+
+// ── Reunión Diaria (/reunion-diaria) ──────────────────────────────────────
+// reunion_diaria: una fila por día (quién informa, buenas noticias y la foto del informe al cerrar).
+// reunion_items: Prioridades, Atascos manuales y «Necesito ayuda», que siguen vivos de un día al otro.
+
+export async function getReunionDia(fecha: string): Promise<ReunionDia | null> {
+  const r = unwrap(await db().from("reunion_diaria").select("*").eq("fecha", fecha).maybeSingle());
+  return r ? reunionDiaDe(r) : null;
+}
+
+/** Días con reunión cerrada (historial), del más reciente al más viejo. */
+export async function getReunionesCerradas(limite = 180): Promise<{ fecha: string; cerradaAt: string | null; cerradaPor: string | null }[]> {
+  const rows = unwrap(await db().from("reunion_diaria").select("fecha, cerrada_at, cerrada_por")
+    .not("cerrada_at", "is", null).order("fecha", { ascending: false }).limit(limite)) ?? [];
+  return rows.map((r) => ({ fecha: r.fecha, cerradaAt: r.cerrada_at, cerradaPor: r.cerrada_por }));
+}
+
+/** Quién informó en la reunión más reciente que lo tiene — se propone para un día nuevo. */
+export async function getUltimoInforma(): Promise<string> {
+  const r = unwrap(await db().from("reunion_diaria").select("informa")
+    .not("informa", "is", null).neq("informa", "").order("fecha", { ascending: false }).limit(1).maybeSingle());
+  return r?.informa ?? "";
+}
+
+/** Guarda quién informa y/o las buenas noticias del día (solo los campos que vienen). */
+export async function guardarReunionDia(fecha: string, cambios: { informa?: string; buenasNoticias?: string }, by: string): Promise<ReunionDia> {
+  const write: TablesInsert<"reunion_diaria"> = { fecha, updated_by: by, updated_at: ahora() };
+  if (cambios.informa !== undefined) write.informa = cambios.informa;
+  if (cambios.buenasNoticias !== undefined) write.buenas_noticias = cambios.buenasNoticias;
+  const r = unwrap(await db().from("reunion_diaria").upsert(write).select("*").single());
+  return reunionDiaDe(r!);
+}
+
+/** Cierra la reunión del día: guarda la foto del informe (si ya estaba cerrada, la reemplaza). */
+export async function cerrarReunionDia(fecha: string, informe: InformeReunion, by: string): Promise<ReunionDia> {
+  const t = ahora();
+  const r = unwrap(await db().from("reunion_diaria").upsert({
+    fecha, informa: informe.informa, buenas_noticias: informe.buenasNoticias, snapshot: informe as unknown as Json,
+    cerrada_at: t, cerrada_por: by, updated_by: by, updated_at: t,
+  }).select("*").single());
+  return reunionDiaDe(r!);
+}
+
+/** Las filas vivas más las completadas desde `desdeIso` (el historial de completados reciente; los días
+ *  anteriores a su cierre todavía las muestran). */
+export async function getReunionItems(desdeIso: string): Promise<ReunionItem[]> {
+  const rows = await selectAll((a, b) => db().from("reunion_items").select("*")
+    .or(`cerrado_at.is.null,cerrado_at.gte."${desdeIso}"`).order("orden").order("creado_at").range(a, b));
+  return rows.map(reunionItemDe).filter((x): x is ReunionItem => x !== null);
+}
+
+async function getReunionItemRow(id: string) {
+  const r = unwrap(await db().from("reunion_items").select("*").eq("id", id).maybeSingle());
+  if (!r) throw new Error("reunion-diaria-item-no-encontrado");
+  return r;
+}
+
+/** Agrega una fila al final de su tabla. `datos` ya viene validado (validarDatos). */
+export async function crearReunionItem(tipo: TipoItem, datos: unknown, by: string): Promise<ReunionItem> {
+  const ult = unwrap(await db().from("reunion_items").select("orden").eq("tipo", tipo)
+    .order("orden", { ascending: false }).limit(1).maybeSingle());
+  const r = unwrap(await db().from("reunion_items").insert({
+    tipo, datos: datos as Json, orden: (ult?.orden ?? 0) + 1, creado_por: by, updated_by: by,
+  }).select("*").single());
+  return reunionItemDe(r!)!;
+}
+
+/** Reemplaza los datos de una fila (se validan según su tipo). */
+export async function editarReunionItem(id: string, raw: unknown, by: string): Promise<ReunionItem> {
+  const actual = await getReunionItemRow(id);
+  const datos = validarDatos(actual.tipo as TipoItem, raw);
+  const r = unwrap(await db().from("reunion_items").update({ datos: datos as unknown as Json, updated_by: by, updated_at: ahora() })
+    .eq("id", id).select("*").single());
+  return reunionItemDe(r!)!;
+}
+
+/** Marca una fila como completada (sale de la lista desde hoy y queda en el historial con quién y cuándo)
+ *  o la reabre (vuelve a la lista). */
+export async function completarReunionItem(id: string, completado: boolean, by: string): Promise<void> {
+  await getReunionItemRow(id);
+  const t = ahora();
+  unwrap(await db().from("reunion_items").update({
+    cerrado_at: completado ? t : null, cerrado_por: completado ? by : null, updated_by: by, updated_at: t,
+  }).eq("id", id));
+}
+
+/** Borra una fila del todo (no queda en el historial). Las fotos de reuniones ya cerradas no cambian. */
+export async function eliminarReunionItem(id: string): Promise<void> {
+  await getReunionItemRow(id);
+  unwrap(await db().from("reunion_items").delete().eq("id", id));
+}
+
+/** Sube (-1) o baja (+1) una fila viva dentro de su tabla; renumera el orden de esa tabla 1..n. */
+export async function moverReunionItem(id: string, direccion: -1 | 1, by: string): Promise<void> {
+  const actual = await getReunionItemRow(id);
+  const vivos = unwrap(await db().from("reunion_items").select("id, orden").eq("tipo", actual.tipo).is("cerrado_at", null)
+    .order("orden").order("creado_at")) ?? [];
+  const i = vivos.findIndex((v) => v.id === id);
+  const j = i + direccion;
+  if (i < 0 || j < 0 || j >= vivos.length) return;
+  [vivos[i], vivos[j]] = [vivos[j], vivos[i]];
+  await Promise.all(vivos.map((v, k) => (v.orden === k + 1 ? null
+    : db().from("reunion_items").update({ orden: k + 1, updated_by: by, updated_at: ahora() }).eq("id", v.id).then(unwrap))));
 }
