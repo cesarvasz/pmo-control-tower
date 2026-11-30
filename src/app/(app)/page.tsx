@@ -32,7 +32,10 @@ import KpiModal from "@/components/KpiModal";
 import ReprocesoDetailModal from "@/components/ReprocesoDetailModal";
 import EntregaDetailModal from "@/components/EntregaDetailModal";
 import { colorIndicadorCku, computeKpi, kpiColorFor, metaConfirmacionAcumulada, ratioConfirmacion } from "@/lib/kpi";
-import { colorDeTono, conteoVpaActions, evmDelEquipo, isHiddenFromControlTower, tonoEntregas, vpaActionsVisibles } from "@/lib/controlTower";
+import {
+  avanceRoi, colorDeTono, conteoVpaActions, evmDelEquipo, isHiddenFromControlTower, META_CONFIRMACION_ROI_ANUAL, metaRoiALaFecha,
+  tonoAvanceRoi, tonoEntregas, vpaActionsVisibles,
+} from "@/lib/controlTower";
 import type { EnOnHold } from "@/lib/onHold";
 import WeeklyProgressChart from "@/components/WeeklyProgressChart";
 import NotificationsBell from "@/components/NotificationsBell";
@@ -577,20 +580,17 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
               const max = Math.max(funnelStages[0].value, 1);
 
               // Confirmación (ROI): ya NO es un paso del funnel — es una barra de
-              // PROGRESO contra la meta "a la fecha": la meta ANUAL ($250k, ver
-              // META_CONFIRMACION_ROI_ANUAL) dividida en 12 y multiplicada por los
-              // MESES COMPLETOS que ya pasaron del año (el mes en curso no cuenta,
-              // todavía no cierra) — así se compara contra cómo deberíamos ir hoy,
-              // no contra el total del año. El semáforo (semaforoPct) y el % se
-              // calculan sobre ESE resultado, no sobre los $250k completos.
-              const mesesCompletos = today().getMonth(); // Enero=0 ⇒ en Octubre (9) ya pasaron 9 meses (Ene–Sep)
-              const metaAFecha = (META_CONFIRMACION_ROI_ANUAL / 12) * mesesCompletos;
+              // PROGRESO contra la meta "a la fecha": la meta ANUAL ($250k) dividida en
+              // 12 y multiplicada por los MESES COMPLETOS que ya pasaron del año (ver
+              // metaRoiALaFecha en lib/controlTower.ts, la misma que usa la Reunión
+              // Diaria). El semáforo (tonoAvanceRoi) y el % se calculan sobre ESA meta.
+              const { meses: mesesCompletos, meta: metaAFecha } = metaRoiALaFecha();
               // Sin dato todavía (cargando o fallo): ni monto, ni %, ni semáforo — un $0 en rojo
               // se leería como «no hemos confirmado nada».
               const confirmacionListo = confirmacionRoi != null;
               const confirmacionValue = confirmacionRoi ?? 0;
-              const confirmacionPct = metaAFecha > 0 ? confirmacionValue / metaAFecha : (confirmacionValue > 0 ? 2 : 0);
-              const confirmacionColor = confirmacionListo ? semaforoPct(confirmacionPct) : "var(--text-muted)";
+              const confirmacionPct = avanceRoi(confirmacionValue, metaAFecha);
+              const confirmacionColor = confirmacionListo ? HEX_AVANCE_ROI[tonoAvanceRoi(confirmacionPct)] : "var(--text-muted)";
 
               return (
                 <>
@@ -718,20 +718,8 @@ const PROJ_HEALTH_COLOR: Record<string, string> = {
   "off-track": "#ef4444",
 };
 
-/** Meta ANUAL de Confirmación (ROI) del Pipeline — se prorratea a "meta a la
- *  fecha" según los meses completos transcurridos del año (ver la tarjeta
- *  Pipeline), que es contra lo que se mide el avance real. */
-const META_CONFIRMACION_ROI_ANUAL = 250_000;
-
-/** Semáforo por % de avance contra la meta (ya prorrateada por el caller):
- *  rojo por debajo de 25%, amarillo 25–60%, verde 60–100%, y rojo otra vez
- *  por encima de 100% (dato fuera de rango esperado). */
-function semaforoPct(pct: number): string {
-  if (pct > 1) return "#ef4444";
-  if (pct >= 0.6) return "#10b981";
-  if (pct >= 0.25) return "#f59e0b";
-  return "#ef4444";
-}
+/** Colores de la barra de Confirmación (ROI) por tono del avance (tonoAvanceRoi, lib/controlTower.ts). */
+const HEX_AVANCE_ROI = { ok: "#10b981", warn: "#f59e0b", bad: "#ef4444" } as const;
 
 /** Un pendiente (unidad/step no Done) de un proyecto o PML del Value Gate —
  *  lo que se ve al hacer clic en una fila (ver ValueGatePendingModal). Para

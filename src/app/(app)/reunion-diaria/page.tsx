@@ -1,22 +1,24 @@
 "use client";
 
 // Reunión Diaria PMO — el informe de la reunión de cada mañana con los datos que ya tiene la app.
-//  · Hoy: en vivo. Indicadores (iguales al Control Tower), prioridades, atascos (los del Radar de Atascos +
-//    los agregados a mano) y «Necesito ayuda». Quien tiene edit_reunion_diaria escribe y, al terminar,
+//  · Hoy: en vivo. Indicadores (iguales al Control Tower), prioridades y atascos (los del Radar de Atascos +
+//    los agregados a mano). Quien tiene edit_reunion_diaria escribe (todo se guarda solo) y, al terminar,
 //    «Cierra la reunión»: se guarda la foto del informe de ese día.
+//  · Quien lo informa: quien tiene la semana en la rotación de Buenas noticias; con «Backups» se elige quién
+//    lo cubre un día de la semana actual (se guarda por día).
 //  · Días anteriores: la foto guardada al cerrar, de solo lectura, para volver a verla o imprimirla.
 //  · Cada fila escrita a mano se «Completa» (sale de la lista desde hoy y queda en el historial de abajo, con
 //    los días en que estuvo; se puede reabrir) o se «Elimina» (se borra del todo).
 // Imprimir / PDF: la hoja sale en A4 horizontal (globals.css, @page reunion-diaria), sin los controles.
 // Toda la lógica está en lib/reunionDiaria.ts; lo que se escribe se guarda vía /api/reunion-diaria.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/context/DataContext";
 import { authedFetch } from "@/lib/api";
 import { fmtDateWithWeekday, mondayOfWeek, parseYMD, today, ymd } from "@/lib/business";
-import { asignacionDeSemana } from "@/lib/buenasNoticias";
+import { asignacionDeSemana, NOMBRES_BUENAS_NOTICIAS } from "@/lib/buenasNoticias";
 import {
-  armarInforme, historialCompletados, opcionesDeEnlace, principalDe,
+  armarInforme, diasDeLaSemana, fmtDiaMesAnio, historialCompletados, opcionesDeEnlace, principalDe, quienInforma,
   type DatosPorTipo, type InformeReunion, type ReunionDia, type ReunionItem, type TipoItem,
 } from "@/lib/reunionDiaria";
 import { splitBoardName } from "@/lib/proj";
@@ -28,7 +30,14 @@ import InformeReunionHoja from "@/components/reunion/InformeReunionHoja";
 import FilaReunionModal from "@/components/reunion/FilaReunionModal";
 
 interface Cerrada { fecha: string; cerradaAt: string | null; cerradaPor: string | null }
-interface EstadoServidor { dia: ReunionDia | null; items: ReunionItem[]; cerradas: Cerrada[]; ultimoInforma: string; puedeEditar: boolean }
+interface EstadoServidor {
+  dia: ReunionDia | null; items: ReunionItem[]; cerradas: Cerrada[];
+  /** Backups de «Quien lo informa» de la semana: { «YYYY-MM-DD»: nombre }. */
+  backups: Record<string, string>;
+  puedeEditar: boolean;
+}
+/** Pausa al escribir las Buenas noticias antes de guardarlas. */
+const ESPERA_GUARDAR_MS = 800;
 
 export default function ReunionDiariaPage() {
   const { data, loading, error, refresh } = useData();
@@ -98,22 +107,19 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   const [cargaErr, setCargaErr] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [accionErr, setAccionErr] = useState("");
-  // Borradores de lo que se escribe en la hoja; se guardan al salir del campo.
-  const [informa, setInforma] = useState("");
+  // Borrador de las Buenas noticias (se guarda solo, ver más abajo).
   const [bn, setBn] = useState("");
   const [modal, setModal] = useState<{ tipo: TipoItem; id: string | null } | null>(null);
   const [confirmarCierre, setConfirmarCierre] = useState(false);
   const [verFoto, setVerFoto] = useState(false);
+  const [verBackups, setVerBackups] = useState(false);
 
   // ── Carga del día ──
-  // `soloFilas`: tras guardar una fila no se pisan los borradores de «Quien lo informa» y Buenas noticias.
+  // `soloFilas`: tras guardar una fila no se pisa el borrador de Buenas noticias.
   const aplicar = useCallback((e: EstadoServidor, soloFilas: boolean) => {
     setSrv(e);
     setCerradas(e.cerradas);
-    if (!soloFilas) {
-      setInforma(e.dia?.informa || e.ultimoInforma || "");
-      setBn(e.dia?.buenasNoticias ?? "");
-    }
+    if (!soloFilas) setBn(e.dia?.buenasNoticias ?? "");
   }, []);
   const cargar = useCallback(async (f: string, soloFilas = false) => aplicar(await pedirDia(f), soloFilas), [aplicar]);
   useEffect(() => {
@@ -135,7 +141,8 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   useEffect(() => { pedirRoi(false); }, [pedirRoi]);
   const cargarRoi = () => { setRoi({ estado: "cargando", valor: null }); pedirRoi(true); };
 
-  // ── Quién da las buenas noticias hoy (rotación de la portada) ──
+  // ── Quien lo informa: el que tiene la semana en la rotación de Buenas noticias (con su suplente de la
+  //    semana, si lo hay) o el backup de ese día ──
   const [suplentes, setSuplentes] = useState<Record<string, string>>({});
   useEffect(() => {
     authedFetch("/api/buenas-noticias")
@@ -143,14 +150,16 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
       .then((d: { suplentes: Record<string, string> }) => setSuplentes(d.suplentes))
       .catch(() => {});
   }, []);
-  const asignacion = asignacionDeSemana(mondayOfWeek(hoy), suplentes);
-  const buenasNoticiasDa = ymd(asignacion.dia) === hoyStr ? asignacion.asignado : "";
+  const titular = asignacionDeSemana(mondayOfWeek(hoy), suplentes).asignado;
+  const backups = useMemo(() => srv?.backups ?? {}, [srv]);
+  const informaHoy = quienInforma(titular, backups[hoyStr] ?? "");
 
   // ── Informe en vivo (la parte pesada se memoiza aparte de lo que se teclea) ──
   const base = useMemo(() => (srv && enVivo ? armarInforme({
-    data, confirmacionRoi: roi.valor, fecha, informa: "", buenasNoticias: "", buenasNoticiasDa, items: srv.items, hoy,
-  }) : null), [srv, enVivo, data, roi.valor, fecha, buenasNoticiasDa, hoy]);
-  const informeVivo: InformeReunion | null = base ? { ...base, informa, buenasNoticias: bn } : null;
+    data, confirmacionRoi: roi.valor, fecha, informa: "", buenasNoticias: "", items: srv.items, hoy,
+  }) : null), [srv, enVivo, data, roi.valor, fecha, hoy]);
+  const informeVivo: InformeReunion | null = base
+    ? { ...base, informa: informaHoy.nombre, informaCubreA: informaHoy.cubreA, buenasNoticias: bn } : null;
   const foto = srv?.dia?.informe ?? null;
   const mostrado = enVivo && !verFoto ? informeVivo : foto;
   const editable = !!srv?.puedeEditar && enVivo && !verFoto;
@@ -178,15 +187,40 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
     setOcupado(false);
   };
 
-  const guardarDia = (cambios: { informa?: string; buenasNoticias?: string }) => {
-    const guardado = srv?.dia;
-    if (cambios.informa !== undefined && cambios.informa === (guardado?.informa ?? "")) return;
-    if (cambios.buenasNoticias !== undefined && cambios.buenasNoticias === (guardado?.buenasNoticias ?? "")) return;
-    void conAviso(async () => {
-      const r = (await post({ accion: "dia", fecha, ...cambios })) as { dia: ReunionDia };
-      setSrv((s) => (s ? { ...s, dia: r.dia } : s));
+  // Buenas noticias: se guardan solas tras una pausa al escribir (y al salir del campo). Un guardado a la vez,
+  // para que un texto viejo no pise a uno nuevo.
+  const [estadoBn, setEstadoBn] = useState<"" | "guardando" | "guardado" | "error">("");
+  const bnCadena = useRef<Promise<void>>(Promise.resolve());
+  const bnGuardado = srv?.dia?.buenasNoticias ?? "";
+  const guardarBn = useCallback((texto: string) => {
+    bnCadena.current = bnCadena.current.then(async () => {
+      setEstadoBn("guardando");
+      try {
+        const r = (await post({ accion: "dia", fecha, buenasNoticias: texto })) as { dia: ReunionDia };
+        setSrv((s) => (s ? { ...s, dia: r.dia } : s));
+        setEstadoBn("guardado");
+      } catch (e) {
+        setAccionErr(e instanceof Error ? e.message : "No se pudieron guardar las Buenas noticias");
+        setEstadoBn("error");
+      }
     });
-  };
+  }, [post, fecha]);
+  useEffect(() => {
+    if (!editable || bn === bnGuardado) return;
+    const t = setTimeout(() => guardarBn(bn), ESPERA_GUARDAR_MS);
+    return () => clearTimeout(t);
+  }, [bn, bnGuardado, editable, guardarBn]);
+
+  // Backup de «Quien lo informa» para un día ("" = lo quita: informa el titular de la semana).
+  const guardarBackup = (dia: string, nombre: string) => void conAviso(async () => {
+    const r = (await post({ accion: "dia", fecha: dia, informa: nombre === titular ? "" : nombre })) as { dia: ReunionDia };
+    setSrv((s) => {
+      if (!s) return s;
+      const b = { ...s.backups };
+      if (r.dia.informa) b[dia] = r.dia.informa; else delete b[dia];
+      return { ...s, backups: b, dia: dia === fecha ? r.dia : s.dia };
+    });
+  });
 
   const accionFila = (body: Record<string, unknown>) => conAviso(async () => { await post(body); await cargar(fecha, true); });
 
@@ -283,23 +317,30 @@ Se borra del todo y no queda en el historial de completados. Si ya se resolvió,
             edicion={editable ? {
               ocupado,
               informa: (
-                <>
-                  <input
-                    value={informa} onChange={(e) => setInforma(e.target.value)} onBlur={() => guardarDia({ informa: informa.trim() })}
-                    list="reunion-nombres" maxLength={120} placeholder="Nombre"
-                    className="rounded-md px-2 py-1 text-[0.85rem] outline-none" style={{ ...estiloCampoHoja, width: 200 }}
-                    aria-label="Quien lo informa"
-                  />
-                  <datalist id="reunion-nombres">{nombres.map((n) => <option key={n} value={n} />)}</datalist>
-                </>
+                <span className="inline-flex flex-wrap items-center gap-2">
+                  <span style={{ color: INK, fontWeight: 600 }}>{informaHoy.nombre || "—"}</span>
+                  {informaHoy.cubreA && <span style={{ color: "#6b7280", fontSize: 11 }}>(backup de {informaHoy.cubreA})</span>}
+                  <button type="button" onClick={() => setVerBackups(true)}
+                    className="rounded-md border px-2 py-0.5 text-[0.72rem] font-semibold"
+                    style={{ borderColor: "#c9cbc6", color: "#2a78d6", background: "#ffffff" }}
+                    title="Quién informa cada día de esta semana; elige un backup si alguien lo cubre un día">
+                    Backups ▾
+                  </button>
+                </span>
               ),
               buenasNoticias: (
-                <textarea
-                  value={bn} onChange={(e) => setBn(e.target.value)} onBlur={() => guardarDia({ buenasNoticias: bn })}
-                  rows={3} maxLength={4000} placeholder="Logros, entregas, reconocimientos…"
-                  className="w-full rounded-md px-2 py-1.5 text-[0.85rem] outline-none" style={estiloCampoHoja}
-                  aria-label="Buenas noticias"
-                />
+                <>
+                  <textarea
+                    value={bn} onChange={(e) => setBn(e.target.value)} onBlur={() => { if (bn !== bnGuardado) guardarBn(bn); }}
+                    rows={3} maxLength={4000} placeholder="Logros, entregas, reconocimientos…"
+                    className="w-full rounded-md px-2 py-1.5 text-[0.85rem] outline-none" style={estiloCampoHoja}
+                    aria-label="Buenas noticias"
+                  />
+                  <div className="text-right" style={{ fontSize: 10.5, color: estadoBn === "error" ? "#dc2626" : "#6b7280" }}>
+                    {bn !== bnGuardado ? (estadoBn === "guardando" ? "Guardando…" : "Cambios sin guardar…")
+                      : estadoBn === "error" ? "No se pudo guardar" : estadoBn === "guardado" ? "✓ Guardado" : "Se guarda solo"}
+                  </div>
+                </>
               ),
               onAgregar: (tipo) => setModal({ tipo, id: null }),
               onEditar: (tipo, id) => setModal({ tipo, id }),
@@ -372,16 +413,73 @@ Se borra del todo y no queda en el historial de completados. Si ya se resolvió,
       {modal && (
         <FilaReunionModal
           tipo={modal.tipo}
+          id={modal.id}
           inicial={modal.id ? ((itemDe(modal.id)?.datos ?? null) as DatosPorTipo[TipoItem] | null) : null}
           opcionesEnlace={opciones}
           nombres={nombres}
           proyectos={proyectos}
-          onClose={() => setModal(null)}
-          onGuardar={async (datos) => {
-            await post(modal.id ? { accion: "editar", id: modal.id, datos } : { accion: "crear", tipo: modal.tipo, datos });
-            await cargar(fecha, true);
+          onGuardar={async (datos, id) => {
+            const r = (await post(id ? { accion: "editar", id, datos } : { accion: "crear", tipo: modal.tipo, datos })) as { item: ReunionItem };
+            return r.item.id;
+          }}
+          onClose={() => {
+            setModal(null);
+            cargar(fecha, true).catch((e) => setAccionErr(e instanceof Error ? e.message : "No se pudo recargar la reunión"));
           }}
         />
+      )}
+
+      {verBackups && (
+        <Modal open onClose={() => setVerBackups(false)} width={520} label="Quien lo informa">
+          <div className="flex items-start justify-between border-b px-6 py-4" style={{ borderColor: "var(--border)" }}>
+            <div>
+              <div className="text-[1rem] font-bold text-[var(--text-primary)]">Quien lo informa · semana del {fmtDiaMesAnio(mondayOfWeek(hoy))}</div>
+              <div className="mt-0.5 text-[0.78rem] text-[var(--text-muted)]">
+                Esta semana le toca a <b className="text-[var(--text-secondary)]">{titular}</b> (rotación de Buenas noticias). Si alguien lo cubre un día, elígelo como backup.
+              </div>
+            </div>
+            <button onClick={() => setVerBackups(false)} className="shrink-0 rounded-lg px-2 py-1.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]" aria-label="Cerrar">✕</button>
+          </div>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-6 py-4">
+            {diasDeLaSemana(hoy).map((dd) => {
+              const q = quienInforma(titular, backups[dd.fecha] ?? "");
+              const pasado = dd.fecha < hoyStr;
+              const esHoy = dd.fecha === hoyStr;
+              return (
+                <div key={dd.fecha} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2"
+                  style={{ borderColor: "var(--border)", borderLeft: `3px solid ${esHoy ? "var(--ok)" : q.cubreA ? "var(--warn)" : "var(--border)"}`, opacity: pasado ? 0.6 : 1 }}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[0.85rem] font-semibold capitalize text-[var(--text-primary)]">{fmtDateWithWeekday(dd.dia)}</span>
+                      {esHoy && <span className="rounded-full px-1.5 py-0.5 text-[0.62rem] font-bold uppercase leading-none" style={{ color: "var(--ok)", background: "var(--ok-bg)" }}>Hoy</span>}
+                      {dd.asueto && <span className="rounded-full px-1.5 py-0.5 text-[0.62rem] font-bold uppercase leading-none" style={{ color: "var(--text-muted)", background: "var(--bg-hover)" }}>Asueto</span>}
+                    </div>
+                    <div className="text-[0.85rem] text-[var(--text-secondary)]">
+                      {q.nombre}
+                      {q.cubreA && <span className="ml-1.5 text-[0.75rem] text-[var(--text-muted)]">(backup de {q.cubreA})</span>}
+                    </div>
+                  </div>
+                  {srv?.puedeEditar && !pasado && (
+                    <select
+                      value={q.nombre} disabled={ocupado}
+                      onChange={(e) => guardarBackup(dd.fecha, e.target.value)}
+                      className="shrink-0 rounded-lg border px-2 py-1 text-[0.8rem] outline-none disabled:opacity-50"
+                      style={{ background: "var(--bg-surface)", borderColor: "var(--border)", color: "var(--text-primary)" }}
+                      aria-label={`Quién informa el ${fmtDateWithWeekday(dd.dia)}`}
+                    >
+                      <option value={titular}>{titular} (le toca)</option>
+                      {NOMBRES_BUENAS_NOTICIAS.filter((n) => n !== titular).map((n) => <option key={n} value={n}>{n} · backup</option>)}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="border-t px-6 py-3 text-[0.72rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>
+            El backup solo cambia ese día; el resto de la semana sigue informando {titular}. Para cambiar a quien le toca toda la semana, usa «Buenas noticias» en el Control Tower.
+            {accionErr && <div className="mt-1" style={{ color: "var(--bad)" }}>{accionErr}</div>}
+          </div>
+        </Modal>
       )}
 
       {confirmarCierre && (
@@ -390,7 +488,7 @@ Se borra del todo y no queda en el historial de completados. Si ya se resolvió,
             {cierreHoy?.cerradaAt ? "Volver a cerrar la reunión" : "Cerrar la reunión de hoy"}
           </div>
           <div className="px-6 py-4 text-[0.88rem] text-[var(--text-secondary)]">
-            Se guarda la foto del informe tal como se ve ahora (indicadores, prioridades, atascos y solicitudes) para
+            Se guarda la foto del informe tal como se ve ahora (quién informa, indicadores, prioridades y atascos) para
             volver a verlo o imprimirlo después desde el selector de días.
             {cierreHoy?.cerradaAt && <> La foto de las {horaDe(cierreHoy.cerradaAt)} se reemplaza.</>}
             {roi.estado === "error" && <div className="mt-2" style={{ color: "var(--warn)" }}>El Beneficio confirmado (ROI) no cargó: quedará como «—».</div>}

@@ -1,16 +1,17 @@
 "use client";
 
 // Hoja del informe de la Reunión Diaria PMO — el mismo formato del Excel/PDF de la reunión: Buenas noticias,
-// Indicadores críticos, Prioridades, Atascos y Necesito ayuda. Es una hoja "de papel": colores LITERALES (no
-// del tema) para que en pantalla, impresa y en PDF se vea igual con tema claro u oscuro (como el Status
-// Ejecutivo, ver lib/reportTheme.ts). Con `edicion` aparecen los controles para escribir (no se imprimen).
+// Indicadores críticos, Prioridades y Atascos. Es una hoja "de papel": colores LITERALES (no del tema) para
+// que en pantalla, impresa y en PDF se vea igual con tema claro u oscuro (como el Status Ejecutivo, ver
+// lib/reportTheme.ts). Con `edicion` aparecen los controles para escribir (no se imprimen).
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CRITICAL, GOOD, INK, INK_MUTED, INK_SEC, WARNING } from "@/lib/reportTheme";
 import {
-  ESTADO_INDICADOR_TXT, fmtDiaMesAnio, iniciales,
-  type AyudaFila, type EstadoIndicador, type InformeReunion, type TipoItem,
+  fmtDiaMesAnio, iniciales, textoEstado,
+  type EstadoIndicador, type IndicadorFila, type InformeReunion, type TipoItem,
 } from "@/lib/reunionDiaria";
+import { FUENTE_EVM_LABEL, HEALTH_CFG } from "@/lib/health";
 import { parseYMD } from "@/lib/business";
 
 const BARRA = "#1f2421";
@@ -30,10 +31,8 @@ function colorEstadoTexto(estado: string): string {
   return INK;
 }
 
-const COLOR_AYUDA: Record<AyudaFila["estado"], string> = { Abierto: CRITICAL, "En curso": AZUL };
-
 export interface EdicionInforme {
-  /** Campo de «Quien lo informa» (en pantalla; impreso va el texto). */
+  /** «Quien lo informa» con su botón de backups (en pantalla; impreso va el texto). */
   informa: ReactNode;
   /** Editor de Buenas noticias (en pantalla; impreso va el texto). */
   buenasNoticias: ReactNode;
@@ -66,18 +65,15 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
           {edicion ? (
             <>
               <span className="print:hidden">{edicion.informa}</span>
-              <span className="hidden print:inline">{informe.informa || "—"}</span>
+              <span className="hidden print:inline"><InformaTexto informe={informe} /></span>
             </>
-          ) : <span>{informe.informa || "—"}</span>}
+          ) : <span><InformaTexto informe={informe} /></span>}
         </div>
       </div>
 
       {/* Buenas noticias */}
       <Barra>Buenas noticias</Barra>
       <div className="mb-5 px-3 py-2.5" style={{ background: VERDE_SUAVE, border: `1px solid ${LINEA}`, borderTop: 0, minHeight: 56 }}>
-        {informe.buenasNoticiasDa && (
-          <div className="mb-1" style={{ fontSize: 11, color: INK_SEC }}>Hoy las da: <b style={{ color: INK }}>{informe.buenasNoticiasDa}</b></div>
-        )}
         {edicion ? (
           <>
             <div className="print:hidden">{edicion.buenasNoticias}</div>
@@ -90,26 +86,32 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Indicadores críticos PMO"
         columnas={[
-          { label: "Indicador", w: "24%" }, { label: "Sentido", w: "6%", center: true }, { label: "Meta", w: "7%", right: true },
-          { label: "Actual", w: "9%", right: true }, { label: "Estado", w: "13%" }, { label: "Detalle" },
+          { label: "Indicador", w: "22%" }, { label: "Sentido", w: "7%", center: true }, { label: "Meta", w: "9%", right: true },
+          { label: "Actual", w: "9%", right: true }, { label: "Estado", w: "11%" }, { label: "Detalle" },
         ]}
       >
-        {informe.indicadores.map((f) => (
-          <tr key={f.clave}>
-            <Td>{f.nombre}</Td>
-            <Td center>{f.sentido}</Td>
-            <Td right>{f.meta}</Td>
-            <Td right><b>{f.actual}</b></Td>
-            <Td>
-              {f.estado ? (
-                <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: COLOR_ESTADO[f.estado] }}>
-                  <span aria-hidden style={{ fontSize: 13 }}>●</span>{ESTADO_INDICADOR_TXT[f.estado]}
-                </span>
-              ) : <span style={{ color: INK_MUTED }}>—</span>}
-            </Td>
-            <Td muted>{f.detalle}</Td>
-          </tr>
-        ))}
+        {informe.indicadores.map((f) => {
+          const txt = textoEstado(f);
+          return (
+            <tr key={f.clave}>
+              <Td>{f.nombre}</Td>
+              <Td center><Sentido s={f.sentido} /></Td>
+              <Td right>{f.meta}</Td>
+              <Td right><b>{f.actual}</b></Td>
+              <Td>
+                {f.estado && txt ? (
+                  <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: COLOR_ESTADO[f.estado] }}>
+                    <span aria-hidden style={{ fontSize: 13 }}>●</span>{txt}
+                  </span>
+                ) : <span style={{ color: INK_MUTED }}>—</span>}
+              </Td>
+              <Td muted>
+                {f.detalle}
+                {f.afectan && f.estado && <BurbujaEvm fila={f} />}
+              </Td>
+            </tr>
+          );
+        })}
       </Tabla>
 
       {/* Prioridades */}
@@ -131,10 +133,12 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
             <Td center title={p.owner}>{iniciales(p.owner)}</Td>
             <Td>
               <span className="font-semibold" style={{ color: colorEstadoTexto(p.estado) }}>{p.estado}</span>
-              {p.automatica && <Marca title="Estado, % Avance y Próximo hito salen de los datos del proyecto/PML enlazado">auto</Marca>}
+              {p.automatica && p.estadoAuto && <Marca title="El Estado sale de la salud (EVM) del proyecto/PML enlazado. Si eliges uno en el formulario, se muestra el tuyo">auto</Marca>}
               {p.enlaceRoto && <Marca color={CRITICAL} title="El proyecto/PML enlazado ya no aparece (cerrado, On Hold o borrado): se muestran los datos escritos a mano">sin enlace</Marca>}
             </Td>
-            <Td right>{p.avance === null ? "" : `${p.avance}%`}</Td>
+            <Td right title={p.automatica ? (p.avanceAuto ? "% de avance del proyecto/PML enlazado" : "% escrito en el formulario") : undefined}>
+              {p.avance === null ? "" : `${p.avance}%`}
+            </Td>
             <Td>{p.proximoHito}</Td>
             <Td><TextoLibre texto={p.detalle} /></Td>
             {edicion && (
@@ -156,7 +160,8 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
         titulo="Atascos"
         columnas={[
           { label: "Atasco", w: "25%" }, { label: "Proyecto", w: "10%" }, { label: "Owner", w: "6%", center: true },
-          { label: "Desde", w: "9%" }, { label: "Días", w: "6%", right: true }, { label: "Acción / Escalamiento" },
+          { label: "Desde", w: "9%" }, { label: "Días", w: "6%", right: true },
+          { label: "Acción / Escalamiento", sub: "Acción · Responsable · Fecha" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("atasco"))}
@@ -187,63 +192,106 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
         ))}
       </Tabla>
 
-      {/* Necesito ayuda */}
-      <Tabla
-        titulo="Necesito ayuda"
-        columnas={[
-          { label: "Solicitud", w: "27%" }, { label: "Proceso", w: "8%" }, { label: "Responsable", w: "9%", center: true },
-          { label: "Fecha compromiso", w: "10%" }, { label: "Estado", w: "8%" }, { label: "Comentario" },
-        ]}
-        conAcciones={!!edicion}
-        onAgregar={edicion && (() => edicion.onAgregar("ayuda"))}
-        textoAgregar="Agregar solicitud"
-        vacio={informe.ayuda.length === 0 ? "Sin solicitudes de ayuda." : null}
-        ocupado={edicion?.ocupado}
-      >
-        {informe.ayuda.map((h) => (
-          <tr key={h.id}>
-            <Td><TextoLibre texto={h.solicitud} /></Td>
-            <Td>{h.proceso}</Td>
-            <Td center title={h.responsable}>{iniciales(h.responsable)}</Td>
-            <Td><span style={h.vencida ? { color: CRITICAL, fontWeight: 700 } : undefined}>{h.fechaCompromiso}</span></Td>
-            <Td><span className="font-semibold" style={{ color: COLOR_AYUDA[h.estado] }}>{h.estado}</span></Td>
-            <Td><TextoLibre texto={h.comentario} /></Td>
-            {edicion && (
-              <Acciones
-                ocupado={edicion.ocupado}
-                onEditar={() => edicion.onEditar("ayuda", h.id)}
-                onCompletar={() => edicion.onCompletar("ayuda", h.id)}
-                onEliminar={() => edicion.onEliminar("ayuda", h.id)}
-              />
-            )}
-          </tr>
-        ))}
-      </Tabla>
-
-      {/* Cerrado desde el día hábil anterior: hitos y entregables de los proyectos que pasaron a Done */}
-      <Tabla
-        titulo={`Cerrado desde el día hábil anterior${informe.cerradosDesde ? ` · ${informe.cerradosDesde}` : ""}`}
-        columnas={[
-          { label: "Proyecto", w: "12%" }, { label: "Hito / Entregable", w: "58%" }, { label: "Owner", w: "10%", center: true },
-          { label: "Fecha de cierre" },
-        ]}
-        vacio={(informe.cerradosRecientes ?? []).length === 0 ? "No se cerraron hitos ni entregables desde el día hábil anterior." : null}
-      >
-        {(informe.cerradosRecientes ?? []).map((l) => (
-          <tr key={l.id}>
-            <Td><b>{l.proyecto}</b></Td>
-            <Td><span style={{ color: GOOD, fontWeight: 700 }}>✓</span> {l.nombre}</Td>
-            <Td center title={l.owner}>{iniciales(l.owner)}</Td>
-            <Td>{l.fecha}</Td>
-          </tr>
-        ))}
-      </Tabla>
-
       <div className="mt-3" style={{ fontSize: 10.5, color: INK_MUTED, fontStyle: "italic" }}>
         Indicadores con los mismos números y colores del Control Tower. Informe al {fmtDiaMesAnio(generado)}{" "}
         {generado.toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit" })}.{pie ? ` ${pie}` : ""}
       </div>
     </div>
+  );
+}
+
+/** Quien lo informa; si ese día lo cubre un backup, a quién cubre. */
+function InformaTexto({ informe }: { informe: InformeReunion }) {
+  return (
+    <>
+      {informe.informa || "—"}
+      {informe.informaCubreA && <span style={{ color: INK_MUTED, fontSize: 11 }}> (backup de {informe.informaCubreA})</span>}
+    </>
+  );
+}
+
+/** Sentido del indicador como flecha gráfica: hacia arriba = mientras más, mejor; hacia abajo = mientras menos, mejor. */
+function Sentido({ s }: { s: "↑" | "↓" }) {
+  const arriba = s === "↑";
+  return (
+    <span title={arriba ? "Mayor es mejor" : "Menor es mejor"} aria-label={arriba ? "Mayor es mejor" : "Menor es mejor"}
+      className="inline-flex items-center justify-center rounded-full align-middle"
+      style={{ width: 22, height: 22, background: "#e8f0fb", color: AZUL, border: `1px solid ${AZUL}33` }}>
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden style={{ transform: arriba ? undefined : "rotate(180deg)" }}>
+        <path d="M8 1.5 14 8.2H10V14.5H6V8.2H2Z" fill="currentColor" />
+      </svg>
+    </span>
+  );
+}
+
+const COLOR_SALUD = { "on-track": GOOD, "in-risk": WARNING, "off-track": CRITICAL } as const;
+const pts = (n: number) => `−${n.toFixed(1)} pts`;
+
+/** Burbuja del Detalle del EVM: al hacer clic muestra los Proyectos, PML e Iniciativas que no están On Track,
+ *  con su PM, su nota y los puntos que le restan a la nota del equipo. No se imprime. */
+function BurbujaEvm({ fila }: { fila: IndicadorFila }) {
+  const [abierta, setAbierta] = useState(false);
+  const caja = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!abierta) return;
+    const fuera = (e: MouseEvent) => { if (caja.current && !caja.current.contains(e.target as Node)) setAbierta(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAbierta(false); };
+    document.addEventListener("mousedown", fuera);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", fuera); document.removeEventListener("keydown", esc); };
+  }, [abierta]);
+  const afectan = fila.afectan ?? [];
+  const otros = fila.restanOtros ?? 0;
+  return (
+    <span ref={caja} className="relative ml-1.5 inline-block align-middle print:hidden">
+      <button type="button" onClick={() => setAbierta((v) => !v)} aria-expanded={abierta}
+        className="inline-flex items-center gap-1 rounded-full px-2 py-px font-semibold"
+        style={{ fontSize: 10.5, color: afectan.length ? CRITICAL : GOOD, background: afectan.length ? "#fdecec" : "#e8f6ee", border: `1px solid ${afectan.length ? CRITICAL : GOOD}55` }}
+        title="Qué Proyectos, PML e Iniciativas le bajan la nota">
+        {afectan.length ? `${afectan.length} ${afectan.length === 1 ? "afecta" : "afectan"}` : "Todo On Track"} {abierta ? "▴" : "▾"}
+      </button>
+      {abierta && (
+        <div className="absolute right-0 top-full z-30 mt-1 rounded-lg p-3 text-left shadow-xl"
+          style={{ width: "min(560px, 86vw)", background: "#ffffff", color: INK, border: `1px solid ${LINEA}`, fontSize: 11.5 }}>
+          <div className="mb-1.5 font-bold" style={{ fontSize: 12 }}>Lo que le baja la nota EVM</div>
+          {afectan.length === 0 ? (
+            <div style={{ color: INK_SEC }}>Todo está On Track (≥ 95 %).</div>
+          ) : (
+            <div className="max-h-[320px] overflow-y-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr style={{ color: INK_SEC, fontSize: 10.5 }}>
+                    <th className="py-1 pr-2 text-left font-semibold">Proyecto / Iniciativa</th>
+                    <th className="py-1 pr-2 text-left font-semibold">PM</th>
+                    <th className="py-1 pr-2 text-right font-semibold">Nota</th>
+                    <th className="py-1 text-right font-semibold" title="Puntos que le quita a la nota del equipo (sobre 100)">Resta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {afectan.map((x) => (
+                    <tr key={`${x.tipo}:${x.id}`} style={{ borderTop: `1px solid ${LINEA}` }}>
+                      <td className="py-1 pr-2 align-top">
+                        <div className="font-semibold">{x.nombre}</div>
+                        <div style={{ color: INK_MUTED, fontSize: 10 }}>{x.tipo}{x.fuente !== "ini" ? ` · ${FUENTE_EVM_LABEL[x.fuente]}` : ""}</div>
+                      </td>
+                      <td className="py-1 pr-2 align-top">{x.pm || "—"}</td>
+                      <td className="whitespace-nowrap py-1 pr-2 text-right align-top font-semibold" style={{ color: COLOR_SALUD[x.estado] }}
+                        title={HEALTH_CFG[x.estado].label}>{x.nota}%</td>
+                      <td className="whitespace-nowrap py-1 text-right align-top font-semibold">{pts(x.resta)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {otros >= 0.05 && (
+            <div className="mt-1.5" style={{ color: INK_MUTED, fontSize: 10.5 }}>
+              Los demás (On Track, por debajo del 100 %) restan {pts(otros)} en total.
+            </div>
+          )}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -255,7 +303,7 @@ function Barra({ children }: { children: ReactNode }) {
   );
 }
 
-interface Columna { label: string; w?: string; center?: boolean; right?: boolean }
+interface Columna { label: string; w?: string; center?: boolean; right?: boolean; /** Leyenda chica bajo el título. */ sub?: string }
 
 function Tabla({ titulo, columnas, children, conAcciones, onAgregar, textoAgregar, vacio, ocupado }: {
   titulo: string; columnas: Columna[]; children: ReactNode; conAcciones?: boolean;
@@ -275,6 +323,7 @@ function Tabla({ titulo, columnas, children, conAcciones, onAgregar, textoAgrega
               <th key={c.label} className="px-2 py-1.5"
                 style={{ background: ENCABEZADO, border: `1px solid ${LINEA}`, fontWeight: 700, fontSize: 12, textAlign: c.center ? "center" : c.right ? "right" : "left" }}>
                 {c.label}
+                {c.sub && <div style={{ fontSize: 10, fontWeight: 500, color: INK_SEC, fontStyle: "italic" }}>{c.sub}</div>}
               </th>
             ))}
             {conAcciones && <th className="print:hidden" style={{ background: ENCABEZADO, border: `1px solid ${LINEA}` }} />}

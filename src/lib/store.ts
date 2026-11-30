@@ -253,8 +253,8 @@ export async function setBuenasNoticiasSuplente(semana: string, nombre: string |
 }
 
 // ── Reunión Diaria (/reunion-diaria) ──────────────────────────────────────
-// reunion_diaria: una fila por día (quién informa, buenas noticias y la foto del informe al cerrar).
-// reunion_items: Prioridades, Atascos manuales y «Necesito ayuda», que siguen vivos de un día al otro.
+// reunion_diaria: una fila por día (backup de quien informa, buenas noticias y la foto del informe al cerrar).
+// reunion_items: Prioridades y Atascos manuales, que siguen vivos de un día al otro.
 
 export async function getReunionDia(fecha: string): Promise<ReunionDia | null> {
   const r = unwrap(await db().from("reunion_diaria").select("*").eq("fecha", fecha).maybeSingle());
@@ -268,14 +268,15 @@ export async function getReunionesCerradas(limite = 180): Promise<{ fecha: strin
   return rows.map((r) => ({ fecha: r.fecha, cerradaAt: r.cerrada_at, cerradaPor: r.cerrada_por }));
 }
 
-/** Quién informó en la reunión más reciente que lo tiene — se propone para un día nuevo. */
-export async function getUltimoInforma(): Promise<string> {
-  const r = unwrap(await db().from("reunion_diaria").select("informa")
-    .not("informa", "is", null).neq("informa", "").order("fecha", { ascending: false }).limit(1).maybeSingle());
-  return r?.informa ?? "";
+/** Los backups de «Quien lo informa» entre dos fechas («YYYY-MM-DD», incluidas): { fecha: nombre }. Un día sin
+ *  backup (informa vacío) no sale: ese día informa quien tiene la semana (rotación de Buenas noticias). */
+export async function getReunionBackups(desde: string, hasta: string): Promise<Record<string, string>> {
+  const rows = unwrap(await db().from("reunion_diaria").select("fecha, informa")
+    .gte("fecha", desde).lte("fecha", hasta).not("informa", "is", null).neq("informa", "")) ?? [];
+  return Object.fromEntries(rows.map((r) => [r.fecha, r.informa ?? ""]));
 }
 
-/** Guarda quién informa y/o las buenas noticias del día (solo los campos que vienen). */
+/** Guarda el backup de quien informa ("" = lo quita) y/o las buenas noticias del día (solo los campos que vienen). */
 export async function guardarReunionDia(fecha: string, cambios: { informa?: string; buenasNoticias?: string }, by: string): Promise<ReunionDia> {
   const write: TablesInsert<"reunion_diaria"> = { fecha, updated_by: by, updated_at: ahora() };
   if (cambios.informa !== undefined) write.informa = cambios.informa;
@@ -284,11 +285,12 @@ export async function guardarReunionDia(fecha: string, cambios: { informa?: stri
   return reunionDiaDe(r!);
 }
 
-/** Cierra la reunión del día: guarda la foto del informe (si ya estaba cerrada, la reemplaza). */
+/** Cierra la reunión del día: guarda la foto del informe (si ya estaba cerrada, la reemplaza). La columna
+ *  informa (el backup del día) no se toca: quién informó queda en la foto. */
 export async function cerrarReunionDia(fecha: string, informe: InformeReunion, by: string): Promise<ReunionDia> {
   const t = ahora();
   const r = unwrap(await db().from("reunion_diaria").upsert({
-    fecha, informa: informe.informa, buenas_noticias: informe.buenasNoticias, snapshot: informe as unknown as Json,
+    fecha, buenas_noticias: informe.buenasNoticias, snapshot: informe as unknown as Json,
     cerrada_at: t, cerrada_por: by, updated_by: by, updated_at: t,
   }).select("*").single());
   return reunionDiaDe(r!);

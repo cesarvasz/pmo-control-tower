@@ -2,13 +2,13 @@
 // Reunión Diaria PMO (/reunion-diaria). El informe se arma en el cliente con los datos del dashboard
 // (lib/reunionDiaria.ts); aquí solo se guarda lo que escribe el PMO y la foto del día al cerrar.
 //
-// GET ?fecha=YYYY-MM-DD — página "reunion-diaria": el día (quién informa, buenas noticias, foto si se cerró),
-//   las filas vivas + las completadas en los 30 días previos (historial), las reuniones cerradas y si
-//   el usuario puede editar.
+// GET ?fecha=YYYY-MM-DD — página "reunion-diaria": el día (backup de quien informa, buenas noticias, foto si
+//   se cerró), los backups de la semana de esa fecha, las filas vivas + las completadas en los 30 días previos
+//   (historial), las reuniones cerradas y si el usuario puede editar.
 // POST { accion, ... } — acción edit_reunion_diaria:
-//   · "dia"         { fecha, informa?, buenasNoticias? }
+//   · "dia"         { fecha, informa?, buenasNoticias? }   informa = backup de ese día ("" = lo quita)
 //   · "cerrar"      { fecha, informe }            → guarda la foto (reemplaza si ya estaba cerrada)
-//   · "crear"       { tipo, datos }               → prioridad | atasco | ayuda
+//   · "crear"       { tipo, datos }               → prioridad | atasco
 //   · "editar"      { id, datos }
 //   · "completar"   { id, completado: boolean }   → sale de la lista desde hoy (queda en el historial), o reabrir
 //   · "eliminar"    { id }                        → la borra del todo
@@ -17,9 +17,10 @@
 import { NextResponse } from "next/server";
 import { requireAction, requirePage } from "@/lib/users";
 import {
-  cerrarReunionDia, completarReunionItem, crearReunionItem, editarReunionItem, eliminarReunionItem, getReunionDia,
-  getReunionItems, getReunionesCerradas, getUltimoInforma, guardarReunionDia, moverReunionItem,
+  cerrarReunionDia, completarReunionItem, crearReunionItem, editarReunionItem, eliminarReunionItem, getReunionBackups,
+  getReunionDia, getReunionItems, getReunionesCerradas, guardarReunionDia, moverReunionItem,
 } from "@/lib/store";
+import { mondayOfWeek, parseYMD, ymd } from "@/lib/business";
 import { esInformeValido, TIPOS_ITEM, validarDatos, type TipoItem } from "@/lib/reunionDiaria";
 import { apiError } from "@/lib/api-errors";
 
@@ -42,11 +43,13 @@ export async function GET(request: Request) {
     const desde = new Date(`${fecha}T00:00:00-06:00`);
     desde.setUTCDate(desde.getUTCDate() - DIAS_HISTORIAL);
     const desdeIso = desde.toISOString();
-    const [dia, items, cerradas, ultimo] = await Promise.all([
-      getReunionDia(fecha), getReunionItems(desdeIso), getReunionesCerradas(), getUltimoInforma(),
+    // Lunes a domingo de la semana de `fecha` (los backups de «Quien lo informa»).
+    const lunes = mondayOfWeek(parseYMD(fecha) ?? new Date());
+    const domingo = new Date(lunes); domingo.setDate(domingo.getDate() + 6);
+    const [dia, items, cerradas, backups] = await Promise.all([
+      getReunionDia(fecha), getReunionItems(desdeIso), getReunionesCerradas(), getReunionBackups(ymd(lunes), ymd(domingo)),
     ]);
-    const ultimoInforma = dia?.informa ? dia.informa : ultimo;
-    return NextResponse.json({ dia, items, cerradas, ultimoInforma, puedeEditar: !!me.permissions.actions.edit_reunion_diaria });
+    return NextResponse.json({ dia, items, cerradas, backups, puedeEditar: !!me.permissions.actions.edit_reunion_diaria });
   } catch (err) {
     return apiError(err);
   }

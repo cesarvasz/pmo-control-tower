@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import type { DashboardData, ProjBoard, ProjItem, ProjSubitem, ReqItem } from "@/types";
+import type { DashboardData, ReqItem } from "@/types";
 import {
-  armarInforme, ayudaDelDia, datosDePml, diasDesde, esInformeValido, estadoNps, historialCompletados, iniciales,
-  indicadoresCriticos, itemVisibleEl, logrosRecientes, normalizarDatos, principalDe, resolverPrioridades, validarDatos,
-  type ReunionItem,
+  armarInforme, datosDePml, diasDeLaSemana, diasDesde, esInformeValido, estadoNps, historialCompletados, iniciales,
+  indicadoresCriticos, itemVisibleEl, normalizarDatos, principalDe, quienInforma, resolverPrioridades, textoEstado,
+  validarDatos, type ReunionItem,
 } from "./reunionDiaria";
 import { businessDays } from "./business";
 
@@ -29,23 +29,16 @@ describe("normalizarDatos / validarDatos", () => {
     });
   });
 
-  it("prioridad: el avance se acota a 0–100 y el enlace solo acepta proyecto o pml con id", () => {
-    const p = normalizarDatos("prioridad", { titulo: "VOLT", avance: "130", enlace: { tipo: "proyecto", id: "b1" } });
-    expect(p).toMatchObject({ titulo: "VOLT", avance: 100, enlace: { tipo: "proyecto", id: "b1" } });
+  it("prioridad: el avance se acota a 0–100, el enlace solo acepta proyecto o pml con id y ya no hay Próximo hito manual", () => {
+    const p = normalizarDatos("prioridad", { titulo: "VOLT", avance: "130", enlace: { tipo: "proyecto", id: "b1" }, proximoHito: "viejo" });
+    expect(p).toEqual({ titulo: "VOLT", owner: "", enlace: { tipo: "proyecto", id: "b1" }, estado: "", avance: 100, detalle: "" });
     expect(normalizarDatos("prioridad", { titulo: "x", avance: "", enlace: { tipo: "otro", id: "b1" } })).toMatchObject({ avance: null, enlace: null });
-  });
-
-  it("ayuda: estado desconocido (o el viejo «Cerrado») → Abierto; fechas mal escritas → vacías", () => {
-    expect(normalizarDatos("ayuda", { solicitud: "Campo", estado: "Listo", fechaCompromiso: "25/11/2026" }))
-      .toMatchObject({ estado: "Abierto", fechaCompromiso: "" });
-    expect(normalizarDatos("ayuda", { solicitud: "Campo", estado: "Cerrado" }).estado).toBe("Abierto");
-    expect(normalizarDatos("ayuda", { solicitud: "Campo", estado: "En curso" }).estado).toBe("En curso");
   });
 
   it("validarDatos exige el campo principal de cada tipo", () => {
     expect(() => validarDatos("prioridad", { titulo: "  " })).toThrow("reunion-diaria-datos-invalidos");
     expect(() => validarDatos("atasco", {})).toThrow("reunion-diaria-datos-invalidos");
-    expect(() => validarDatos("ayuda", { solicitud: "Ayuda" })).not.toThrow();
+    expect(() => validarDatos("atasco", { atasco: "Sin ambiente" })).not.toThrow();
   });
 });
 
@@ -69,7 +62,7 @@ describe("historialCompletados", () => {
         id: "a", cerradoAt: new Date(2026, 10, 24, 9).toISOString(), cerradoPor: "pmo@c807.com",
       }),
       // agregada y completada el mismo día → 1 día
-      item("ayuda", { solicitud: "Pruebas LA", proceso: "AH" }, {
+      item("prioridad", { titulo: "Pruebas LA", owner: "Ana" }, {
         id: "h", creadoAt: new Date(2026, 10, 25, 8).toISOString(), cerradoAt: new Date(2026, 10, 25, 11).toISOString(),
       }),
       item("prioridad", { titulo: "Sigue viva" }, { id: "p" }),
@@ -79,13 +72,26 @@ describe("historialCompletados", () => {
       tipoTxt: "Atasco", texto: "Sin ambiente", contexto: "PM-010 · Luis", agregado: "20/11/2026", completado: "24/11/2026",
       diasEnLista: 3, cerradoPor: "pmo@c807.com",
     });
-    expect(filas[0]).toMatchObject({ tipoTxt: "Necesito ayuda", contexto: "AH", agregado: "25/11/2026", completado: "25/11/2026", diasEnLista: 1, cerradoPor: "" });
+    expect(filas[0]).toMatchObject({ tipoTxt: "Prioridad", contexto: "Ana", agregado: "25/11/2026", completado: "25/11/2026", diasEnLista: 1, cerradoPor: "" });
   });
 
   it("principalDe: el texto que identifica la fila según su tipo", () => {
     expect(principalDe(item("prioridad", { titulo: "VOLT" }))).toBe("VOLT");
     expect(principalDe(item("atasco", { atasco: "Sin acceso" }))).toBe("Sin acceso");
-    expect(principalDe(item("ayuda", { solicitud: "Campo nuevo" }))).toBe("Campo nuevo");
+  });
+});
+
+describe("quién informa", () => {
+  it("el backup del día si lo hay (y no es el mismo titular); si no, quien tiene la semana", () => {
+    expect(quienInforma("Cesar Vasquez", "")).toEqual({ nombre: "Cesar Vasquez", cubreA: "" });
+    expect(quienInforma("Cesar Vasquez", " Daniela Alvarez ")).toEqual({ nombre: "Daniela Alvarez", cubreA: "Cesar Vasquez" });
+    expect(quienInforma("Cesar Vasquez", "Cesar Vasquez")).toEqual({ nombre: "Cesar Vasquez", cubreA: "" });
+  });
+
+  it("los días hábiles de la semana: lunes a viernes, aunque hoy sea miércoles", () => {
+    const dias = diasDeLaSemana(HOY);
+    expect(dias.map((x) => x.fecha)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"]);
+    expect(dias.every((x) => !x.asueto)).toBe(true);
   });
 });
 
@@ -97,13 +103,33 @@ describe("indicadores", () => {
     expect(estadoNps(null)).toBeNull();
   });
 
-  it("sin datos: las 6 filas existen, sin estado inventado; VPA sin atrasos queda en meta; el Beneficio sin semáforo", () => {
-    const filas = indicadoresCriticos(vacio, null);
+  it("sin datos: las 6 filas existen, sin estado inventado; VPA sin atrasos queda cumplido y sin la frase de pendientes", () => {
+    const filas = indicadoresCriticos(vacio, null, HOY);
     expect(filas.map((f) => f.clave)).toEqual(["evm", "calidad", "cumplimiento", "nps", "beneficio", "vpa"]);
-    expect(filas.find((f) => f.clave === "evm")).toMatchObject({ actual: "—", estado: null });
-    expect(filas.find((f) => f.clave === "beneficio")).toMatchObject({ actual: "—", estado: null, meta: "—" });
-    expect(filas.find((f) => f.clave === "vpa")).toMatchObject({ actual: "0", estado: "en-meta", sentido: "↓" });
-    expect(indicadoresCriticos(vacio, 108306).find((f) => f.clave === "beneficio")?.actual).toBe("$108,306");
+    expect(filas.find((f) => f.clave === "evm")).toMatchObject({ actual: "—", estado: null, cumple: null, afectan: [] });
+    expect(filas.find((f) => f.clave === "vpa")).toMatchObject({ actual: "0", estado: "en-meta", cumple: true, sentido: "↓", detalle: "0 en tiempo · 0 hoy" });
+  });
+
+  it("Estado: Cumplido / Incumplió contra la meta (el color sigue siendo el del Control Tower); fotos viejas lo toman del color", () => {
+    expect(textoEstado({ estado: "en-meta", cumple: true })).toBe("Cumplido");
+    expect(textoEstado({ estado: "en-riesgo", cumple: false })).toBe("Incumplió");
+    expect(textoEstado({ estado: null, cumple: null })).toBeNull();
+    expect(textoEstado({ estado: "en-meta" })).toBe("Cumplido");
+    expect(textoEstado({ estado: "fuera-de-meta" })).toBe("Incumplió");
+  });
+
+  it("Beneficio confirmado (ROI): meta a la fecha de la tarjeta Pipeline ($250k ÷ 12 × meses completos), su semáforo y la meta en el detalle", () => {
+    const roi = (valor: number | null, hoy = HOY) => indicadoresCriticos(vacio, valor, hoy).find((f) => f.clave === "beneficio");
+    // 25-nov: 10 meses completos (ene–oct) → $208,333
+    expect(roi(null)).toMatchObject({
+      meta: "$208,333", actual: "—", estado: null, cumple: null,
+      detalle: "ROI confirmado · Meta a la fecha (10 meses) $208,333 · Meta anual $250,000",
+    });
+    expect(roi(108306)).toMatchObject({ meta: "$208,333", actual: "$108,306", estado: "en-riesgo", cumple: false }); // 52 %
+    expect(roi(150000)).toMatchObject({ estado: "en-meta", cumple: false });        // 72 %: verde pero aún bajo la meta
+    expect(roi(40000)?.estado).toBe("fuera-de-meta");   // 19 %
+    expect(roi(250000)).toMatchObject({ estado: "fuera-de-meta", cumple: true });  // 120 %: rojo como la tarjeta
+    expect(roi(100000, d("2026-02-10"))?.detalle).toContain("(1 mes) $20,833");
   });
 });
 
@@ -118,110 +144,58 @@ describe("prioridades", () => {
     expect(datosDePml(req({ grupo: "Cerrados" }))).toMatchObject({ estado: "Cerrado", avance: 100 });
   });
 
-  it("sin enlace usa lo manual; con enlace a un PML usa sus datos; enlace a algo que ya no existe → manual y marcado", () => {
+  it("sin enlace usa lo manual; con enlace, lo escrito a mano (Estado, %) manda y lo vacío sale del PML; enlace roto → manual", () => {
     const data = { ...vacio, req: [req({ vem: 0.8, phases: [{ name: "Desarrollo", done: false }] as ReqItem["phases"] })] } as DashboardData;
     const filas = resolverPrioridades([
       item("prioridad", { titulo: "Ticket decimales", owner: "WC", estado: "En curso", avance: 30, detalle: "Ticket 67595" }, { id: "a" }),
-      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" }, estado: "ignorado" }, { id: "b" }),
+      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" } }, { id: "b" }),
+      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" }, estado: "At Risk", avance: 45 }, { id: "b2" }),
       item("prioridad", { titulo: "Viejo", enlace: { tipo: "proyecto", id: "nope" }, estado: "Manual" }, { id: "c" }),
     ], data);
-    expect(filas[0]).toMatchObject({ titulo: "Ticket decimales", estado: "En curso", avance: 30, automatica: false, enlaceRoto: false });
-    expect(filas[1]).toMatchObject({ estado: "Off Track", avance: 0, proximoHito: "Desarrollo · 30/11", automatica: true });
-    expect(filas[2]).toMatchObject({ estado: "Manual", automatica: false, enlaceRoto: true });
+    expect(filas[0]).toMatchObject({ titulo: "Ticket decimales", estado: "En curso", avance: 30, proximoHito: "", automatica: false, enlaceRoto: false });
+    expect(filas[1]).toMatchObject({ estado: "Off Track", avance: 0, proximoHito: "Desarrollo · 30/11", automatica: true, estadoAuto: true, avanceAuto: true });
+    expect(filas[2]).toMatchObject({ estado: "At Risk", avance: 45, proximoHito: "Desarrollo · 30/11", automatica: true, estadoAuto: false, avanceAuto: false });
+    expect(filas[3]).toMatchObject({ estado: "Manual", automatica: false, enlaceRoto: true });
   });
 });
 
-describe("atascos y ayuda", () => {
+describe("atascos", () => {
   it("días hábiles desde la fecha «Desde» (0 si es hoy o futura; null sin fecha)", () => {
     expect(diasDesde(d("2026-11-20"), HOY)).toBe(businessDays(d("2026-11-20"), HOY, true));
     expect(diasDesde(HOY, HOY)).toBe(0);
     expect(diasDesde(null, HOY)).toBeNull();
-  });
-
-  it("una solicitud con fecha compromiso ya pasada queda marcada como vencida; hoy, futura o sin fecha no", () => {
-    const filas = ayudaDelDia([
-      item("ayuda", { solicitud: "A", fechaCompromiso: "2026-11-20", estado: "En curso" }, { id: "1" }),
-      item("ayuda", { solicitud: "B", fechaCompromiso: "2026-11-25" }, { id: "2" }),
-      item("ayuda", { solicitud: "C" }, { id: "3" }),
-    ], HOY);
-    expect(filas[0]).toMatchObject({ estado: "En curso", fechaCompromiso: "20/11/2026", vencida: true });
-    expect(filas[1]).toMatchObject({ estado: "Abierto", vencida: false });
-    expect(filas[2]).toMatchObject({ fechaCompromiso: "", vencida: false });
-  });
-});
-
-describe("logrosRecientes (Cerrado desde el día hábil anterior, al final del informe)", () => {
-  const board = { id: "b1", name: "PM-010 | AIR", pm: "Luis Pérez" } as ProjBoard;
-  const board2 = { id: "b2", name: "PM-002 | Duca", pm: "Ana Ruiz" } as ProjBoard;
-  const sub = (o: Partial<ProjSubitem>) => ({ id: "s", name: "Hito", status: "Done", actualEnd: null, responsible: "", ...o }) as ProjSubitem;
-  const it2 = (o: Partial<ProjItem>) => ({
-    id: "i", boardId: "b1", boardName: "PM-010 | AIR", name: "Item", status: "Done", endDate: null, subitems: [], resp: "", responsible: "", pm: "", ...o,
-  }) as ProjItem;
-
-  it("solo lo cerrado desde el día hábil anterior hasta hoy; con subitems mira los hitos, no el item", () => {
-    const proj = [
-      it2({ id: "i1", subitems: [sub({ id: "s1", name: "POC", actualEnd: d("2026-11-24") }), sub({ id: "s2", name: "Viejo", actualEnd: d("2026-11-10") })] }),
-      it2({ id: "i2", name: "Mesa 2", endDate: HOY }),
-      it2({ id: "i3", name: "Abierto", status: "Working on it", endDate: HOY }),
-      // el mismo hito repetido bajo otro step (plantilla vieja) no se lista dos veces
-      it2({ id: "i4", subitems: [sub({ id: "s3", name: "POC", actualEnd: d("2026-11-24") })] }),
-    ];
-    expect(logrosRecientes(proj, [board], HOY).map((l) => l.texto)).toEqual(["PM-010: Mesa 2", "PM-010: POC"]);
-  });
-
-  it("por proyecto (PM-002 antes que PM-010), con nombre, owner (responsable del hito → del item → PM) y fecha", () => {
-    const proj = [
-      it2({ id: "i1", resp: "Carlos Gómez", subitems: [sub({ id: "s1", name: "POC", actualEnd: d("2026-11-24"), responsible: "Marta Díaz" })] }),
-      it2({ id: "i2", name: "Mesa 2", endDate: HOY, resp: "Carlos Gómez" }),
-      it2({ id: "i3", boardId: "b2", boardName: "PM-002 | Duca", name: "Kickoff", endDate: d("2026-11-24") }),
-    ];
-    expect(logrosRecientes(proj, [board, board2], HOY)).toEqual([
-      { id: "i3", proyecto: "PM-002", nombre: "Kickoff", texto: "PM-002: Kickoff", owner: "Ana Ruiz", fecha: "24/11/2026" },
-      { id: "i2", proyecto: "PM-010", nombre: "Mesa 2", texto: "PM-010: Mesa 2", owner: "Carlos Gómez", fecha: "25/11/2026" },
-      { id: "s1", proyecto: "PM-010", nombre: "POC", texto: "PM-010: POC", owner: "Marta Díaz", fecha: "24/11/2026" },
-    ]);
-  });
-
-  it("un board sin « | » en el nombre también muestra solo su código", () => {
-    const raro = { id: "b3", name: "PM-022 Legacy - Prov 💦", pm: "Ana Ruiz" } as ProjBoard;
-    const proj = [it2({ id: "x", boardId: "b3", boardName: raro.name, name: "Kickoff", endDate: HOY })];
-    expect(logrosRecientes(proj, [raro], HOY)[0]).toMatchObject({ proyecto: "PM-022", texto: "PM-022: Kickoff" });
-  });
-
-  it("un lunes cuenta desde el viernes (con el fin de semana y hoy)", () => {
-    const lunes = d("2026-11-23");
-    const proj = [19, 20, 22, 23].map((dia) => it2({ id: String(dia), name: `día ${dia}`, endDate: new Date(2026, 10, dia, 12) }));
-    expect(logrosRecientes(proj, [board], lunes).map((l) => l.id).sort()).toEqual(["20", "22", "23"]);
   });
 });
 
 describe("informe", () => {
   it("armarInforme junta todo y queda válido para guardarse como foto del día", () => {
     const inf = armarInforme({
-      data: vacio, confirmacionRoi: null, fecha: "2026-11-25", informa: "JC Rodas", buenasNoticias: "Salió POC",
-      buenasNoticiasDa: "", hoy: HOY, ahora: HOY,
+      data: vacio, confirmacionRoi: null, fecha: "2026-11-25", informa: "Daniela Alvarez", informaCubreA: "Cesar Vasquez",
+      buenasNoticias: "Salió POC", hoy: HOY, ahora: HOY,
       items: [
         item("prioridad", { titulo: "VOLT" }, { id: "p1", orden: 2 }),
         item("prioridad", { titulo: "Duca 2.0" }, { id: "p2", orden: 1 }),
         item("prioridad", { titulo: "Quitada" }, { id: "p3", cerradoAt: HOY.toISOString() }),
         item("atasco", { atasco: "Sin ambiente", desde: "2026-11-20" }, { id: "a1" }),
         item("atasco", { atasco: "Resuelto hoy" }, { id: "a2", cerradoAt: HOY.toISOString() }),
-        item("ayuda", { solicitud: "Pruebas LA" }, { id: "h1" }),
-        item("ayuda", { solicitud: "Ya atendida" }, { id: "h2", cerradoAt: HOY.toISOString() }),
       ],
     });
-    // la última sección cuenta desde el día hábil anterior
-    expect(inf.cerradosDesde).toBe("24/11/2026");
-    expect(inf.cerradosRecientes).toEqual([]);
+    expect(inf).toMatchObject({ informa: "Daniela Alvarez", informaCubreA: "Cesar Vasquez", buenasNoticias: "Salió POC" });
     // por orden; lo completado hoy ya no sale en ninguna tabla
     expect(inf.prioridades.map((p) => p.titulo)).toEqual(["Duca 2.0", "VOLT"]);
     expect(inf.atascos).toHaveLength(1);
-    expect(inf.ayuda).toHaveLength(1);
     expect(inf.atascos[0]).toMatchObject({ origen: "manual", desde: "20/11/2026" });
-    expect(inf.ayuda[0]).toMatchObject({ solicitud: "Pruebas LA", estado: "Abierto" });
     expect(esInformeValido(JSON.parse(JSON.stringify(inf)), "2026-11-25")).toBe(true);
     expect(esInformeValido(inf, "2026-11-24")).toBe(false);
     expect(esInformeValido({ version: 1 }, "2026-11-25")).toBe(false);
+  });
+
+  it("una foto vieja (con «Necesito ayuda» y sin informaCubreA) sigue siendo válida", () => {
+    const vieja = {
+      version: 1, fecha: "2026-11-25", informa: "", buenasNoticias: "", buenasNoticiasDa: "", indicadores: [], prioridades: [],
+      atascos: [], ayuda: [], cerradosRecientes: [], generadoAt: HOY.toISOString(),
+    };
+    expect(esInformeValido(vieja, "2026-11-25")).toBe(true);
   });
 
   it("iniciales para la columna Owner", () => {

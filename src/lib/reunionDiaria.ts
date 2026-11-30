@@ -1,36 +1,39 @@
 // src/lib/reunionDiaria.ts
 // Reunión Diaria PMO (/reunion-diaria): arma el informe del día con lo que ya tiene la app.
+//  · Quién informa — quien tiene la semana en la rotación de Buenas noticias (lib/buenasNoticias.ts); un día
+//    puede cubrirlo un backup (se guarda por día en reunion_diaria.informa).
 //  · Indicadores críticos — los MISMOS números y colores que las tarjetas del Control Tower (ver
 //    lib/controlTower.ts): EVM · PMO, Calidad de Entregas, Cumplimiento de Entrega, NPS, Beneficio
-//    confirmado (ROI) y VPA Actions atrasadas.
+//    confirmado (ROI) y VPA Actions atrasadas. El Estado dice Cumplido / Incumplió contra la meta.
 //  · Prioridades — filas que escribe el PMO; si se enlazan a un Proyecto o PML, Estado, % Avance y
-//    Próximo hito se llenan solos.
+//    Próximo hito se llenan solos (el Estado y el % que se escriban a mano mandan sobre los automáticos).
 //  · Atascos — los automáticos salen del Radar de Atascos (entregables de Fase 3 atrasados, ver
 //    buildDelayRadar) y se suman los que el PMO agrega a mano.
-//  · Necesito ayuda — solicitudes que se escriben a mano y siguen abiertas hasta completarlas.
-//  · Cerrado desde el día hábil anterior (al final) — hitos y entregables de los proyectos que pasaron a Done.
 // Las filas escritas a mano siguen de un día al otro hasta «Completarlas»: desde ese día ya no salen, pero
 // quedan como historial (desde cuándo estuvieron y cuándo se completaron, ver historialCompletados).
 // «Eliminar» las borra del todo (para lo que se agregó por error).
 // Al «Cerrar reunión» se guarda el informe completo (InformeReunion) como foto del día.
 // Módulo PURO (cliente/servidor); la persistencia está en lib/store.ts y /api/reunion-diaria.
 
-import type { DashboardData, ProjBoard, ProjItem, ReqItem } from "@/types";
-import { addBusinessDays, businessDays, fmtMoney, parseYMD, ymd } from "@/lib/business";
+import type { DashboardData, ProjItem, ReqItem } from "@/types";
+import { businessDays, fmtMoney, mondayOfWeek, parseYMD, today, ymd } from "@/lib/business";
+import { calcEntregaStatsRaw, calcReprocesoStatsRaw } from "@/lib/dashboard";
 import {
-  calcEntregaStatsRaw, calcReprocesoStatsRaw, projStageAmounts, reqStageAmounts, sumStageAmounts, type StageAmounts,
-} from "@/lib/dashboard";
-import { conteoVpaActions, evmDelEquipo, tonoEntregas, UMBRAL_ENTREGAS, vpaActionsVisibles } from "@/lib/controlTower";
+  avanceRoi, conteoVpaActions, evmDelEquipo, evmQueAfectan, META_CONFIRMACION_ROI_ANUAL, metaRoiALaFecha, tonoAvanceRoi, tonoEntregas,
+  UMBRAL_ENTREGAS, vpaActionsVisibles, type EvmQueAfecta,
+} from "@/lib/controlTower";
 import { FUENTES_EVM, HEALTH_CFG, healthStatusFromIndex, VEM_THRESHOLDS, type HealthStatus } from "@/lib/health";
 import { npsCfg } from "@/lib/nps";
+import { isHoliday } from "@/lib/holidays";
 import { buildDelayRadar, buildPortfolioRows } from "@/lib/portfolioSummary";
 import { buildProjectSummary } from "@/lib/projSummary";
 import { estaFueraDeMedicion, splitBoardName } from "@/lib/proj";
 
 // ── Filas que escribe el PMO (tabla reunion_items) ─────────────────────────
 
-export type TipoItem = "prioridad" | "atasco" | "ayuda";
-export const TIPOS_ITEM: readonly TipoItem[] = ["prioridad", "atasco", "ayuda"];
+/** «Necesito ayuda» se quitó del informe (2026-11-30): las filas viejas de ese tipo se ignoran. */
+export type TipoItem = "prioridad" | "atasco";
+export const TIPOS_ITEM: readonly TipoItem[] = ["prioridad", "atasco"];
 
 export interface EnlacePrioridad { tipo: "proyecto" | "pml"; id: string }
 
@@ -39,12 +42,14 @@ export interface DatosPrioridad {
   owner: string;
   /** Proyecto (board) o PML al que apunta; con enlace, Estado / % Avance / Próximo hito salen de los datos. */
   enlace: EnlacePrioridad | null;
-  /** Manuales: se usan cuando la prioridad no está enlazada (o el enlace ya no existe). */
+  /** Escritos a mano: si vienen, mandan sobre los del enlace; vacíos (""/null), se usan los automáticos. */
   estado: string;
   avance: number | null;
-  proximoHito: string;
   detalle: string;
 }
+
+/** Los estados que se eligen para una prioridad (el del enlace sale de la salud EVM: On Track / At Risk / Off Track). */
+export const ESTADOS_PRIORIDAD = ["On Track", "At Risk", "Off Track", "En curso", "Bloqueado", "Completado"] as const;
 
 export interface DatosAtasco {
   atasco: string;
@@ -55,21 +60,7 @@ export interface DatosAtasco {
   accion: string;
 }
 
-/** Ya no hay estado «Cerrado»: una solicitud resuelta se «Completa» y deja de salir (queda en el historial). */
-export const ESTADOS_AYUDA = ["Abierto", "En curso"] as const;
-export type EstadoAyuda = (typeof ESTADOS_AYUDA)[number];
-
-export interface DatosAyuda {
-  solicitud: string;
-  proceso: string;
-  responsable: string;
-  /** «YYYY-MM-DD» o "". */
-  fechaCompromiso: string;
-  estado: EstadoAyuda;
-  comentario: string;
-}
-
-export interface DatosPorTipo { prioridad: DatosPrioridad; atasco: DatosAtasco; ayuda: DatosAyuda }
+export interface DatosPorTipo { prioridad: DatosPrioridad; atasco: DatosAtasco }
 
 export interface ReunionItem<T extends TipoItem = TipoItem> {
   id: string;
@@ -86,6 +77,7 @@ export interface ReunionItem<T extends TipoItem = TipoItem> {
 /** Un día de reunión (tabla reunion_diaria). */
 export interface ReunionDia {
   fecha: string;
+  /** Backup de ese día: quien informa en lugar del que tiene la semana; "" = el de la semana. */
   informa: string;
   buenasNoticias: string;
   /** Foto del informe al cerrar la reunión; null = aún no se cierra. */
@@ -119,33 +111,22 @@ export function normalizarDatos<T extends TipoItem>(tipo: T, raw: unknown): Dato
   if (tipo === "prioridad") {
     const d: DatosPrioridad = {
       titulo: texto(o.titulo, LARGO.medio), owner: texto(o.owner, LARGO.corto), enlace: enlace(o.enlace),
-      estado: texto(o.estado, LARGO.corto), avance: avance(o.avance), proximoHito: texto(o.proximoHito, LARGO.medio),
-      detalle: texto(o.detalle, LARGO.largo),
+      estado: texto(o.estado, LARGO.corto), avance: avance(o.avance), detalle: texto(o.detalle, LARGO.largo),
     };
     return d as DatosPorTipo[T];
   }
-  if (tipo === "atasco") {
-    const d: DatosAtasco = {
-      atasco: texto(o.atasco, LARGO.medio), proyecto: texto(o.proyecto, LARGO.corto), owner: texto(o.owner, LARGO.corto),
-      desde: fecha(o.desde), accion: texto(o.accion, LARGO.largo),
-    };
-    return d as DatosPorTipo[T];
-  }
-  const estado = (ESTADOS_AYUDA as readonly string[]).includes(o.estado as string) ? (o.estado as EstadoAyuda) : "Abierto";
-  const d: DatosAyuda = {
-    solicitud: texto(o.solicitud, LARGO.medio), proceso: texto(o.proceso, LARGO.corto), responsable: texto(o.responsable, LARGO.corto),
-    fechaCompromiso: fecha(o.fechaCompromiso), estado, comentario: texto(o.comentario, LARGO.largo),
+  const d: DatosAtasco = {
+    atasco: texto(o.atasco, LARGO.medio), proyecto: texto(o.proyecto, LARGO.corto), owner: texto(o.owner, LARGO.corto),
+    desde: fecha(o.desde), accion: texto(o.accion, LARGO.largo),
   };
   return d as DatosPorTipo[T];
 }
 
-/** Como normalizarDatos, pero exige el campo principal de cada tipo (título / atasco / solicitud).
+/** Como normalizarDatos, pero exige el campo principal de cada tipo (título / atasco).
  *  Lanza "reunion-diaria-datos-invalidos" si falta. */
 export function validarDatos<T extends TipoItem>(tipo: T, raw: unknown): DatosPorTipo[T] {
   const d = normalizarDatos(tipo, raw);
-  const principal = tipo === "prioridad" ? (d as DatosPrioridad).titulo
-    : tipo === "atasco" ? (d as DatosAtasco).atasco
-    : (d as DatosAyuda).solicitud;
+  const principal = tipo === "prioridad" ? (d as DatosPrioridad).titulo : (d as DatosAtasco).atasco;
   if (!principal) throw new Error("reunion-diaria-datos-invalidos");
   return d;
 }
@@ -157,13 +138,11 @@ export function itemVisibleEl(item: Pick<ReunionItem, "cerradoAt" | "creadoAt">,
   return !item.cerradoAt || ymd(new Date(item.cerradoAt)) > dia;
 }
 
-const NOMBRE_TIPO: Record<TipoItem, string> = { prioridad: "Prioridad", atasco: "Atasco", ayuda: "Necesito ayuda" };
+const NOMBRE_TIPO: Record<TipoItem, string> = { prioridad: "Prioridad", atasco: "Atasco" };
 
-/** El texto principal de una fila (título de la prioridad / el atasco / la solicitud). */
+/** El texto principal de una fila (título de la prioridad / el atasco). */
 export function principalDe(item: ReunionItem): string {
-  if (item.tipo === "prioridad") return (item.datos as DatosPrioridad).titulo;
-  if (item.tipo === "atasco") return (item.datos as DatosAtasco).atasco;
-  return (item.datos as DatosAyuda).solicitud;
+  return item.tipo === "prioridad" ? (item.datos as DatosPrioridad).titulo : (item.datos as DatosAtasco).atasco;
 }
 
 export interface CompletadoFila {
@@ -171,7 +150,7 @@ export interface CompletadoFila {
   tipo: TipoItem;
   tipoTxt: string;
   texto: string;
-  /** Proyecto / owner / responsable — para reconocer la fila. */
+  /** Proyecto / owner — para reconocer la fila. */
   contexto: string;
   /** dd/mm/aaaa: el día en que se agregó y el día en que se completó. */
   agregado: string;
@@ -191,8 +170,7 @@ export function historialCompletados(items: ReunionItem[]): CompletadoFila[] {
       const cierre = new Date(i.cerradoAt!); cierre.setHours(0, 0, 0, 0);
       const antesDeAlta = new Date(alta); antesDeAlta.setDate(antesDeAlta.getDate() - 1);
       const contexto = i.tipo === "prioridad" ? (i.datos as DatosPrioridad).owner
-        : i.tipo === "atasco" ? [(i.datos as DatosAtasco).proyecto, (i.datos as DatosAtasco).owner].filter(Boolean).join(" · ")
-        : [(i.datos as DatosAyuda).proceso, (i.datos as DatosAyuda).responsable].filter(Boolean).join(" · ");
+        : [(i.datos as DatosAtasco).proyecto, (i.datos as DatosAtasco).owner].filter(Boolean).join(" · ");
       return {
         id: i.id, tipo: i.tipo, tipoTxt: NOMBRE_TIPO[i.tipo], texto: principalDe(i), contexto,
         agregado: fmtDiaMesAnio(alta), completado: fmtDiaMesAnio(cierre),
@@ -202,13 +180,28 @@ export function historialCompletados(items: ReunionItem[]): CompletadoFila[] {
     });
 }
 
+// ── Quién informa ──────────────────────────────────────────────────────────
+
+/** Quién informa un día: el backup de ese día si lo hay (y no es el mismo titular); si no, quien tiene la
+ *  semana. `cubreA` = el titular al que cubre el backup ("" si informa el titular). */
+export function quienInforma(titular: string, backup: string): { nombre: string; cubreA: string } {
+  const b = backup.trim();
+  return b && b !== titular ? { nombre: b, cubreA: titular } : { nombre: titular, cubreA: "" };
+}
+
+/** Los días hábiles (lunes a viernes) de la semana de `hoy`, con su «YYYY-MM-DD» y si es asueto. */
+export function diasDeLaSemana(hoy: Date): { fecha: string; dia: Date; asueto: boolean }[] {
+  const lunes = mondayOfWeek(hoy);
+  return Array.from({ length: 5 }, (_, i) => {
+    const dia = new Date(lunes); dia.setDate(dia.getDate() + i);
+    return { fecha: ymd(dia), dia, asueto: isHoliday(dia) };
+  });
+}
 
 // ── Indicadores críticos (Control Tower) ───────────────────────────────────
 
+/** El color del Estado (el de la tarjeta del Control Tower): verde / amarillo / rojo. */
 export type EstadoIndicador = "en-meta" | "en-riesgo" | "fuera-de-meta";
-export const ESTADO_INDICADOR_TXT: Record<EstadoIndicador, string> = {
-  "en-meta": "En meta", "en-riesgo": "En riesgo", "fuera-de-meta": "Fuera de meta",
-};
 
 export type ClaveIndicador = "evm" | "calidad" | "cumplimiento" | "nps" | "beneficio" | "vpa";
 
@@ -216,12 +209,25 @@ export interface IndicadorFila {
   clave: ClaveIndicador;
   nombre: string;
   sentido: "↑" | "↓";
-  /** Texto de la meta (el umbral verde del Control Tower). "—" si la tarjeta no tiene semáforo. */
+  /** Texto de la meta (el umbral verde del Control Tower; en el ROI, la meta a la fecha de la tarjeta Pipeline). */
   meta: string;
   actual: string;
-  /** null = sin dato o sin semáforo (Beneficio). */
+  /** El COLOR del Estado (semáforo de la tarjeta del Control Tower); null = sin dato. */
   estado: EstadoIndicador | null;
+  /** El TEXTO del Estado: ¿el actual llega a la meta (según el sentido)? Cumplido / Incumplió; null = sin dato.
+   *  Opcional: las fotos anteriores no lo tienen (ver textoEstado). */
+  cumple?: boolean | null;
   detalle: string;
+  /** Solo EVM: los Proyectos, PML e Iniciativas que no están On Track, con su PM y los puntos que le restan. */
+  afectan?: EvmQueAfecta[];
+  /** Solo EVM: los puntos que restan los demás (On Track por debajo del 100 %). */
+  restanOtros?: number;
+}
+
+/** «Cumplido» / «Incumplió» (las fotos viejas, sin `cumple`, lo toman del color: verde = cumplido). */
+export function textoEstado(f: Pick<IndicadorFila, "estado" | "cumple">): string | null {
+  const cumple = f.cumple !== undefined ? f.cumple : f.estado === null ? null : f.estado === "en-meta";
+  return cumple === null ? null : cumple ? "Cumplido" : "Incumplió";
 }
 
 /** NPS desde el que la tarjeta se pinta en verde («PMO Gobernanza», ver NPS_RANGES) — y desde el que el
@@ -240,70 +246,67 @@ export function estadoNps(nps: number | null): EstadoIndicador | null {
   return nps >= NPS_META ? "en-meta" : nps >= 0 ? "en-riesgo" : "fuera-de-meta";
 }
 
-/** Beneficio HardSaving en Aprobación (VPB) — el de la tarjeta «Pipeline» del Control Tower. */
-export function beneficioHardSaving(req: ReqItem[], proj: ProjItem[], projBoards: ProjBoard[]) {
-  const hardBoardIds = new Set(projBoards.filter((b) => b.benefitType === "HardSaving").map((b) => b.id));
-  const reqStages = req.filter((r) => r.benefitType === "HardSaving").map(reqStageAmounts).filter((s): s is StageAmounts => s != null);
-  const porBoard = new Map<string, ProjItem[]>();
-  for (const r of proj) {
-    if (!hardBoardIds.has(r.boardId)) continue;
-    const arr = porBoard.get(r.boardId);
-    if (arr) arr.push(r); else porBoard.set(r.boardId, [r]);
-  }
-  const projStages = [...porBoard.values()].map(projStageAmounts).filter((s): s is StageAmounts => s != null);
-  return sumStageAmounts([...reqStages, ...projStages]).aprobacion;
-}
-
 const pctTxt = (n: number | null) => (n === null ? "—" : `${n}%`);
+/** ¿El actual llega a la meta? Con sentido ↑, si es mayor o igual; con ↓, si es menor o igual. null sin dato. */
+const alcanza = (actual: number | null, meta: number, sentido: "↑" | "↓"): boolean | null =>
+  actual === null ? null : sentido === "↑" ? actual >= meta : actual <= meta;
 
 /** Las 6 filas de «Indicadores críticos PMO». `confirmacionRoi`: el Confirmado vía ROI del portafolio
- *  (/api/dashboard/confirmacion-roi); null mientras carga o si falló. */
-export function indicadoresCriticos(data: DashboardData, confirmacionRoi: number | null): IndicadorFila[] {
-  const { ini, req, proj, projBoards, nps, reprocesoAttributions: reproceso } = data;
+ *  (/api/dashboard/confirmacion-roi); null mientras carga o si falló. `hoy` fija la meta a la fecha del ROI. */
+export function indicadoresCriticos(data: DashboardData, confirmacionRoi: number | null, hoy: Date = today()): IndicadorFila[] {
+  const { ini, req, proj, nps, reprocesoAttributions: reproceso } = data;
 
   const { teamPartes, teamVem } = evmDelEquipo(data);
   const evm = teamVem !== null ? Math.round(teamVem * 100) : null;
   const evmSalud = healthStatusFromIndex(teamVem);
+  // Lo que le baja la nota: lo que no está On Track; el resto (On Track bajo el 100 %) se resume en un número.
+  const desglose = teamVem !== null ? evmQueAfectan(data) : [];
+  const afectan = desglose.filter((x) => x.estado !== "on-track");
+  const restanOtros = teamVem !== null ? Math.max(0, (1 - teamVem) * 100 - afectan.reduce((s, x) => s + x.resta, 0)) : 0;
 
   const cal = calcReprocesoStatsRaw(req, proj, reproceso, ini);
   const tonoCal = tonoEntregas(cal.pct);
   const ent = calcEntregaStatsRaw(req, proj, ini);
   const tonoEnt = tonoEntregas(ent.pct);
 
-  const hard = beneficioHardSaving(req, proj, projBoards);
+  // Confirmación (ROI): la meta a la fecha y el semáforo de la tarjeta «Pipeline» del Control Tower.
+  const { meses: mesesRoi, meta: metaRoi } = metaRoiALaFecha(hoy);
   const vpa = conteoVpaActions(vpaActionsVisibles(proj, req));
 
   return [
     {
       clave: "evm", nombre: "EVM · PMO (avance ponderado)", sentido: "↑", meta: `${VEM_THRESHOLDS.onTrack}%`, actual: pctTxt(evm),
-      estado: evmSalud ? ESTADO_DE_SALUD[evmSalud] : null,
+      estado: evmSalud ? ESTADO_DE_SALUD[evmSalud] : null, cumple: alcanza(evm, VEM_THRESHOLDS.onTrack, "↑"),
       detalle: FUENTES_EVM.filter((f) => teamPartes[f] !== null)
         .map((f) => `${f === "ini" ? "INI" : f} ${Math.round((teamPartes[f] as number) * 100)}%`).join(" · "),
+      afectan, restanOtros,
     },
     {
       clave: "calidad", nombre: "Calidad de entregas (sin reproceso)", sentido: "↑", meta: `${UMBRAL_ENTREGAS.ok}%`, actual: pctTxt(cal.pct),
-      estado: tonoCal ? ESTADO_DE_TONO[tonoCal] : null,
+      estado: tonoCal ? ESTADO_DE_TONO[tonoCal] : null, cumple: alcanza(cal.pct, UMBRAL_ENTREGAS.ok, "↑"),
       detalle: `${cal.limpias} sin reproceso · ${cal.conReproceso} con reproceso · ${cal.total} entregados`,
     },
     {
       clave: "cumplimiento", nombre: "Cumplimiento de entrega a tiempo", sentido: "↑", meta: `${UMBRAL_ENTREGAS.ok}%`, actual: pctTxt(ent.pct),
-      estado: tonoEnt ? ESTADO_DE_TONO[tonoEnt] : null,
+      estado: tonoEnt ? ESTADO_DE_TONO[tonoEnt] : null, cumple: alcanza(ent.pct, UMBRAL_ENTREGAS.ok, "↑"),
       detalle: `${ent.onTime} a tiempo · ${ent.late} con atraso · ${ent.total} entregas`,
     },
     {
       clave: "nps", nombre: `NPS${npsCfg(nps.nps) ? ` · ${npsCfg(nps.nps)!.label}` : ""}`, sentido: "↑", meta: String(NPS_META),
-      actual: nps.nps === null ? "—" : String(nps.nps), estado: estadoNps(nps.nps),
+      actual: nps.nps === null ? "—" : String(nps.nps), estado: estadoNps(nps.nps), cumple: alcanza(nps.nps, NPS_META, "↑"),
       detalle: `${nps.promoters} promotores · ${nps.detractors} detractores · ${nps.total} respuestas`,
     },
     {
-      clave: "beneficio", nombre: "Beneficio confirmado (ROI)", sentido: "↑", meta: "—",
-      actual: confirmacionRoi === null ? "—" : fmtMoney(confirmacionRoi), estado: null,
-      detalle: `Aprobado ${fmtMoney(hard.benefit)} · Costo ${fmtMoney(hard.cost)} · Solo HardSaving`,
+      clave: "beneficio", nombre: "Beneficio confirmado (ROI)", sentido: "↑", meta: fmtMoney(metaRoi),
+      actual: confirmacionRoi === null ? "—" : fmtMoney(confirmacionRoi),
+      estado: confirmacionRoi === null ? null : ESTADO_DE_TONO[tonoAvanceRoi(avanceRoi(confirmacionRoi, metaRoi))],
+      cumple: alcanza(confirmacionRoi, metaRoi, "↑"),
+      detalle: `ROI confirmado · Meta a la fecha (${mesesRoi} ${mesesRoi === 1 ? "mes" : "meses"}) ${fmtMoney(metaRoi)} · Meta anual ${fmtMoney(META_CONFIRMACION_ROI_ANUAL)}`,
     },
     {
       clave: "vpa", nombre: "VPA Actions atrasadas", sentido: "↓", meta: "0", actual: String(vpa.atrasado),
-      estado: vpa.atrasado === 0 ? "en-meta" : "fuera-de-meta",
-      detalle: `${vpa.pendientes.length} pendientes · ${vpa.enTiempo} en tiempo · ${vpa.hoy} hoy`,
+      estado: vpa.atrasado === 0 ? "en-meta" : "fuera-de-meta", cumple: alcanza(vpa.atrasado, 0, "↓"),
+      detalle: `${vpa.enTiempo} en tiempo · ${vpa.hoy} hoy`,
     },
   ];
 }
@@ -318,8 +321,11 @@ export interface PrioridadFila {
   avance: number | null;
   proximoHito: string;
   detalle: string;
-  /** Enlazada a un Proyecto/PML que existe → Estado/Avance/Próximo hito vienen de los datos. */
+  /** Enlazada a un Proyecto/PML que existe → Próximo hito (y Estado / % Avance si no se escribieron) vienen de los datos. */
   automatica: boolean;
+  /** El Estado / el % salen del enlace (no se escribieron a mano). */
+  estadoAuto: boolean;
+  avanceAuto: boolean;
   /** Tenía enlace pero el Proyecto/PML ya no aparece (cerrado, On Hold o borrado): se muestran los manuales. */
   enlaceRoto: boolean;
 }
@@ -358,7 +364,8 @@ export function datosDePml(r: ReqItem) {
   };
 }
 
-/** Resuelve las prioridades del día: las enlazadas toman Estado / % Avance / Próximo hito de los datos. */
+/** Resuelve las prioridades del día: las enlazadas toman el Próximo hito de los datos y también Estado y
+ *  % Avance, salvo que se hayan escrito a mano (lo escrito manda). */
 export function resolverPrioridades(items: ReunionItem<"prioridad">[], data: DashboardData): PrioridadFila[] {
   const { boardHealthMap, boardCompleteMap } = evmDelEquipo(data);
   const reqPorId = new Map(data.req.map((r) => [r.id, r]));
@@ -366,17 +373,24 @@ export function resolverPrioridades(items: ReunionItem<"prioridad">[], data: Das
   return items.map((it) => {
     const d = it.datos;
     const base = { id: it.id, titulo: d.titulo, owner: d.owner, detalle: d.detalle };
-    const manual = { estado: d.estado, avance: d.avance, proximoHito: d.proximoHito };
+    const manual = { estado: d.estado, avance: d.avance, proximoHito: "", estadoAuto: false, avanceAuto: false };
     if (!d.enlace) return { ...base, ...manual, automatica: false, enlaceRoto: false };
+    let auto: { estado: string; avance: number | null; proximoHito: string } | null = null;
     if (d.enlace.tipo === "proyecto" && boardsPorId.has(d.enlace.id)) {
       const boardId = d.enlace.id;
       const items = data.proj.filter((p) => p.boardId === boardId);
-      const auto = datosDeProyecto(items, boardHealthMap.get(boardId)?.healthStatus ?? null, !!boardCompleteMap.get(boardId));
-      return { ...base, ...auto, automatica: true, enlaceRoto: false };
+      auto = datosDeProyecto(items, boardHealthMap.get(boardId)?.healthStatus ?? null, !!boardCompleteMap.get(boardId));
+    } else {
+      const r = d.enlace.tipo === "pml" ? reqPorId.get(d.enlace.id) : undefined;
+      if (r) auto = datosDePml(r);
     }
-    const r = d.enlace.tipo === "pml" ? reqPorId.get(d.enlace.id) : undefined;
-    if (r) return { ...base, ...datosDePml(r), automatica: true, enlaceRoto: false };
-    return { ...base, ...manual, automatica: false, enlaceRoto: true };
+    if (!auto) return { ...base, ...manual, automatica: false, enlaceRoto: true };
+    return {
+      ...base,
+      estado: d.estado || auto.estado, avance: d.avance ?? auto.avance, proximoHito: auto.proximoHito,
+      estadoAuto: !d.estado, avanceAuto: d.avance === null,
+      automatica: true, enlaceRoto: false,
+    };
   });
 }
 
@@ -440,94 +454,20 @@ export function atascosDelDia(data: DashboardData, manuales: ReunionItem<"atasco
   return [...atascosAutomaticos(data, hoy), ...manual];
 }
 
-// ── Necesito ayuda ─────────────────────────────────────────────────────────
-
-export interface AyudaFila extends Omit<DatosAyuda, "fechaCompromiso"> {
-  id: string;
-  /** dd/mm/aaaa o "". */
-  fechaCompromiso: string;
-  /** La fecha compromiso ya pasó (y la solicitud sigue en la lista, o sea sin completar). */
-  vencida: boolean;
-}
-
-export function ayudaDelDia(items: ReunionItem<"ayuda">[], hoy: Date): AyudaFila[] {
-  return items.map((it) => {
-    const f = parseYMD(it.datos.fechaCompromiso);
-    return {
-      id: it.id, solicitud: it.datos.solicitud, proceso: it.datos.proceso, responsable: it.datos.responsable,
-      fechaCompromiso: fmtDiaMesAnio(f), estado: it.datos.estado, comentario: it.datos.comentario,
-      vencida: !!f && f.getTime() < hoy.getTime(),
-    };
-  });
-}
-
-// ── Cerrado desde el día hábil anterior (última sección del informe) ────────
-
-export interface Logro {
-  id: string;
-  /** Código del proyecto (PM-010) o su nombre si no tiene código. */
-  proyecto: string;
-  /** Nombre del hito / entregable. */
-  nombre: string;
-  /** «PM-010: POC» — para reconocerlo (y quitar repetidos). */
-  texto: string;
-  owner: string;
-  /** dd/mm/aaaa de su cierre real. */
-  fecha: string;
-}
-
-/** Lo que se cerró desde el día hábil anterior (incluido) hasta hoy: hitos y entregables en Done con su
- *  fecha real de cierre en esa ventana (un lunes: viernes, fin de semana y hoy). Ordenado por proyecto y,
- *  dentro de cada uno, lo más reciente primero. */
-export function logrosRecientes(proj: ProjItem[], projBoards: ProjBoard[], hoy: Date): Logro[] {
-  const desde = addBusinessDays(hoy, -1, true).getTime();
-  const hasta = new Date(hoy).setHours(0, 0, 0, 0) + 86400000; // hoy completo
-  const enVentana = (d: Date | null) => !!d && d.getTime() >= desde && d.getTime() < hasta;
-  const boards = new Map(projBoards.map((b) => [b.id, b]));
-  const out: (Logro & { t: number })[] = [];
-  for (const it of proj) {
-    const b = boards.get(it.boardId);
-    const nb = splitBoardName(b?.name ?? it.boardName);
-    // Un board sin « | » («PM-022 Legacy - Prov») también lleva su código al inicio.
-    const proyecto = nb.code || /^PM-\d+/i.exec(nb.name.trim())?.[0].toUpperCase() || nb.name;
-    const ownerItem = it.resp || it.responsible || it.pm || b?.pm || "";
-    const agregar = (id: string, nombre: string, owner: string, fin: Date) =>
-      out.push({ id, proyecto, nombre, texto: `${proyecto}: ${nombre}`, owner, fecha: fmtDiaMesAnio(fin), t: fin.getTime() });
-    if (it.subitems.length > 0) {
-      for (const s of it.subitems) {
-        if (s.status === "Done" && enVentana(s.actualEnd)) agregar(s.id, s.name, s.responsible || ownerItem, s.actualEnd!);
-      }
-    } else if (it.status === "Done" && enVentana(it.endDate)) {
-      agregar(it.id, it.name, ownerItem, it.endDate!);
-    }
-  }
-  // El mismo hito se repite como subitem bajo varios steps (plantilla vieja): se lista una sola vez.
-  const vistos = new Set<string>();
-  return out.sort((a, b) => b.t - a.t)
-    .filter((l) => (vistos.has(l.texto) ? false : (vistos.add(l.texto), true)))
-    .sort((a, b) => a.proyecto.localeCompare(b.proyecto, "es", { numeric: true }) || b.t - a.t)
-    .map(({ id, proyecto, nombre, texto, owner, fecha }) => ({ id, proyecto, nombre, texto, owner, fecha }));
-}
-
 // ── El informe completo (lo que se ve, se imprime y se congela al cerrar) ──────
 
 export interface InformeReunion {
   version: 1;
   /** «YYYY-MM-DD». */
   fecha: string;
+  /** Quién informa (ver quienInforma): el backup del día o quien tiene la semana. */
   informa: string;
+  /** El titular de la semana cuando ese día lo cubre un backup; "" o ausente si informa el titular. */
+  informaCubreA?: string;
   buenasNoticias: string;
-  /** Quién da las buenas noticias ese día según la rotación (vacío si no le toca a nadie). */
-  buenasNoticiasDa: string;
   indicadores: IndicadorFila[];
   prioridades: PrioridadFila[];
   atascos: AtascoFila[];
-  ayuda: AyudaFila[];
-  /** Hitos y entregables cerrados desde el día hábil anterior (última sección). Opcional: las fotos
-   *  anteriores no lo tienen. */
-  cerradosRecientes?: Logro[];
-  /** dd/mm/aaaa del día hábil anterior (desde cuándo se cuenta). */
-  cerradosDesde?: string;
   /** ISO — cuándo se armó (al cerrar: el momento del cierre). */
   generadoAt: string;
 }
@@ -537,8 +477,8 @@ export interface ArmarInformeInput {
   confirmacionRoi: number | null;
   fecha: string;
   informa: string;
+  informaCubreA?: string;
   buenasNoticias: string;
-  buenasNoticiasDa: string;
   /** Todas las filas guardadas; aquí se filtran las visibles el día `fecha`. */
   items: ReunionItem[];
   hoy: Date;
@@ -549,16 +489,13 @@ const delTipo = <T extends TipoItem>(items: ReunionItem[], tipo: T, dia: string)
   (items.filter((i) => i.tipo === tipo && itemVisibleEl(i, dia)) as ReunionItem<T>[])
     .sort((a, b) => a.orden - b.orden || a.creadoAt.localeCompare(b.creadoAt));
 
-export function armarInforme({ data, confirmacionRoi, fecha, informa, buenasNoticias, buenasNoticiasDa, items, hoy, ahora }: ArmarInformeInput): InformeReunion {
+export function armarInforme({ data, confirmacionRoi, fecha, informa, informaCubreA = "", buenasNoticias, items, hoy, ahora }: ArmarInformeInput): InformeReunion {
   return {
-    version: 1, fecha, informa, buenasNoticias, buenasNoticiasDa,
-    indicadores: indicadoresCriticos(data, confirmacionRoi),
+    version: 1, fecha, informa, informaCubreA, buenasNoticias,
+    indicadores: indicadoresCriticos(data, confirmacionRoi, hoy),
     // Lo completado ese día ya no se lista (itemVisibleEl); queda en historialCompletados.
     prioridades: resolverPrioridades(delTipo(items, "prioridad", fecha), data),
     atascos: atascosDelDia(data, delTipo(items, "atasco", fecha), hoy),
-    ayuda: ayudaDelDia(delTipo(items, "ayuda", fecha), hoy),
-    cerradosRecientes: logrosRecientes(data.proj, data.projBoards, hoy),
-    cerradosDesde: fmtDiaMesAnio(addBusinessDays(hoy, -1, true)),
     generadoAt: (ahora ?? new Date()).toISOString(),
   };
 }
@@ -567,7 +504,7 @@ export function armarInforme({ data, confirmacionRoi, fecha, informa, buenasNoti
 export function esInformeValido(x: unknown, fechaEsperada: string): x is InformeReunion {
   const o = objeto(x);
   return o.version === 1 && o.fecha === fechaEsperada && typeof o.informa === "string" && typeof o.buenasNoticias === "string"
-    && Array.isArray(o.indicadores) && Array.isArray(o.prioridades) && Array.isArray(o.atascos) && Array.isArray(o.ayuda)
+    && Array.isArray(o.indicadores) && Array.isArray(o.prioridades) && Array.isArray(o.atascos)
     && typeof o.generadoAt === "string";
 }
 
