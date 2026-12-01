@@ -503,7 +503,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
               nombre: e.nombre, valorDe: (c) => valorDeCelda(calc, e, c), editable: (c) => editableCelda(e, c),
               nombreEditable: puede(u, "editar_valor", tablero, R, { elemento: e, columna: NOMBRE }) && !esDatoDeMonday(tablero, e),
               deMonday: esDatoDeMonday(tablero, e),
-              puedeAgendar: AGENDAR_REUNIONES_ACTIVO && !!me?.permissions.actions.schedule_meetings && puedeAgendarIniciativa(u, (() => { const pm = columnasNuevaIni(columnas).pm; return pm ? e.valores[pm.id] : null; })()),
+              puedeCambiarPlanFuturo: (() => { const pf = columnasNuevaIni(columnas).planFuturo; return !!pf && editableCelda(e, pf); })(),
+              puedeAgendar: AGENDAR_REUNIONES_ACTIVO &&!!me?.permissions.actions.schedule_meetings && puedeAgendarIniciativa(u, (() => { const pm = columnasNuevaIni(columnas).pm; return pm ? e.valores[pm.id] : null; })()),
               puedeCompletar: (accion) => {
                 const k = columnasNuevaIni(columnas);
                 // Solo las reuniones anotan su fecha (Meet 1 / Meet 2); el Plan Futuro y Sin Beneficio Definido solo necesitan poder cambiar el Status
@@ -522,6 +523,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           onRenombrar={async (id, nombre) => { await op({ op: "elemento.renombrar", elementoId: id, nombre }); }}
           onEliminar={async (id) => { await op({ op: "iniciativa.eliminar", elementoId: id }); }}
           onCompletar={async (id, d) => { await op({ op: "iniciativa.completar", elementoId: id, accion: d.accion, siguiente: d.siguiente, clase: d.clase, fecha: d.fecha }); }}
+          onCambiarPlanFuturo={async (id, fecha) => { await op({ op: "iniciativa.plan_futuro", elementoId: id, fecha }); }}
           onCambio={() => { void recargar(); }}
           onCerrar={() => setAlta(null)}
         />

@@ -19,6 +19,7 @@ import { etiquetaStatus, type ConfigStatus } from "../../dominio/tipos-columna/s
 import TimelineIniciativa from "./TimelineIniciativa";
 import StatusIniciativa from "./StatusIniciativa";
 import CompletarAccion, { fmtMomento } from "./CompletarAccion";
+import CambiarFechaPlanFuturo from "./CambiarFechaPlanFuturo";
 import AgendarReunion, { type ReunionAgendada } from "./AgendarReunion";
 import RespuestasReunion, { type RespuestasDeReunion } from "./RespuestasReunion";
 import { foco } from "./estilo";
@@ -53,7 +54,7 @@ const DIAS_M1 = INI_LIMITS.New;
 type Pestana = "datos" | "bitacora" | "historial";
 
 export default function NuevaIniciativa({
-  tableroId, existenteId, columnas, personas, entorno, esAdmin, grupoId, valoresIniciales, editable, previsualizar, creada, onCrear, onCambiarValor, onRenombrar, onCompletar, onEliminar, onCerrar, onCambio,
+  tableroId, existenteId, columnas, personas, entorno, esAdmin, grupoId, valoresIniciales, editable, previsualizar, creada, onCrear, onCambiarValor, onRenombrar, onCompletar, onCambiarPlanFuturo, onEliminar, onCerrar, onCambio,
 }: {
   tableroId: string;
   /** Abrir una iniciativa que ya existe (desde la lista), en vez de crear una. */
@@ -83,6 +84,8 @@ export default function NuevaIniciativa({
     puedeCompletar(accion: AccionCompletable): boolean;
     /** ¿Puede agendar su reunión en Google Calendar? (tiene la acción y es el PM de la iniciativa, o es Admin). */
     puedeAgendar: boolean;
+    /** ¿Puede cambiar la fecha de Plan Futuro? (permiso sobre esa columna). El botón solo sale estando en Plan Futuro. */
+    puedeCambiarPlanFuturo: boolean;
   } | null;
   /** Crea la iniciativa y recarga el tablero; devuelve su id. */
   onCrear(d: { nombre: string; grupoId: string; valores: Record<string, unknown> }): Promise<string>;
@@ -92,6 +95,8 @@ export default function NuevaIniciativa({
   onRenombrar(elementoId: string, nombre: string): Promise<void>;
   /** Completa la acción amarilla eligiendo la siguiente (o, en Sin Beneficio Definido, «Completar» o Aprobada); rechaza con el motivo si no se pudo. */
   onCompletar(elementoId: string, d: { accion: AccionCompletable; siguiente: OpcionCompletar; clase?: ClaseAprobada; fecha?: string }): Promise<void>;
+  /** Cambia la fecha en que se retoma una iniciativa en Plan Futuro (YYYY-MM-DD); rechaza con el motivo si no se pudo. */
+  onCambiarPlanFuturo(elementoId: string, fecha: string): Promise<void>;
   /** Elimina (archiva) la iniciativa; solo un Admin. Rechaza con el motivo si no se pudo. */
   onEliminar(elementoId: string): Promise<void>;
   onCerrar(): void;
@@ -113,6 +118,7 @@ export default function NuevaIniciativa({
   const [id, setId] = useState<string | null>(existenteId ?? null);
   const [versionHistorial, setVersionHistorial] = useState(0);
   const [completando, setCompletando] = useState(false);
+  const [cambiandoFecha, setCambiandoFecha] = useState(false);
   const [agendando, setAgendando] = useState(false);
   const [reprogramando, setReprogramando] = useState(false);
   const [versionReunion, setVersionReunion] = useState(0);
@@ -287,6 +293,16 @@ export default function NuevaIniciativa({
     setPestana("datos");
   }
 
+  // Plan Futuro: «Cambiar fecha» (solo en esa etapa, por ahora). El cambio queda en el Historial como cualquier otro dato.
+  const enPlanFuturo = siguiente?.clave === "plan-futuro";
+  const fechaPlanFuturo = (() => { const v = leer(k.planFuturo); return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; })();
+  async function cambiarPlanFuturo(fecha: string) {
+    if (!id) return;
+    await onCambiarPlanFuturo(id, fecha);
+    setCambiandoFecha(false);
+    setVersionHistorial((n) => n + 1);
+  }
+
   return (
     <Modal open onClose={id ? onCerrar : cerrar} width={1040} label={id ? `Iniciativa ${iniId}` : "Nueva iniciativa"}>
       {pantallaAgendar && id ? (
@@ -369,7 +385,8 @@ export default function NuevaIniciativa({
           {id && (hecha ? (
             <section className="flex flex-col gap-2.5" aria-label="Timeline">
               <TimelineIniciativa
-                pasos={pasos} onCompletar={porCompletar && hecha.puedeCompletar(porCompletar) && !completando ? () => setCompletando(true) : undefined}
+                pasos={pasos} onCompletar={porCompletar && hecha.puedeCompletar(porCompletar) && !completando && !cambiandoFecha ? () => setCompletando(true) : undefined}
+                onCambiarFecha={enPlanFuturo && hecha.puedeCambiarPlanFuturo && !cambiandoFecha && !completando ? () => setCambiandoFecha(true) : undefined}
                 onAgendar={esReunion && hecha.puedeAgendar && agendada !== true && !agendando && !completando ? () => setAgendando(true) : undefined}
                 onReprogramar={reunionMia && !reprogramando && !completando ? () => setReprogramando(true) : undefined}
                 onCancelarReunion={reunionMia && !reprogramando && !completando ? () => void cancelarReunion() : undefined}
@@ -381,6 +398,9 @@ export default function NuevaIniciativa({
               )}
               {completando && porCompletar && (
                 <CompletarAccion key={porCompletar} accion={porCompletar} onConfirmar={(d) => completar(porCompletar, d)} onCancelar={() => setCompletando(false)} />
+              )}
+              {cambiandoFecha && enPlanFuturo && (
+                <CambiarFechaPlanFuturo actual={fechaPlanFuturo} onGuardar={cambiarPlanFuturo} onCancelar={() => setCambiandoFecha(false)} />
               )}
               {porCompletar && !hecha.puedeCompletar(porCompletar) && (
                 <NotaSuave>

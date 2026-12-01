@@ -98,6 +98,25 @@ export function planCompletar(d: {
   return statusTexto ? { ok: true, accion: d.accion, statusTexto, siguiente: d.siguiente, clase, fecha } : { ok: false, error: "Siguiente acción inválida" };
 }
 
+/** Cambiar la fecha en que se retoma una iniciativa en Plan Futuro (botón «Cambiar fecha» del timeline). Por ahora SOLO estando en la
+ *  etapa «Plan Futuro»; la nueva fecha sigue la misma regla que al elegirla (posterior a hoy) y tiene que ser distinta de la que tiene.
+ *  De ella salen solos el recordatorio (5 días hábiles antes) y la «Próxima acción». */
+export function planCambiarFechaPlanFuturo(d: {
+  statusActual: string | null;
+  fecha: unknown;
+  /** La fecha que tiene hoy la columna Plan Futuro (YYYY-MM-DD), si tiene. */
+  actual?: unknown;
+  /** Hoy en Guatemala (YYYY-MM-DD). */
+  hoy: string;
+}): { ok: true; fecha: string } | { ok: false; error: string } {
+  if (!estaPendiente("Plan Futuro", d.statusActual)) return { ok: false, error: "Solo se cambia la fecha de las iniciativas en Plan Futuro" };
+  const fecha = fechaValida(d.fecha);
+  if (!fecha) return { ok: false, error: "Elige la fecha en que se va a retomar" };
+  if (fecha <= d.hoy) return { ok: false, error: "La fecha para retomar tiene que ser posterior a hoy" };
+  if (fecha === d.actual) return { ok: false, error: "Es la misma fecha que ya tiene" };
+  return { ok: true, fecha };
+}
+
 /** Días hábiles antes de la fecha de Plan Futuro en que aparece el recordatorio (el mismo de la tabla «Plan Futuro» de /iniciativas). */
 export const RECORDATORIO_PLAN_FUTURO_DIAS = 5;
 

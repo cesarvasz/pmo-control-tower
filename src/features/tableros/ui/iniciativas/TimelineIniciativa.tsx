@@ -26,7 +26,7 @@ function BotonPaso({ fuerte, children, ...rest }: React.ButtonHTMLAttributes<HTM
   );
 }
 
-export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onReprogramar, onCancelarReunion }: {
+export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onReprogramar, onCancelarReunion, onCambiarFecha }: {
   pasos: PasoTimeline[];
   /** Si viene, la reunión amarilla (Meeting 1 o Meeting 2) lleva el botón «📅 Agendar». */
   onAgendar?(paso: PasoTimeline): void;
@@ -35,12 +35,15 @@ export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onRe
   onCancelarReunion?(paso: PasoTimeline): void;
   /** Si viene, la acción amarilla que se puede completar lleva el botón «✓ Completar». */
   onCompletar?(paso: PasoTimeline): void;
+  /** Si viene, el Plan Futuro amarillo lleva «📅 Cambiar fecha» (la fecha en que se retoma). */
+  onCambiarFecha?(paso: PasoTimeline): void;
 }) {
   const sig = pasos.find((p) => p.estado === "siguiente");
   const esReunion = !!sig && (sig.clave === "meeting1" || sig.clave === "meeting2");
   const conAgendar = esReunion && !!onAgendar;
   const conReunion = esReunion && (!!onReprogramar || !!onCancelarReunion);
   const conCompletar = !!sig?.completable && !!onCompletar;
+  const conCambiarFecha = sig?.clave === "plan-futuro" && !!onCambiarFecha;
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -79,7 +82,7 @@ export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onRe
       </ol>
 
       {/* Barra de la siguiente acción: lo que se puede hacer ahora, junto */}
-      {sig && (conAgendar || conReunion || conCompletar) && (
+      {sig && (conAgendar || conReunion || conCompletar || conCambiarFecha) && (
         <div
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2"
           style={{ borderColor: "color-mix(in srgb, var(--warn) 40%, var(--border))", background: "color-mix(in srgb, var(--warn) 8%, var(--bg-surface))" }}
@@ -97,6 +100,7 @@ export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onRe
             {conReunion && onCancelarReunion && (
               <BotonPaso onClick={() => onCancelarReunion(sig)} aria-label={`Cancelar ${sig.accion}`}>Cancelar reunión</BotonPaso>
             )}
+            {conCambiarFecha && <BotonPaso onClick={() => onCambiarFecha!(sig)} aria-label="Cambiar la fecha de Plan Futuro">📅 Cambiar fecha</BotonPaso>}
             {conCompletar && <BotonPaso fuerte={!conAgendar} onClick={() => onCompletar!(sig)} aria-label={`Completar ${sig.accion}`}>✓ Completar</BotonPaso>}
           </div>
         </div>

@@ -18,7 +18,7 @@ import {
   validarValor, valoresIniciales, vecino, categoriaValida, esDatoDeMonday, MENSAJE_DATO_DE_MONDAY, type Columna, type Elemento, type Tablero,
 } from "../dominio/tablero";
 import { tieneAccionTableros } from "../dominio/acciones";
-import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCompletar } from "../dominio/acciones-iniciativa";
+import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planCompletar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
@@ -556,6 +556,27 @@ const OPERACIONES: OperacionDef[] = [
         ? { accion: plan.accion, resultado: "sin-aprobar" }
         : { accion: plan.accion, siguiente: plan.siguiente, ...(plan.clase ? { clase: plan.clase } : {}), ...(plan.fecha ? { fecha: plan.fecha } : {}) });
       return { completadaAt: ahoraIso };
+    },
+  },
+
+  // Iniciativas en Plan Futuro: «Cambiar fecha» en el timeline = la fecha en que se retoma (columna Plan Futuro). Por ahora SOLO en esa etapa
+  // (pedido del usuario 2026-12-01). El recordatorio (5 días hábiles antes) y la «Próxima acción» se recalculan solos de la columna; el
+  // cambio queda en el historial como cualquier otro valor (antes → después).
+  {
+    clave: "iniciativa.plan_futuro",
+    async ejecutar(ctx, d) {
+      if (ctx.tablero.categoria !== "iniciativas") throw new ErrorTablero(400, "Esta acción es de las iniciativas");
+      const e = await elemento(ctx, id(d, "elementoId"));
+      if (e.parentId) throw new ErrorTablero(400, "Solo las iniciativas tienen Plan Futuro");
+      const k = columnasNuevaIni(await columnas(ctx));
+      if (!k.status || !k.planFuturo) throw new ErrorTablero(400, "Al tablero le faltan las columnas Status y Plan Futuro");
+      const config = tipoColumna("status")!.config.validar(k.status.config) as ConfigStatus;
+      const actual = e.valores[k.status.id];
+      const statusActual = typeof actual === "string" ? etiquetaStatus(config, actual)?.texto ?? null : null;
+      const hoyGT = new Date(Date.parse(ahora()) - 6 * 3600_000).toISOString().slice(0, 10); // el día en Guatemala (UTC-6)
+      const plan = planCambiarFechaPlanFuturo({ statusActual, fecha: d.fecha, actual: e.valores[k.planFuturo.id], hoy: hoyGT });
+      if (!plan.ok) throw new ErrorTablero(409, plan.error);
+      return { valor: await escribirValor(ctx, e, k.planFuturo, plan.fecha) };
     },
   },
 

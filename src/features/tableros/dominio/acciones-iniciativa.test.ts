@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarEtiqueta, cierreAutomaticoEspera, fechaValida, momentoDeAccion, planCompletar, recordatorioPlanFuturo, siguientesDe, statusDeSiguiente } from "./acciones-iniciativa";
+import { buscarEtiqueta, cierreAutomaticoEspera, fechaValida, momentoDeAccion, planCambiarFechaPlanFuturo, planCompletar, recordatorioPlanFuturo, siguientesDe, statusDeSiguiente } from "./acciones-iniciativa";
 
 describe("statusDeSiguiente", () => {
   it("a qué etapa (Status) pasa cada siguiente acción", () => {
@@ -224,5 +224,30 @@ describe("momentoDeAccion", () => {
   it("null si nunca se completó", () => {
     expect(momentoDeAccion(h, "Meeting 2")).toBeNull();
     expect(momentoDeAccion([], "Meeting 1")).toBeNull();
+  });
+});
+
+describe("planCambiarFechaPlanFuturo · cambiar la fecha en que se retoma", () => {
+  const hoy = "2026-12-01";
+
+  it("en Plan Futuro, con una fecha posterior a hoy y distinta de la que tiene: se acepta", () => {
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: "2027-02-15", actual: "2027-01-10", hoy })).toEqual({ ok: true, fecha: "2027-02-15" });
+    expect(planCambiarFechaPlanFuturo({ statusActual: "PLAN FUTURO", fecha: "2026-12-02", actual: null, hoy })).toEqual({ ok: true, fecha: "2026-12-02" });
+    // También se puede adelantar (mientras siga siendo después de hoy)
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: "2026-12-20", actual: "2027-03-01", hoy }).ok).toBe(true);
+  });
+
+  it("solo en la etapa Plan Futuro (por ahora)", () => {
+    for (const statusActual of ["New", "Meeting 1", "Sin Valor Def", 'PM "A"', null]) {
+      expect(planCambiarFechaPlanFuturo({ statusActual, fecha: "2027-02-15", hoy })).toEqual({ ok: false, error: "Solo se cambia la fecha de las iniciativas en Plan Futuro" });
+    }
+  });
+
+  it("la fecha tiene que existir, ser posterior a hoy y distinta de la actual", () => {
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: "", hoy }).ok).toBe(false);
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: "2027-02-31", hoy }).ok).toBe(false);
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: hoy, hoy })).toEqual({ ok: false, error: "La fecha para retomar tiene que ser posterior a hoy" });
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: "2026-11-15", hoy }).ok).toBe(false);
+    expect(planCambiarFechaPlanFuturo({ statusActual: "Plan Futuro", fecha: "2027-01-10", actual: "2027-01-10", hoy })).toEqual({ ok: false, error: "Es la misma fecha que ya tiene" });
   });
 });

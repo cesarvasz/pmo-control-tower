@@ -16,8 +16,8 @@ import { ESPERA_INTERVALO_DIAS, ESPERA_MAX_CORREOS } from "@/lib/ini";
 export const fmtMomento = (d: Date) =>
   `${d.toLocaleDateString("es-GT", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Guatemala" })} · ${d.toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "America/Guatemala" })}`;
 
-const fmtDia = (ymd: string) => new Date(`${ymd}T12:00:00`).toLocaleDateString("es-GT", { day: "numeric", month: "short", year: "numeric" });
-const diaGT = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
+export const fmtDia = (ymd: string) => new Date(`${ymd}T12:00:00`).toLocaleDateString("es-GT", { day: "numeric", month: "short", year: "numeric" });
+export const diaGT = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Guatemala" });
 
 const chip = `cursor-pointer rounded-md border px-3 py-1.5 text-[0.8rem] font-semibold transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-60 ${foco}`;
 

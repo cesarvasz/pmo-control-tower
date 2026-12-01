@@ -109,6 +109,16 @@ describe.skipIf(!ACTIVO)("Iniciativas · completar la Meeting 1 y la Meeting 2 (
     const hx = (await leerHistorial(tableroId, x)) as { campo: string; despues: { accion?: string; fecha?: string } | null }[];
     expect(hx.find((c) => c.campo === "accion" && c.despues?.accion === "Meeting 2")?.despues).toEqual({ accion: "Meeting 2", siguiente: "Plan Futuro", fecha: "2099-03-01" });
 
+    // «Cambiar fecha» de Plan Futuro: solo en esa etapa, posterior a hoy y distinta de la que tiene; el Status no se mueve
+    await expect(run({ op: "iniciativa.plan_futuro", elementoId: x, fecha: hoyGT })).rejects.toThrow(/posterior a hoy/);
+    await expect(run({ op: "iniciativa.plan_futuro", elementoId: x, fecha: "2099-03-01" })).rejects.toThrow(/misma fecha/);
+    await expect(run({ op: "iniciativa.plan_futuro", elementoId: a, fecha: "2099-04-01" })).rejects.toThrow(/en Plan Futuro/); // a no está en Plan Futuro
+    await run({ op: "iniciativa.plan_futuro", elementoId: x, fecha: "2099-04-15" });
+    expect((await lee(x))[colPlanFuturo.id]).toBe("2099-04-15");
+    expect((await lee(x))[colStatus.id]).toBe(idDe("Plan Futuro"));
+    await run({ op: "iniciativa.plan_futuro", elementoId: x, fecha: "2099-03-01" }); // de vuelta a la original (lo de abajo la espera)
+    expect((await lee(x))[colPlanFuturo.id]).toBe("2099-03-01");
+
     const y = await nueva("Iniciativa → Sin Beneficio Definido");
     await run({ op: "iniciativa.completar", accion: "Meeting 1", elementoId: y, siguiente: "Meeting 2" });
     await run({ op: "iniciativa.completar", accion: "Meeting 2", elementoId: y, siguiente: "Sin Beneficio Definido" });
