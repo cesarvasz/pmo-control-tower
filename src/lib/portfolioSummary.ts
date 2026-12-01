@@ -249,12 +249,25 @@ export interface DelayRadarRow {
   actionItem: string;
   /** Entregable con el peor atraso (el que da el action item). */
   entregable: string;
-  /** Persona a cargo de ese entregable: la columna "Responsible" de Monday del MISMO item (no "Resp" ni el PM); "" si está vacía. */
+  /** Persona a cargo de ese entregable: la columna "Responsible" de Monday del MISMO item (no "Resp" ni el PM); "" si está vacía.
+   *  Es la columna «A cargo» de Causas de atraso en el Status Card. */
   owner: string;
+  /** El «Responsable» de ese mismo entregable en Causas de atraso del Status Card: el rol (Desarrollo, CKU…), el de más días
+   *  primero. ["Sin asignar"] si nadie lo atribuyó. */
+  rolesEntregable: string[];
   /** Desde cuándo está atascado: el Limit Date más antiguo entre sus atrasos de Fase 3 (null si ninguno tiene fecha). */
   desde: Date | null;
   /** Cuántos entregables/hitos de Fase 3 están atrasados. */
   nAtrasos: number;
+}
+
+/** Los roles de un reparto de atraso (Causas de atraso), sumando los días de cada rol, el de más días primero. «Sin asignar» solo
+ *  cuando no hay ningún rol asignado (si hay alguno, la parte sin asignar no se nombra). */
+export function rolesDelReparto(reparto: { resp: string; dias: number }[]): string[] {
+  const dias = new Map<string, number>();
+  for (const r of reparto) dias.set(r.resp, (dias.get(r.resp) ?? 0) + r.dias);
+  const roles = [...dias.entries()].filter(([r]) => r !== "Sin asignar").sort((a, b) => b[1] - a[1]).map(([r]) => r);
+  return roles.length > 0 ? roles : ["Sin asignar"];
 }
 
 export function buildDelayRadar(
@@ -299,13 +312,17 @@ export function buildDelayRadar(
       // columna «Resp» / el PM del proyecto ni la del step padre. Vacía en Monday → vacío aquí.
       const hito = peor ? desarrolloItem?.subitems.find((s) => s.id === peor.id) : undefined;
       const owner = (hito ? hito.responsible : peor?.responsible ?? "").trim();
+      // Mismo reparto (y mismos días) que la fila de ese entregable en Causas de atraso del Status Card (statusReportData).
+      const rolesEntregable = peor
+        ? rolesDelReparto(atrasoReparto(atrasoDetalles?.[peor.id], peor.daysLate != null && peor.daysLate > 0 ? peor.daysLate : 0))
+        : [];
       const motivo = peor ? atrasoDetalles?.[peor.id]?.motivo : undefined;
       const actionItem = motivo || (peor ? `Quitar atasco "${peor.name}" (a cargo de ${owner || "sin asignar"}).` : `Atender: ${r.mainRisk.label}`);
       const fechas = atrasos.map((a) => a.deadline).filter((d): d is Date => d != null);
       const desde = fechas.length > 0 ? new Date(Math.min(...fechas.map((d) => d.getTime()))) : null;
       return {
         boardId: r.boardId, code: r.code, name: r.name, diasAtraso, responsable, actionItem,
-        entregable: peor?.name ?? "", owner, desde, nAtrasos: atrasos.length,
+        entregable: peor?.name ?? "", owner, rolesEntregable, desde, nAtrasos: atrasos.length,
       };
     })
     .filter((x): x is DelayRadarRow => x !== null)

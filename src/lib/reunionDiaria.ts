@@ -414,7 +414,11 @@ export interface AtascoFila {
   origen: "auto" | "manual";
   atasco: string;
   proyecto: string;
+  /** Manual: la persona que se escribió (se imprime en iniciales). Automático: el rol responsable (ver `ownerEsRol`). */
   owner: string;
+  /** true = el Owner es el ROL del Status Card (Desarrollo, CKU…) y se muestra completo, sin iniciales. Las fotos cerradas antes de
+   *  2026-12-01 no lo traen (su Owner era la persona a cargo) y siguen en iniciales. */
+  ownerEsRol?: boolean;
   /** dd/mm/aaaa o "". */
   desde: string;
   dias: number | null;
@@ -427,7 +431,9 @@ export function diasDesde(desde: Date | null, hoy: Date): number | null {
   return desde.getTime() >= hoy.getTime() ? 0 : businessDays(desde, hoy, true);
 }
 
-/** Atascos automáticos: un renglón por proyecto con entregables de Fase 3 atrasados (Radar de Atascos). */
+/** Atascos automáticos: un renglón por proyecto con entregables de Fase 3 atrasados (Radar de Atascos). Owner = el «Responsable»
+ *  (rol) de ese entregable en Causas de atraso del Status Card, completo; si hay varios, el de más días primero («Desarrollo / CKU»).
+ *  Como el rol ya va en Owner, la Acción es solo el plan de acción (antes llevaba «[Atraso: rol]» delante). */
 export function atascosAutomaticos(data: DashboardData, hoy: Date): AtascoFila[] {
   const filas = buildPortfolioRows(data.projBoards, data.proj, data.projItemBaselines);
   return buildDelayRadar(filas, data.projBoards, data.proj, data.atrasoDetalles).map((r) => ({
@@ -435,10 +441,11 @@ export function atascosAutomaticos(data: DashboardData, hoy: Date): AtascoFila[]
     origen: "auto",
     atasco: r.nAtrasos > 1 ? `${r.entregable} (+${r.nAtrasos - 1} más)` : r.entregable,
     proyecto: r.code || r.name,
-    owner: r.owner,
+    owner: r.rolesEntregable.join(" / ") || "Sin asignar",
+    ownerEsRol: true,
     desde: fmtDiaMesAnio(r.desde),
     dias: r.desde ? diasDesde(r.desde, hoy) : r.diasAtraso,
-    accion: r.responsable !== "Sin asignar" ? `[Atraso: ${r.responsable}] ${r.actionItem}` : r.actionItem,
+    accion: r.actionItem,
   }));
 }
 

@@ -159,7 +159,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Atascos"
         columnas={[
-          { label: "Atasco", w: "25%" }, { label: "Proyecto", w: "10%" }, { label: "Owner", w: "6%", center: true },
+          { label: "Atasco", w: "22%" }, { label: "Proyecto", w: "9%" }, { label: "Owner", w: "10%", center: true },
           { label: "Desde", w: "9%" }, { label: "Días", w: "6%", right: true },
           { label: "Acción / Escalamiento", sub: "Acción · Responsable · Fecha" },
         ]}
@@ -176,7 +176,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
               {a.origen === "auto" && <Marca title="Sale del Radar de Atascos (entregables de Fase 3 atrasados) y desaparece solo cuando el entregable se pone al día. El motivo y el responsable se documentan en Causas de atraso, en el Status Ejecutivo del proyecto">auto</Marca>}
             </Td>
             <Td>{a.proyecto}</Td>
-            <Td center title={a.owner}>{iniciales(a.owner)}</Td>
+            <Td center title={a.owner}>{a.ownerEsRol ? a.owner : iniciales(a.owner)}</Td>
             <Td>{a.desde}</Td>
             <Td right><b style={{ color: a.dias === null ? undefined : a.dias > 10 ? CRITICAL : a.dias > 0 ? WARNING : undefined }}>{a.dias ?? ""}</b></Td>
             <Td><TextoLibre texto={a.accion} /></Td>

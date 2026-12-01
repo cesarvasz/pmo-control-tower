@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-  buildPortfolioRows, calcPortfolioTotals, topCriticalProjects, buildCrossRisks, buildDelayRadar, type PortfolioProjectRow,
+  buildPortfolioRows, calcPortfolioTotals, topCriticalProjects, buildCrossRisks, buildDelayRadar, rolesDelReparto, type PortfolioProjectRow,
 } from "./portfolioSummary";
 import { businessDays, today } from "./business";
-import type { ProjBoard, ProjItem } from "@/types";
+import type { AtrasoDetalle, ProjBoard, ProjItem } from "@/types";
 
 const board = (o: Partial<ProjBoard>): ProjBoard => o as ProjBoard;
 const item = (o: Partial<ProjItem>): ProjItem => ({ name: "Item", subitems: [], estado: "EN TIEMPO", deadline: null, endDate: null, entrega: null, grupo: "Fase", benefit: 0, ...o }) as ProjItem;
@@ -212,8 +212,32 @@ describe("buildDelayRadar", () => {
     ];
     const rows = [mkRow({ boardId: "b3", code: "PM-022", name: "Zeta", worstOverdueDays: 10 })];
     const [r] = buildDelayRadar(rows, boards, proj, {});
-    expect(r).toMatchObject({ entregable: "Peor", owner: "Marisol Hernández" });
+    expect(r).toMatchObject({ entregable: "Peor", owner: "Marisol Hernández", rolesEntregable: ["Sin asignar"] });
     expect(r.actionItem).toContain("a cargo de Marisol Hernández");
+  });
+
+  it("rolesEntregable = el «Responsable» (rol) del peor entregable en Causas de atraso, el de más días primero", () => {
+    const boards = [board({ id: "b5", name: "PM-024 | Theta", pm: "Ana" })];
+    const proj = [
+      item({ id: "i6", boardId: "b5", grupo: "Launch", name: "Peor", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-20), responsible: "Marisol Hernández" }),
+      item({ id: "i7", boardId: "b5", grupo: "Launch", name: "Otro", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-3), responsible: "Luis" }),
+    ];
+    const total = businessDays(daysFromToday(-20), hoy, true);
+    const detalles = {
+      i6: { reparto: [{ dias: 4, resp: "CKU" }, { dias: total - 4, resp: "Desarrollo" }] },
+      i7: { reparto: [{ dias: 3, resp: "VPA" }] }, // otro entregable: no entra en los roles del peor
+    } as unknown as Record<string, AtrasoDetalle>;
+    const rows = [mkRow({ boardId: "b5", code: "PM-024", name: "Theta", worstOverdueDays: total })];
+    const [r] = buildDelayRadar(rows, boards, proj, detalles);
+    expect(r.entregable).toBe("Peor");
+    expect(r.rolesEntregable).toEqual(["Desarrollo", "CKU"]);
+  });
+
+  it("rolesDelReparto: suma por rol, ordena por días y solo dice «Sin asignar» si no hay ningún rol", () => {
+    expect(rolesDelReparto([{ resp: "CKU", dias: 2 }, { resp: "Desarrollo", dias: 5 }, { resp: "CKU", dias: 4 }])).toEqual(["CKU", "Desarrollo"]);
+    expect(rolesDelReparto([{ resp: "Desarrollo", dias: 3 }, { resp: "Sin asignar", dias: 9 }])).toEqual(["Desarrollo"]);
+    expect(rolesDelReparto([{ resp: "Sin asignar", dias: 7 }])).toEqual(["Sin asignar"]);
+    expect(rolesDelReparto([])).toEqual(["Sin asignar"]);
   });
 
   it("plantilla vieja: owner = «Responsible» del hito atrasado, sin heredar el del step", () => {
