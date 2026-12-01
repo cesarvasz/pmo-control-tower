@@ -249,7 +249,7 @@ export interface DelayRadarRow {
   actionItem: string;
   /** Entregable con el peor atraso (el que da el action item). */
   entregable: string;
-  /** Persona a cargo de ese entregable (columna "Responsible" de Monday), o el PM del proyecto si está vacía. */
+  /** Persona a cargo de ese entregable: la columna "Responsible" de Monday del MISMO item (no "Resp" ni el PM); "" si está vacía. */
   owner: string;
   /** Desde cuándo está atascado: el Limit Date más antiguo entre sus atrasos de Fase 3 (null si ninguno tiene fecha). */
   desde: Date | null;
@@ -295,13 +295,17 @@ export function buildDelayRadar(
       }
       const top = Object.entries(diasPorResp).sort((a, b) => b[1] - a[1])[0];
       const responsable = top ? top[0] : "Sin asignar";
+      // Owner = la columna «Responsible» del MISMO item atrasado (en la plantilla vieja, la del hito) — nunca la
+      // columna «Resp» / el PM del proyecto ni la del step padre. Vacía en Monday → vacío aquí.
+      const hito = peor ? desarrolloItem?.subitems.find((s) => s.id === peor.id) : undefined;
+      const owner = (hito ? hito.responsible : peor?.responsible ?? "").trim();
       const motivo = peor ? atrasoDetalles?.[peor.id]?.motivo : undefined;
-      const actionItem = motivo || (peor ? `Quitar atasco "${peor.name}" (a cargo de ${peor.responsible || "sin asignar"}).` : `Atender: ${r.mainRisk.label}`);
+      const actionItem = motivo || (peor ? `Quitar atasco "${peor.name}" (a cargo de ${owner || "sin asignar"}).` : `Atender: ${r.mainRisk.label}`);
       const fechas = atrasos.map((a) => a.deadline).filter((d): d is Date => d != null);
       const desde = fechas.length > 0 ? new Date(Math.min(...fechas.map((d) => d.getTime()))) : null;
       return {
         boardId: r.boardId, code: r.code, name: r.name, diasAtraso, responsable, actionItem,
-        entregable: peor?.name ?? "", owner: peor?.responsible || board?.pm || r.pm || "", desde, nAtrasos: atrasos.length,
+        entregable: peor?.name ?? "", owner, desde, nAtrasos: atrasos.length,
       };
     })
     .filter((x): x is DelayRadarRow => x !== null)

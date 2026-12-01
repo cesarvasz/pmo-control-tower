@@ -199,9 +199,39 @@ describe("buildDelayRadar", () => {
     expect(radar[0].diasAtraso).not.toBe(diasSumaIngenua); // no se suman los días en común
     expect(radar[0].diasAtraso).not.toBe(999);
     // Para la Reunión Diaria: el peor entregable, desde cuándo (el Limit Date más antiguo) y su dueño (sin
-    // Responsible → el PM del proyecto).
-    expect(radar[0]).toMatchObject({ entregable: "Step A", owner: "Ana", nAtrasos: 2 });
+    // Responsible → vacío; NO se rellena con el PM).
+    expect(radar[0]).toMatchObject({ entregable: "Step A", owner: "", nAtrasos: 2 });
     expect(radar[0].desde?.getTime()).toBe(daysFromToday(-15).getTime());
+  });
+
+  it("owner = columna «Responsible» del MISMO item atrasado, no «Resp» ni el PM ni la de otro item", () => {
+    const boards = [board({ id: "b3", name: "PM-022 | Zeta", pm: "Ana" })];
+    const proj = [
+      item({ id: "i4", boardId: "b3", grupo: "Launch", name: "Peor", status: "Stuck", estado: "ATRASADO", deadline: daysFromToday(-10), pm: "Ana", resp: "Ana", responsible: "Marisol Hernández" }),
+      item({ id: "i5", boardId: "b3", grupo: "Launch", name: "Otro", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-2), resp: "Ana", responsible: "Luis" }),
+    ];
+    const rows = [mkRow({ boardId: "b3", code: "PM-022", name: "Zeta", worstOverdueDays: 10 })];
+    const [r] = buildDelayRadar(rows, boards, proj, {});
+    expect(r).toMatchObject({ entregable: "Peor", owner: "Marisol Hernández" });
+    expect(r.actionItem).toContain("a cargo de Marisol Hernández");
+  });
+
+  it("plantilla vieja: owner = «Responsible» del hito atrasado, sin heredar el del step", () => {
+    const boards = [board({ id: "b4", name: "PM-023 | Eta", pm: "Ana" })];
+    const sub = (o: Record<string, unknown>) => ({ status: "Working on it", estado: "ATRASADO", responsible: "", ...o });
+    const proj = [
+      item({
+        id: "s1", boardId: "b4", grupo: "Launch", name: "Desarrollo por iteraciones", responsible: "Step Owner",
+        subitems: [
+          sub({ id: "h1", name: "Hito 1", deadline: daysFromToday(-8), responsible: "Javier Juarez" }),
+          sub({ id: "h2", name: "Hito 2", deadline: daysFromToday(-12) }),
+        ] as unknown as ProjItem["subitems"],
+      }),
+    ];
+    const rows = [mkRow({ boardId: "b4", code: "PM-023", name: "Eta", worstOverdueDays: 12 })];
+    const [r] = buildDelayRadar(rows, boards, proj, {});
+    // El peor es «Hito 2», que no tiene Responsible propio → vacío (no «Step Owner» ni el PM).
+    expect(r).toMatchObject({ entregable: "Hito 2", owner: "" });
   });
 
   it("sin atrasos de Fase 3 (aunque worstOverdueDays > 0) → el proyecto NO aparece en el radar", () => {
