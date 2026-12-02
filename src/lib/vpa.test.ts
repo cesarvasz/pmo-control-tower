@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  VPA_INDICADORES, VPA_INICIO, VPA_PESO_TOTAL, conNotaVpa, esIndicadorVpa, leerCalifVpa, normalizarNotaVpa, playerVpa, puntosIndicadorVpa, puntosVpa, vpaMeses,
+  VPA_INDICADORES, VPA_INICIO, VPA_PESO_TOTAL, conNotaVpa, copiasPendientesVpa, esIndicadorVpa, leerCalifVpa, mesEnGuatemala, normalizarNotaVpa, playerVpa, puntosIndicadorVpa, puntosVpa, vpaMeses,
 } from "./vpa";
 
 const TODOS = (n: number) => Object.fromEntries(VPA_INDICADORES.map((i) => [i.key, n]));
@@ -140,5 +140,48 @@ describe("Player del VPA (tarjeta del Control Tower)", () => {
   it("un mes sin ninguna nota no tiene Player", () => {
     expect(playerVpa({})).toBeNull();
     expect(playerVpa(undefined)).toBeNull();
+  });
+});
+
+describe("copia del mes anterior", () => {
+  const NOV = { "reportes-claves": 95, "optimizacion-negocio": 95, "calidad-datos": 95, "control-portafolio": 86, "metodologia-valor": 85 };
+
+  it("el mes en curso vacío arranca con las notas del anterior", () => {
+    const califs = { "2026-10": { notas: TODOS(90) }, "2026-11": { notas: NOV } };
+    expect(copiasPendientesVpa(califs, "2026-12")).toEqual([{ mes: "2026-12", desde: "2026-11", notas: NOV }]);
+  });
+
+  it("copia una sola vez: si el mes en curso ya tiene alguna nota no hace nada", () => {
+    expect(copiasPendientesVpa({ "2026-11": { notas: NOV }, "2026-12": { notas: NOV } }, "2026-12")).toEqual([]);
+    // el Admin quitó varias notas de diciembre: lo que dejó no se rellena
+    expect(copiasPendientesVpa({ "2026-11": { notas: NOV }, "2026-12": { notas: { "calidad-datos": 70 } } }, "2026-12")).toEqual([]);
+  });
+
+  it("si se saltó un mes sin abrir la pestaña, llena todos hasta el mes en curso con el último calificado", () => {
+    const copias = copiasPendientesVpa({ "2026-11": { notas: NOV } }, "2027-01");
+    expect(copias.map((c) => [c.mes, c.desde])).toEqual([["2026-12", "2026-11"], ["2027-01", "2026-11"]]);
+  });
+
+  it("no toca huecos de en medio del histórico ni meses futuros", () => {
+    const califs = { "2026-10": { notas: TODOS(90) }, "2026-12": { notas: NOV }, "2027-03": { notas: TODOS(50) } };
+    expect(copiasPendientesVpa(califs, "2027-01")).toEqual([{ mes: "2027-01", desde: "2026-12", notas: NOV }]);
+  });
+
+  it("sin ninguna nota guardada no hay qué copiar (un mes con notas vacías no cuenta)", () => {
+    expect(copiasPendientesVpa({}, "2026-12")).toEqual([]);
+    expect(copiasPendientesVpa({ "2026-11": { notas: {} } }, "2026-12")).toEqual([]);
+  });
+
+  it("la copia es independiente del original", () => {
+    const califs = { "2026-11": { notas: { ...NOV } } };
+    const [c] = copiasPendientesVpa(califs, "2026-12");
+    c.notas["calidad-datos"] = 0;
+    expect(califs["2026-11"].notas["calidad-datos"]).toBe(95);
+  });
+
+  it("el mes en curso es el de Guatemala (UTC-6), no el de UTC del servidor", () => {
+    expect(mesEnGuatemala(new Date("2026-12-01T05:59:00Z"))).toBe("2026-11");   // 30-nov 23:59 en Guatemala
+    expect(mesEnGuatemala(new Date("2026-12-01T06:00:00Z"))).toBe("2026-12");   // 1-dic 00:00 en Guatemala
+    expect(mesEnGuatemala(new Date("2027-01-01T03:00:00Z"))).toBe("2026-12");
   });
 });

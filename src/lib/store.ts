@@ -10,7 +10,7 @@ import type {
 } from "@/types";
 import type { Json, TablesInsert } from "@/types/supabase";
 import type { OnHoldTipo } from "@/lib/onHold";
-import type { VpaCalifs } from "@/lib/vpa";
+import type { CopiaVpa, VpaCalifs } from "@/lib/vpa";
 import { enTrozos, getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
 import {
   atrasoDetallesDe, attributionsDe, boardAlcancesDe, clasesDe, metasImplementacionDe, metodologiaDe,
@@ -98,6 +98,17 @@ export async function saveVpaNota(mes: string, indicador: string, nota: number |
     return;
   }
   unwrap(await db().from("vpa_califs").upsert({ mes, indicador, nota, updated_by: by, updated_at: ahora() }));
+}
+
+/** Llena meses con la copia de las notas de otro (ver copiasPendientesVpa). Nunca pisa: si ese indicador ya
+ *  tiene nota en ese mes (dos pantallas abriendo a la vez, o el Admin calificó en medio), se queda la suya.
+ *  `updated_by` = «copia de YYYY-MM», para distinguirla de una nota puesta a mano. */
+export async function copiarVpaNotas(copias: CopiaVpa[]): Promise<void> {
+  const filas = copias.flatMap((c) => Object.entries(c.notas).map(([indicador, nota]) => ({
+    mes: c.mes, indicador, nota, updated_by: `copia de ${c.desde}`, updated_at: ahora(),
+  })));
+  if (filas.length === 0) return;
+  unwrap(await db().from("vpa_califs").upsert(filas, { onConflict: "mes,indicador", ignoreDuplicates: true }));
 }
 
 // ── Metas de Implementación ───────────────────────────────────────────────

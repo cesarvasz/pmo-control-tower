@@ -7,10 +7,11 @@
 // cada indicador (los pesos suman 100), así que con todo calificado es una nota de 0 a 100.
 //
 // Se guarda en la tabla `vpa_califs` (Supabase), una fila por mes (`YYYY-MM`) e indicador
-// con su nota. Solo se persiste lo que el Admin califica.
+// con su nota. Cada mes nuevo arranca con una copia de las notas del mes anterior (ver
+// copiasPendientesVpa), para que ningún mes quede vacío; el Admin luego las ajusta.
 
 import { today } from "@/lib/business";
-import { mesDe, mesesDesde } from "@/lib/metodologia";
+import { esMesValido, mesDe, mesesDesde } from "@/lib/metodologia";
 import type { VpaCalifMes } from "@/types";
 
 export interface IndicadorVpa {
@@ -69,6 +70,33 @@ export function leerCalifVpa(d: unknown): VpaCalifMes {
     if (n != null) notas[ind.key] = n;
   }
   return { notas, ...(typeof o.by === "string" ? { by: o.by } : {}), ...(typeof o.at === "string" ? { at: o.at } : {}) };
+}
+
+/** El mes en curso («YYYY-MM») en Guatemala (UTC-6 fijo, sin horario de verano). En el servidor la hora local
+ *  es UTC: con `mesDe(today())` el mes nuevo empezaría 6 horas antes (el último día a las 18:00). */
+export function mesEnGuatemala(instante: Date = new Date()): string {
+  const gt = new Date(instante.getTime() - 6 * 3_600_000);
+  return `${gt.getUTCFullYear()}-${String(gt.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Un mes que se llena con la copia de las notas de otro. */
+export interface CopiaVpa {
+  mes: string;
+  desde: string;
+  notas: VpaNotas;
+}
+
+/** Los meses que hay que llenar para que ninguno quede vacío: cada mes nuevo arranca con las notas del
+ *  anterior. Toma el último mes hasta `mesActual` con alguna nota y lo copia a cada mes que sigue, hasta
+ *  `mesActual` (si nadie abrió la pestaña un mes entero, también ese se llena). No toca los meses que ya
+ *  tienen alguna nota ni los huecos de en medio del histórico; sin ninguna nota guardada no hay qué copiar. */
+export function copiasPendientesVpa(califs: VpaCalifs, mesActual: string): CopiaVpa[] {
+  const conNotas = Object.keys(califs)
+    .filter((m) => esMesValido(m) && m <= mesActual && Object.keys(califs[m]?.notas ?? {}).length > 0)
+    .sort();
+  const desde = conNotas[conNotas.length - 1];
+  if (!desde || desde === mesActual) return [];
+  return mesesDesde(desde, mesActual).slice(1).map((mes) => ({ mes, desde, notas: { ...califs[desde].notas } }));
 }
 
 /** Las califs con la nota de un indicador cambiada (o quitada con `null`) en un mes. No modifica la original. */

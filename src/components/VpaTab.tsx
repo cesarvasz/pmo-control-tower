@@ -3,7 +3,8 @@
 // Pestaña «VPA» de /calidad-cumplimiento: la tabla «Objetivos de Calidad» del VPA. Una fila
 // por indicador (agrupados por objetivo, con su Meta y su Peso) y una columna por mes, desde
 // VPA_INICIO. Cada mes un Admin califica cada indicador escribiendo un número de 0 a 100 (el %
-// de la meta que se logró); sin nota queda vacío. La última fila es el total ponderado del
+// de la meta que se logró); el mes nuevo arranca con la copia del anterior (la hace GET /api/vpa).
+// La última fila es el total ponderado del
 // mes. Los no-admin ven las notas de solo lectura. Ver lib/vpa.ts.
 
 import { useEffect, useMemo, useState } from "react";
@@ -110,7 +111,8 @@ export default function VpaTab() {
   return (
     <div>
       <p className="mb-3 text-[0.82rem] text-[var(--text-muted)]">
-        Cada mes un Admin califica cada indicador con un número de 0 a 100 (el % de la meta que se logró). Sin nota queda vacío.
+        Cada mes un Admin califica cada indicador con un número de 0 a 100 (el % de la meta que se logró).
+        Cada mes nuevo arranca con una copia de las notas del mes anterior, que el Admin ajusta.
         El total ponderado del mes es la suma de nota × peso ÷ 100.
         {!puedeCalificar && " Solo un Admin puede calificar."}
       </p>
