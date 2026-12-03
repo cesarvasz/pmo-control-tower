@@ -15,8 +15,8 @@ import {
   type KpiComponent,
 } from "./kpi";
 
-// Pesos: EVM 25 · NPS 15 · Beneficio 25 · Entregas 10 · Reproceso 10 · Metodología VALOR 15.
-// Beneficio (peso 25) = 90% Aprobación + 10% Confirmación, cada mitad contra su meta
+// Pesos: EVM 25 · NPS 20 · Beneficio 20 · Entregas 10 · Reproceso 10 · Metodología VALOR 15.
+// Beneficio (peso 20) = 90% Aprobación + 10% Confirmación, cada mitad contra su meta
 // ($84,000/12 = $7,000 por mes). month=12 (meta acumulada = meta anual completa,
 // $84,000 — un número redondo) se usa en la mayoría de estos tests para que sea fácil
 // de razonar; month=7 solo en el test del prorrateo en sí.
@@ -28,31 +28,31 @@ describe("computeBenefitKpi (90% Aprobación / 10% Confirmación contra meta acu
     expect(b.metaAcumulada).toBeCloseTo(7000 * 7, 5);
   });
 
-  it("logro 100% en ambas mitades cuando el beneficio iguala la meta acumulada → total 25", () => {
+  it("logro 100% en ambas mitades cuando el beneficio iguala la meta acumulada → total 20", () => {
     const b = computeBenefitKpi(84000, 77000, 12); // aprobación = meta anual; confirmación = meta a 11 meses terminados
     expect(b.logroAprobacion).toBeCloseTo(1, 5);
     expect(b.logroConfirmacion).toBeCloseTo(1, 5);
-    expect(b.pesoAprobacion).toBeCloseTo(22.5, 5);  // 90% de 25
-    expect(b.pesoConfirmacion).toBeCloseTo(2.5, 5); // 10% de 25
-    expect(b.ptsAprobacion).toBeCloseTo(22.5, 5);
-    expect(b.ptsConfirmacion).toBeCloseTo(2.5, 5);
-    expect(b.total).toBeCloseTo(25, 5);
+    expect(b.pesoAprobacion).toBeCloseTo(18, 5);    // 90% de 20
+    expect(b.pesoConfirmacion).toBeCloseTo(2, 5);   // 10% de 20
+    expect(b.ptsAprobacion).toBeCloseTo(18, 5);
+    expect(b.ptsConfirmacion).toBeCloseTo(2, 5);
+    expect(b.total).toBeCloseTo(20, 5);
   });
 
   it("topa el logro en 100% aunque el beneficio supere la meta acumulada", () => {
     const b = computeBenefitKpi(200000, 200000, 12);
     expect(b.logroAprobacion).toBe(1);
     expect(b.logroConfirmacion).toBe(1);
-    expect(b.total).toBeCloseTo(25, 5);
+    expect(b.total).toBeCloseTo(20, 5);
   });
 
   it("cada mitad se mide independiente (Aprobación al 50%, Confirmación en 0)", () => {
     const b = computeBenefitKpi(42000, 0, 12); // 42000 = 50% de 84000
     expect(b.logroAprobacion).toBeCloseTo(0.5, 5);
     expect(b.logroConfirmacion).toBe(0);
-    expect(b.ptsAprobacion).toBeCloseTo(11.25, 5); // 50% de 22.5
+    expect(b.ptsAprobacion).toBeCloseTo(9, 5); // 50% de 18
     expect(b.ptsConfirmacion).toBe(0);
-    expect(b.total).toBeCloseTo(11.25, 5);
+    expect(b.total).toBeCloseTo(9, 5);
   });
 
   it("Confirmación se mide contra los meses TERMINADOS (octubre → 9, no 10); Aprobación sigue con el mes en curso", () => {
@@ -148,8 +148,8 @@ describe("computeKpi", () => {
   it("beneficio: el componente refleja el reparto 90/10 de computeBenefitKpi", () => {
     const r = computeKpi({ evm: null, nps: null, benefitAprobado: 42000, benefitConfirmado: 0, entregasPct: null, month: 12 });
     const benefit = r.components.find((c) => c.key === "benefit")!;
-    expect(benefit.logro).toBeCloseTo(0.45, 5); // 11.25 / 25
-    expect(r.score).toBeCloseTo(11.25, 5);
+    expect(benefit.logro).toBeCloseTo(0.45, 5); // 9 / 20
+    expect(r.score).toBeCloseTo(9, 5);
   });
 
   it("expone 6 componentes; reproceso y metodología quedan pendientes cuando no se pasa su %", () => {

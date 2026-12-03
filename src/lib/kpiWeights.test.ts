@@ -17,12 +17,12 @@ describe("pesos del KPI", () => {
     // 0.8×15 + 1×20 + 1×25 + 0.5×20 + 0.5×20 = 77
     expect(Math.round(k.score)).toBe(77);
   });
-  it("los PM usan Beneficio 25 · EVM 25 · Compromiso 10 · Calidad 10 · NPS 15 · Metodología VALOR 15", () => {
-    expect(KPI_W).toEqual({ evm: 25, benefit: 25, entregas: 10, reproceso: 10, nps: 15, metodologia: 15 });
+  it("los PM usan EVM 25 · Beneficio 20 · NPS 20 · Compromiso 10 · Calidad 10 · Metodología VALOR 15", () => {
+    expect(KPI_W).toEqual({ evm: 25, benefit: 20, entregas: 10, reproceso: 10, nps: 20, metodologia: 15 });
   });
   it("sin weights el KPI de PM usa KPI_W (metodología sin calificar no suma)", () => {
     const k = computeKpi(input);
-    // 0.8×25 + 1×15 + 1×25 + 0.5×10 + 0.5×10 = 70
+    // 0.8×25 + 1×20 + 1×20 + 0.5×10 + 0.5×10 = 70
     expect(k.score).toBeCloseTo(70);
     // con metodología al 60%: + 0.6×15 = 79
     expect(computeKpi({ ...input, metodologiaPct: 60 }).score).toBeCloseTo(79);

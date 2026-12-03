@@ -742,7 +742,7 @@ export function calcEntregaStatsRaw(reqs: ReqItem[], projs: ProjItem[], ini: Ini
   return { total, onTime, late, pct };
 }
 
-// ── Reproceso (componente del KPI, peso 15) ──────────────────────────────
+// ── Reproceso (componente del KPI, peso 10) ──────────────────────────────
 /** Clave sintética de atribución de una fase (grupo) de un proyecto. Usada por
  *  Cumplimiento de Entrega: la atribución de una fase es el respaldo de sus entregables que no tienen una propia
  *  (ver llaveAtrasoEntregable), y la excusa de las actividades de un CKU (ver actividadExcusadaCku). */

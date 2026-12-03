@@ -94,8 +94,8 @@ export default function PmScoreboard({ pms, ini, req, proj, projBoards, boardHea
             <th className={`${th} text-center w-12`}>#</th>
             <th className={`${th} text-left w-48`}>{nameHeader}</th>
             <th className={`${th} text-center w-32`}>Player</th>
-            {/* Columnas ordenadas por peso del KPI (desc.): EVM/Beneficio 25 ·
-                NPS/Metodología 15 · Calidad de Entregas/Cumplimiento de Entrega 10 (PM). */}
+            {/* Orden de las columnas del KPI; los pesos de cada una salen de `weights` (PM: EVM 25 · Beneficio 20 · NPS 20 ·
+                Calidad 10 · Cumplimiento 10 · Metodología 15; CKU: ver KPI_W_CKU). */}
             <th className={`${th} text-center w-32`}>EVM<span className="block text-[0.6rem] font-normal text-[var(--text-muted)]">peso {weights.evm}</span></th>
             <th className={`${th} text-center w-32`}>Beneficio $<span className="block text-[0.6rem] font-normal text-[var(--text-muted)]">peso {weights.benefit}</span></th>
             <th className={`${th} text-center w-32`}>NPS<span className="block text-[0.6rem] font-normal text-[var(--text-muted)]">peso {weights.nps}</span></th>
@@ -150,7 +150,7 @@ export default function PmScoreboard({ pms, ini, req, proj, projBoards, boardHea
                   <div className="tabular-nums font-bold" style={{ color: evmColor }}>{r.evmPct !== null ? `${tope(r.evmPct)}%` : "—"}</div>
                   {r.evmPct !== null && <div className="text-[0.62rem] font-semibold text-[var(--text-muted)]">{pts("evm")} pts</div>}
                 </td>
-                {/* Beneficio HardSaving confirmado (peso 25) */}
+                {/* Beneficio HardSaving confirmado (peso 20) */}
                 <td className={`${td} text-center`}>
                   {esperando ? (
                     <div role="status" aria-label="Calculando el Beneficio…" title="Calculando el Beneficio (ROI e Implementación)…" className="inline-flex flex-col items-center gap-1.5">
@@ -187,7 +187,7 @@ export default function PmScoreboard({ pms, ini, req, proj, projBoards, boardHea
                     </div>
                   )}
                 </td>
-                {/* NPS (peso 15) */}
+                {/* NPS (peso 20) */}
                 <td className={`${td} text-center`}>
                   <div className="tabular-nums font-bold" style={{ color: npsColor }}>{r.nps.nps !== null ? r.nps.nps : "s/d"}</div>
                   {r.nps.nps !== null && <div className="text-[0.62rem] font-semibold text-[var(--text-muted)]">{pts("nps")} pts</div>}

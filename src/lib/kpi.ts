@@ -3,7 +3,7 @@
 // Métrica ponderada general (global y por PM). Cada componente aporta
 // (logro × peso), con logro = min(real / meta, 100%) y piso 0%. La meta es el valor
 // que rinde el 100% del peso (no un tope de la métrica). Los pesos suman 100:
-//   EVM 25 · NPS 15 · Beneficio HardSaving 25 · Cumplimiento de Entrega 10 · Reproceso 10 ·
+//   EVM 25 · NPS 20 · Beneficio HardSaving 20 · Cumplimiento de Entrega 10 · Reproceso 10 ·
 //   Cumplimiento Metodología VALOR 15.
 //   · Metodología VALOR: la nota (0-100) VIGENTE del PM, o sea la del mes en curso. Cada mes
 //     arranca en 100% y un admin la baja a mano en /calidad-cumplimiento → Metodología
@@ -36,12 +36,12 @@ import type { CuentaImplementacion } from "@/lib/implementaciones";
 
 export const KPI_META = { evm: 1.0, nps: 50, benefitAnnual: 84000, entregas: 1.0, reproceso: 1.0, metodologia: 1.0 };
 export type KpiWeights = { evm: number; nps: number; benefit: number; entregas: number; reproceso: number; metodologia: number };
-export const KPI_W: KpiWeights = { evm: 25, nps: 15, benefit: 25, entregas: 10, reproceso: 10, metodologia: 15 };
+export const KPI_W: KpiWeights = { evm: 25, nps: 20, benefit: 20, entregas: 10, reproceso: 10, metodologia: 15 };
 /** Pesos del KPI de los Players por CKU (/players): EVM 15 · Beneficio 25 · Cumplimiento de
  *  Entrega ("Compromiso") 20 · Calidad de Entregas (reproceso) 20 · NPS 20. Suman 100.
  *  Metodología VALOR no aplica a los CKU (peso 0 → el componente no se muestra). */
 export const KPI_W_CKU: KpiWeights = { evm: 15, nps: 20, benefit: 25, entregas: 20, reproceso: 20, metodologia: 0 };
-// Beneficio (peso 25) se reparte 90% Aprobación VPB / 10% Confirmación VPC.
+// Beneficio (peso 20 en el PM) se reparte 90% Aprobación VPB / 10% Confirmación VPC.
 export const BENEFIT_SPLIT = { aprobacion: 0.90, confirmacion: 0.10 };
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -75,15 +75,15 @@ export interface BenefitKpiBreakdown {
   benefitConfirmado: number;
   logroAprobacion: number;   // benefitAprobado / metaAcumulada, tope 100%
   logroConfirmacion: number; // benefitConfirmado / metaConfirmacion, tope 100%
-  pesoAprobacion: number;    // 25 × 90% = 22.5
-  pesoConfirmacion: number;  // 25 × 10% = 2.5
+  pesoAprobacion: number;    // peso del Beneficio × 90% (PM: 20 → 18; CKU no lo reparte)
+  pesoConfirmacion: number;  // peso del Beneficio × 10% (PM: 20 → 2)
   ptsAprobacion: number;     // logroAprobacion × pesoAprobacion
   ptsConfirmacion: number;   // logroConfirmacion × pesoConfirmacion
   total: number;             // ptsAprobacion + ptsConfirmacion (0..30)
 }
 
 /**
- * Componente "Beneficio HardSaving" del KPI (peso 25), repartido 90/10 entre
+ * Componente "Beneficio HardSaving" del KPI (peso 20 en el PM, 25 en el CKU), repartido 90/10 entre
  * Aprobación VPB y Confirmación VPC. La meta anual ($84,000) se prorratea por mes
  * calendario: metaAcumulada = (84000/12) × mes_actual — "lo que se debería llevar"
  * a la fecha. Cada mitad se mide por separado, con tope en 100%:
