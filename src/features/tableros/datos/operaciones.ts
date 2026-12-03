@@ -22,7 +22,7 @@ import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarF
 import { claveNombre } from "../dominio/personas";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
-import { aColumna, aElemento, aGrupo, leerTablero, type Acceso } from "./tableros";
+import { aColumna, aElemento, aGrupo, aTablero, leerTablero, type Acceso } from "./tableros";
 import { ErrorTablero } from "./errores";
 import { guardarComoPlantilla } from "./plantillas";
 
@@ -761,6 +761,61 @@ export async function adjuntarAComentario(
   }).select("id").single())!;
   await historial(ctx, e.id, "archivo", null, { nombre });
   return { archivoId: r.id };
+}
+
+/**
+ * SOLO para el servidor. Como «archivo.preparar» de la bitácora pero para quien no sube desde la app (p. ej. los adjuntos de
+ * un correo que llegó a la bitácora: los sube el Apps Script de Gmail): deja la fila pendiente y devuelve una URL firmada
+ * a la que se sube con un PUT simple. Luego confirmarAdjuntoDeServidor. Mismas reglas que adjuntarAComentario.
+ */
+export async function prepararAdjuntoAComentario(
+  me: Actor, acceso: Acceso, tablero: Tablero,
+  a: { comentarioId: string; nombre: string; tipoMime: string | null; tamano: number | null },
+): Promise<{ archivoId: string; url: string }> {
+  const ctx: Ctx = { me, acceso, tablero };
+  const { cm, e, libres } = await comentarioAdjuntable(ctx, a.comentarioId);
+  if (libres <= 0) throw new ErrorTablero(400, `Máximo ${MAX_ADJUNTOS_COMENTARIO} archivos por comentario`);
+  const nombre = limpiarTexto(a.nombre, 255) || "archivo";
+  if ((a.tamano ?? 0) > MAX_ARCHIVO) throw new ErrorTablero(400, `«${nombre}» pasa de 50 MB`);
+  const ruta = rutaAdjunto(tablero, e.id, nombre);
+  const firmada = await db().storage.from("tableros").createSignedUploadUrl(ruta);
+  if (firmada.error) throw new Error(firmada.error.message);
+  const r = unwrap(await db().from("elemento_archivos").insert({
+    tablero_id: tablero.id, elemento_id: e.id, columna_id: null, comentario_id: cm.id, ruta, nombre, tamano: a.tamano,
+    tipo_mime: a.tipoMime?.slice(0, 120) || null, subido_por: me.uid, subido_email: me.email,
+  }).select("id").single())!;
+  return { archivoId: r.id, url: firmada.data.signedUrl };
+}
+
+/** Una URL firmada nueva para un adjunto que quedó pendiente (la subida anterior no llegó). */
+export async function reintentarAdjunto(archivoId: string): Promise<string | null> {
+  const a = unwrap(await db().from("elemento_archivos").select("ruta, estado").eq("id", archivoId).is("borrado_at", null).maybeSingle());
+  if (!a || a.estado !== "pendiente") return null;
+  const firmada = await db().storage.from("tableros").createSignedUploadUrl(a.ruta);
+  return firmada.error ? null : firmada.data.signedUrl;
+}
+
+/** SOLO para el servidor. Cierra la subida de prepararAdjuntoAComentario: si el archivo de verdad está en Storage, queda
+ *  «listo» (ya se ve en la bitácora) y va al historial a nombre de quien lo mandó. false = todavía no está. */
+export async function confirmarAdjuntoDeServidor(archivoId: string): Promise<boolean> {
+  const a = unwrap(await db().from("elemento_archivos").select("*").eq("id", archivoId).is("borrado_at", null).maybeSingle());
+  if (!a) return false;
+  if (a.estado === "listo") return true;
+  const corte = a.ruta.lastIndexOf("/");
+  const lista = await db().storage.from("tableros").list(a.ruta.slice(0, corte), { search: a.ruta.slice(corte + 1) });
+  const objeto = lista.data?.find((o) => o.name === a.ruta.slice(corte + 1));
+  if (lista.error || !objeto) return false;
+  const tamano = typeof objeto.metadata?.size === "number" ? objeto.metadata.size : a.tamano;
+  unwrap(await db().from("elemento_archivos").update({ estado: "listo", tamano }).eq("id", a.id));
+  const tablero = unwrap(await db().from("tableros").select("*").eq("id", a.tablero_id).maybeSingle());
+  if (tablero) {
+    const ctx: Ctx = {
+      me: { uid: a.subido_por, email: a.subido_email ?? "", displayName: a.subido_email ?? "", permissions: { pages: {}, actions: {}, groups: {} } },
+      acceso: { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] }, tablero: aTablero(tablero),
+    };
+    await historial(ctx, a.elemento_id, "archivo", null, { nombre: a.nombre });
+  }
+  return true;
 }
 
 /** Un archivo que ya está en el bucket «tableros» (fuera de la carpeta de un elemento) y se va a pegar a la bitácora. */

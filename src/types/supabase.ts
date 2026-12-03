@@ -110,6 +110,51 @@ export type Database = {
         }
         Relationships: []
       }
+      bitacora_correos: {
+        Row: {
+          asunto: string | null
+          comentario_id: string | null
+          creado_at: string
+          elemento_id: string
+          id: string
+          mensaje_id: string
+          remitente: string
+        }
+        Insert: {
+          asunto?: string | null
+          comentario_id?: string | null
+          creado_at?: string
+          elemento_id: string
+          id?: string
+          mensaje_id: string
+          remitente: string
+        }
+        Update: {
+          asunto?: string | null
+          comentario_id?: string | null
+          creado_at?: string
+          elemento_id?: string
+          id?: string
+          mensaje_id?: string
+          remitente?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bitacora_correos_comentario_id_fkey"
+            columns: ["comentario_id"]
+            isOneToOne: false
+            referencedRelation: "elemento_comentarios"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bitacora_correos_elemento_id_fkey"
+            columns: ["elemento_id"]
+            isOneToOne: false
+            referencedRelation: "elementos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       board_alcance: {
         Row: {
           alcance: string

@@ -1,6 +1,7 @@
 // src/app/api/tableros/tableros/[id]/bitacora/route.ts
-//  GET ?elemento=<uuid> → { comentarios } de ese elemento (si el usuario puede verlo): las
-//                         actualizaciones y sus respuestas, cada una con sus archivos adjuntos.
+//  GET ?elemento=<uuid> → { comentarios, correo } de ese elemento (si el usuario puede verlo): las
+//                         actualizaciones y sus respuestas, cada una con sus archivos adjuntos, y la
+//                         dirección de correo de la bitácora (solo Iniciativas; null si no aplica).
 //  Escribir: POST /api/tableros/tableros/[id] con op comentario.crear / editar / borrar y
 //            archivo.preparar / confirmar / borrar / descargar.
 
@@ -8,6 +9,7 @@ import { NextResponse } from "next/server";
 import { exigirAccesoTablero } from "@/features/tableros/datos/puerta";
 import { accesoDe, leerTablero } from "@/features/tableros/datos/tableros";
 import { ErrorTablero, respuestaDeError } from "@/features/tableros/datos/errores";
+import { correoDeElemento } from "@/features/tableros/datos/correo-bitacora";
 import { getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AdjuntoComentario, Comentario } from "@/features/tableros/dominio/bitacora";
 
@@ -42,7 +44,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       texto: c.texto, creadoAt: c.creado_at, editadoAt: c.editado_at, deMonday: !!c.monday_update_id,
       respuestaA: c.respuesta_a, archivos: adjuntosDe.get(c.id) ?? [],
     }));
-    return NextResponse.json({ comentarios, yo: me.uid });
+    // La dirección de correo de esta bitácora (como el «email del item» de Monday); null = no aplica a este tablero.
+    const correo = await correoDeElemento(t, elemento).catch((e) => { console.error("[bitacora] correo", e); return null; });
+    return NextResponse.json({ comentarios, yo: me.uid, correo });
   } catch (err) {
     return respuestaDeError(err);
   }

@@ -131,6 +131,28 @@ export function CajaComentario({ texto, archivos, filas = 3, placeholder, envian
   );
 }
 
+/** La dirección de correo de la bitácora (como el «email del item» de Monday): lo que se manda ahí aparece aquí. */
+function CorreoDeBitacora({ direccion }: { direccion: string }) {
+  const [copiado, setCopiado] = useState(false);
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(direccion);
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 1500);
+    } catch { /* sin permiso de portapapeles: se puede seleccionar a mano */ }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-[0.76rem]" style={{ borderColor: "var(--border-subtle)" }}>
+      <span className="text-[var(--text-muted)]">✉️ Correo de esta bitácora:</span>
+      <span className="select-all break-all font-mono text-[var(--text-primary)]">{direccion}</span>
+      <button type="button" onClick={() => void copiar()} className="text-[var(--accent)] hover:underline">{copiado ? "✓ Copiado" : "Copiar"}</button>
+      <span className="w-full text-[0.7rem] text-[var(--text-muted)]">
+        Escribe, reenvía o pon en copia esta dirección desde tu correo de la empresa: el correo y sus adjuntos aparecen aquí en un par de minutos.
+      </span>
+    </div>
+  );
+}
+
 /** Caja para escribir una actualización (o una respuesta) con archivos adjuntos. */
 function Redactor({ url, elementoId, respuestaA, placeholder, onListo, onCancelar }: {
   url: string;
@@ -182,7 +204,7 @@ export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin
   onCambio(): void;
 }) {
   const url = `/api/tableros/tableros/${tableroId}`;
-  const { data, error, recargar } = useCarga<{ comentarios: Comentario[]; yo: string }>(`${url}/bitacora?elemento=${elementoId}`);
+  const { data, error, recargar } = useCarga<{ comentarios: Comentario[]; yo: string; correo?: string | null }>(`${url}/bitacora?elemento=${elementoId}`);
   const [editando, setEditando] = useState<{ id: string; texto: string } | null>(null);
   const [respondiendo, setRespondiendo] = useState<string | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
@@ -269,6 +291,7 @@ export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin
 
   return (
     <div className="flex flex-col gap-3">
+      {data?.correo && <CorreoDeBitacora direccion={data.correo} />}
       {puedeComentar && <Redactor url={url} elementoId={elementoId} placeholder="Escribe una actualización…" onListo={alCambiar} />}
       {fallo && <Nota tono="mal">{fallo}</Nota>}
       {error && <ErrorBox msg={error} />}
