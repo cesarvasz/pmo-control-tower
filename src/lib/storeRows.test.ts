@@ -164,7 +164,7 @@ describe("Reunión Diaria", () => {
   it("reunionItemDe normaliza los datos, pasa fechas a ISO y descarta tipos desconocidos", () => {
     expect(reunionItemDe(fila({}))).toEqual({
       id: "u1", tipo: "atasco", orden: 3, cerradoAt: null, cerradoPor: null, creadoAt: T1_ISO,
-      datos: { atasco: "Sin ambiente", proyecto: "", owner: "", desde: "2026-11-20", accion: "" },
+      datos: { atasco: "Sin ambiente", proyecto: "", entregable: "", desde: "2026-11-20", accion: "" },
     });
     expect(reunionItemDe(fila({ cerrado_at: T2, cerrado_por: "pmo@c807.com" }))).toMatchObject({ cerradoAt: T2_ISO, cerradoPor: "pmo@c807.com" });
     expect(reunionItemDe(fila({ tipo: "otro" }))).toBeNull();

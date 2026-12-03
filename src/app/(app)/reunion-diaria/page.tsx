@@ -7,8 +7,8 @@
 //  · Quien lo informa: quien tiene la semana en la rotación de Buenas noticias; con «Backups» se elige quién
 //    lo cubre un día de la semana actual (se guarda por día).
 //  · Días anteriores: la foto guardada al cerrar, de solo lectura, para volver a verla o imprimirla.
-//  · Cada fila escrita a mano se «Completa» (sale de la lista desde hoy y queda en el historial de abajo, con
-//    los días en que estuvo; se puede reabrir) o se «Elimina» (se borra del todo).
+//  · Cada fila escrita a mano se «Completa» (sale de la lista desde hoy; los días anteriores la siguen mostrando)
+//    o se «Elimina» (se borra del todo). La sección «Completados» se quitó el 2026-12-03.
 // Imprimir / PDF: la hoja sale en A4 horizontal (globals.css, @page reunion-diaria), sin los controles.
 // Toda la lógica está en lib/reunionDiaria.ts; lo que se escribe se guarda vía /api/reunion-diaria.
 
@@ -18,7 +18,7 @@ import { authedFetch } from "@/lib/api";
 import { fmtDateWithWeekday, mondayOfWeek, parseYMD, today, ymd } from "@/lib/business";
 import { asignacionDeSemana, NOMBRES_BUENAS_NOTICIAS } from "@/lib/buenasNoticias";
 import {
-  armarInforme, diasDeLaSemana, fmtDiaMesAnio, historialCompletados, opcionesDeEnlace, principalDe, quienInforma,
+  armarInforme, diasDeLaSemana, fmtDiaMesAnio, opcionesDeEnlace, principalDe, quienInforma,
   type DatosPorTipo, type InformeReunion, type ReunionDia, type ReunionItem, type TipoItem,
 } from "@/lib/reunionDiaria";
 import { splitBoardName } from "@/lib/proj";
@@ -165,13 +165,7 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   const editable = !!srv?.puedeEditar && enVivo && !verFoto;
 
   const opciones = useMemo(() => opcionesDeEnlace(data), [data]);
-  const nombres = useMemo(() => [...new Set([
-    ...data.directorio.map((p) => p.name), ...data.projBoards.map((b) => b.pm), ...data.req.map((r) => r.pm),
-  ].filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")), [data]);
   const proyectos = useMemo(() => [...new Set(data.projBoards.map((b) => splitBoardName(b.name).code || splitBoardName(b.name).name))].sort(), [data]);
-  const completados = useMemo(() => (srv ? historialCompletados(srv.items) : []), [srv]);
-  const nombrePorCorreo = useMemo(() => new Map(data.directorio.map((p) => [p.email.toLowerCase(), p.name])), [data]);
-  const [verHistorial, setVerHistorial] = useState(true);
 
   // ── Escritura ──
   const post = useCallback(async (body: Record<string, unknown>) => {
@@ -226,12 +220,12 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
 
   const itemDe = (id: string) => srv?.items.find((i) => i.id === id) ?? null;
 
-  const completar = (id: string, completado: boolean) => void accionFila({ accion: "completar", id, completado });
+  const completar = (id: string) => void accionFila({ accion: "completar", id, completado: true });
   const eliminar = (id: string) => {
     const it = itemDe(id);
     if (!window.confirm(`¿Eliminar «${it ? principalDe(it) : ""}»?
 
-Se borra del todo y no queda en el historial de completados. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos de reuniones ya cerradas no cambian.)`)) return;
+Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos de reuniones ya cerradas no cambian.)`)) return;
     void accionFila({ accion: "eliminar", id });
   };
 
@@ -344,65 +338,12 @@ Se borra del todo y no queda en el historial de completados. Si ya se resolvió,
               ),
               onAgregar: (tipo) => setModal({ tipo, id: null }),
               onEditar: (tipo, id) => setModal({ tipo, id }),
-              onCompletar: (_tipo, id) => completar(id, true),
+              onCompletar: (_tipo, id) => completar(id),
               onEliminar: (_tipo, id) => eliminar(id),
               onMover: (id, direccion) => void accionFila({ accion: "mover", id, direccion }),
             } : undefined}
           />
         )}
-
-      {/* Historial de completados (no se imprime): lo que salió de la lista y los días en que estuvo */}
-      {enVivo && srv && completados.length > 0 && (
-        <section className="mx-auto mt-6 max-w-[1180px] rounded-xl border print:hidden" style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
-          <button type="button" onClick={() => setVerHistorial((v) => !v)} aria-expanded={verHistorial}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
-            <span className="text-[0.9rem] font-bold text-[var(--text-primary)]">
-              Completados <span className="font-semibold text-[var(--text-muted)]">· últimos 30 días ({completados.length})</span>
-            </span>
-            <span className="text-[0.8rem] text-[var(--text-muted)]">{verHistorial ? "▴ Ocultar" : "▾ Ver"}</span>
-          </button>
-          {verHistorial && (
-            <div className="overflow-x-auto border-t" style={{ borderColor: "var(--border)" }}>
-              <table className="w-full text-[0.8rem]">
-                <thead>
-                  <tr className="text-left text-[0.72rem] uppercase tracking-wide text-[var(--text-muted)]">
-                    <th className="px-4 py-2 font-semibold">Tipo</th>
-                    <th className="px-2 py-2 font-semibold">Fila</th>
-                    <th className="px-2 py-2 font-semibold">Estuvo en la lista</th>
-                    <th className="px-2 py-2 font-semibold">Completado por</th>
-                    {srv.puedeEditar && <th className="px-4 py-2" />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {completados.map((c) => (
-                    <tr key={c.id} className="border-t align-top" style={{ borderColor: "var(--border)" }}>
-                      <td className="whitespace-nowrap px-4 py-2 text-[var(--text-secondary)]">{c.tipoTxt}</td>
-                      <td className="px-2 py-2">
-                        <div className="font-semibold text-[var(--text-primary)]">{c.texto}</div>
-                        {c.contexto && <div className="text-[0.74rem] text-[var(--text-muted)]">{c.contexto}</div>}
-                      </td>
-                      <td className="whitespace-nowrap px-2 py-2 text-[var(--text-secondary)]">
-                        {c.agregado === c.completado ? c.agregado : `${c.agregado} → ${c.completado}`}
-                        <div className="text-[0.74rem] text-[var(--text-muted)]">{c.diasEnLista} {c.diasEnLista === 1 ? "día hábil" : "días hábiles"}</div>
-                      </td>
-                      <td className="px-2 py-2 text-[var(--text-secondary)]">{nombrePorCorreo.get(c.cerradoPor.toLowerCase()) ?? (c.cerradoPor || "—")}</td>
-                      {srv.puedeEditar && (
-                        <td className="whitespace-nowrap px-4 py-2 text-right">
-                          <button type="button" onClick={() => completar(c.id, false)} disabled={ocupado}
-                            className="rounded px-1.5 py-0.5 text-[0.74rem] font-semibold text-[var(--accent)] disabled:opacity-40"
-                            title="Vuelve a la lista de hoy">Reabrir</button>
-                          <button type="button" onClick={() => eliminar(c.id)} disabled={ocupado}
-                            className="ml-1 rounded px-1.5 py-0.5 text-[0.74rem] font-semibold text-[var(--bad)] disabled:opacity-40">Eliminar</button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
 
       {enVivo && srv && !srv.puedeEditar && (
         <div className="mt-3 text-center text-[0.75rem] text-[var(--text-muted)] print:hidden">
@@ -416,7 +357,6 @@ Se borra del todo y no queda en el historial de completados. Si ya se resolvió,
           id={modal.id}
           inicial={modal.id ? ((itemDe(modal.id)?.datos ?? null) as DatosPorTipo[TipoItem] | null) : null}
           opcionesEnlace={opciones}
-          nombres={nombres}
           proyectos={proyectos}
           onGuardar={async (datos, id) => {
             const r = (await post(id ? { accion: "editar", id, datos } : { accion: "crear", tipo: modal.tipo, datos })) as { item: ReunionItem };

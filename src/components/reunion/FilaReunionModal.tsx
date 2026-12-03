@@ -1,15 +1,15 @@
 "use client";
 
 // Alta / edición de una fila de la Reunión Diaria: Prioridad o Atasco (manual).
-// Una prioridad puede enlazarse a un Proyecto o PML: entonces el Próximo hito sale de los datos, y también el
-// Estado y el % Avance si se dejan vacíos (lo que se escriba a mano manda; ver resolverPrioridades).
+// Una prioridad SIEMPRE se enlaza a un Proyecto o PML: su Owner es el PM de ese proyecto y el % Avance sale de los
+// datos si se deja vacío; el Estado (el de la prioridad) y el Plan de Acción se escriben (ver resolverPrioridades).
 // Se guarda SOLO: cada cambio se guarda a los pocos segundos (y al cerrar). Una fila nueva se crea en cuanto
-// tiene su dato principal (título / atasco).
+// tiene su dato principal (prioridad: Proyecto/PML y título; atasco: el atasco).
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Modal from "@/components/Modal";
 import {
-  ESTADOS_PRIORIDAD, normalizarDatos,
+  ESTADOS_PRIORIDAD, normalizarDatos, tieneDatoPrincipal,
   type DatosAtasco, type DatosPorTipo, type DatosPrioridad, type TipoItem,
 } from "@/lib/reunionDiaria";
 
@@ -24,13 +24,12 @@ const estiloCampo = { background: "var(--bg-surface)", borderColor: "var(--borde
 
 type EstadoGuardado = "sin-cambios" | "pendiente" | "guardando" | "guardado" | "error";
 
-export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial, opcionesEnlace, nombres, proyectos, onGuardar, onClose }: {
+export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial, opcionesEnlace, proyectos, onGuardar, onClose }: {
   tipo: T;
   /** null = fila nueva (se crea con el primer guardado). */
   id: string | null;
   inicial: DatosPorTipo[T] | null;
   opcionesEnlace: OpcionEnlace[];
-  nombres: string[];
   proyectos: string[];
   /** Crea (id null) o edita la fila; devuelve su id. */
   onGuardar: (datos: DatosPorTipo[T], id: string | null) => Promise<string>;
@@ -41,11 +40,10 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
   const [estado, setEstado] = useState<EstadoGuardado>("sin-cambios");
   const [err, setErr] = useState("");
   const [cerrando, setCerrando] = useState(false);
-  const idNombres = useId();
   const idProyectos = useId();
   const set = (k: string, v: unknown) => setD((prev) => ({ ...prev, [k]: v }));
 
-  const principal = tipo === "prioridad" ? (d as DatosPrioridad).titulo : (d as DatosAtasco).atasco;
+  const principal = tieneDatoPrincipal(tipo, normalizarDatos(tipo, d));
 
   // Guardado: uno a la vez (encadenados) para que una fila nueva no se cree dos veces.
   const idRef = useRef(id);
@@ -63,9 +61,8 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
   const guardarAhora = useCallback((): Promise<void> => {
     cadena.current = cadena.current.then(async () => {
       const datos = normalizarDatos(tipo, dRef.current);
-      const principalAhora = tipo === "prioridad" ? (datos as DatosPrioridad).titulo : (datos as DatosAtasco).atasco;
       const json = JSON.stringify(datos);
-      if (!principalAhora || json === ultimoRef.current) return;
+      if (!tieneDatoPrincipal(tipo, datos) || json === ultimoRef.current) return;
       setEstado("guardando"); setErr("");
       try {
         idRef.current = await onGuardarRef.current(datos, idRef.current);
@@ -83,13 +80,13 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
   // Cada cambio se guarda tras una pausa al escribir.
   useEffect(() => {
     const json = JSON.stringify(normalizarDatos(tipo, d));
-    if (json === ultimoRef.current || !principal.trim()) return;
+    if (json === ultimoRef.current || !principal) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => { timer.current = null; void guardarAhora(); }, ESPERA_MS);
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [d, principal, tipo, guardarAhora]);
 
-  const hayPendiente = JSON.stringify(normalizarDatos(tipo, d)) !== guardadoJson && !!principal.trim();
+  const hayPendiente = JSON.stringify(normalizarDatos(tipo, d)) !== guardadoJson && principal;
 
   const cerrar = async () => {
     if (cerrando) return;
@@ -100,8 +97,9 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
   };
 
   const nueva = !id;
-  const aviso = !principal.trim()
-    ? (nueva ? `Escribe ${tipo === "prioridad" ? "el proyecto / prioridad" : "el atasco"} para que se guarde.` : "Sin el dato principal no se guardan los cambios.")
+  const aviso = !principal
+    ? (nueva ? (tipo === "prioridad" ? "Elige el Proyecto o PML y escribe la prioridad para que se guarde." : "Escribe el atasco para que se guarde.")
+      : "Sin el dato principal no se guardan los cambios.")
     : estado === "guardando" || cerrando ? "Guardando…"
     : estado === "error" ? err
     : hayPendiente ? "Cambios sin guardar…"
@@ -116,33 +114,36 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
-        <datalist id={idNombres}>{nombres.map((n) => <option key={n} value={n} />)}</datalist>
         <datalist id={idProyectos}>{proyectos.map((n) => <option key={n} value={n} />)}</datalist>
 
         {tipo === "prioridad" && (() => {
           const p = d as DatosPrioridad;
           const valorEnlace = p.enlace ? `${p.enlace.tipo}:${p.enlace.id}` : "";
+          const elegido = opcionesEnlace.find((o) => `${o.tipo}:${o.id}` === valorEnlace) ?? null;
           // Un estado viejo escrito a mano que no está en la lista se conserva como opción.
           const estados: string[] = [...ESTADOS_PRIORIDAD];
           if (p.estado && !estados.includes(p.estado)) estados.push(p.estado);
+          const titulo = (o: OpcionEnlace) => o.etiqueta.replace(/^PML · /, "");
           return (
             <>
-              <Campo label="Enlazar a un Proyecto o PML (opcional)" ayuda="Con enlace, el Próximo hito sale solo; el Estado y el % Avance también, si los dejas en «Automático» / vacío.">
-                <select className={campo} style={estiloCampo} value={valorEnlace}
+              <Campo label="Proyecto o PML *" ayuda="El Owner es el PM de ese proyecto; el % Avance sale solo si lo dejas vacío.">
+                <select className={campo} style={estiloCampo} value={valorEnlace} autoFocus={!p.enlace}
                   onChange={(e) => {
                     const op = opcionesEnlace.find((o) => `${o.tipo}:${o.id}` === e.target.value) ?? null;
                     setD((prev) => {
                       const q = prev as DatosPrioridad;
+                      // El título sigue al proyecto mientras no se haya escrito otro.
+                      const tituloAuto = !q.titulo || (!!elegido && q.titulo === titulo(elegido));
                       const nuevaP: DatosPrioridad = {
                         ...q,
                         enlace: op ? { tipo: op.tipo, id: op.id } : null,
-                        titulo: q.titulo || (op ? op.etiqueta.replace(/^PML · /, "") : ""),
-                        owner: q.owner || op?.pm || "",
+                        titulo: tituloAuto ? (op ? titulo(op) : "") : q.titulo,
+                        owner: op?.pm ?? "",
                       };
                       return nuevaP as DatosPorTipo[T];
                     });
                   }}>
-                  <option value="">Sin enlace (se escribe a mano)</option>
+                  <option value="">— Elige un Proyecto o PML —</option>
                   <optgroup label="Proyectos">
                     {opcionesEnlace.filter((o) => o.tipo === "proyecto").map((o) => <option key={o.id} value={`proyecto:${o.id}`}>{o.etiqueta}</option>)}
                   </optgroup>
@@ -152,23 +153,28 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
                 </select>
               </Campo>
               <Campo label="Proyecto / Prioridad *">
-                <input className={campo} style={estiloCampo} value={p.titulo} onChange={(e) => set("titulo", e.target.value)} autoFocus maxLength={300} />
+                <input className={campo} style={estiloCampo} value={p.titulo} onChange={(e) => set("titulo", e.target.value)} autoFocus={!!p.enlace} maxLength={300} />
               </Campo>
-              <div className="grid grid-cols-[1fr_1fr_120px] gap-3">
-                <Campo label="Owner"><input className={campo} style={estiloCampo} list={idNombres} value={p.owner} onChange={(e) => set("owner", e.target.value)} maxLength={120} /></Campo>
-                <Campo label="Estado">
-                  <select className={campo} style={estiloCampo} value={p.estado} onChange={(e) => set("estado", e.target.value)}>
-                    <option value="">{p.enlace ? "Automático (salud EVM)" : "—"}</option>
-                    {estados.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
+              <div className="grid grid-cols-[1fr_120px_1fr] gap-3">
+                <Campo label="Owner (PM)">
+                  <div className={campo} style={{ ...estiloCampo, background: "var(--bg-hover)", color: elegido?.pm || p.owner ? "var(--text-primary)" : "var(--text-muted)" }}
+                    title="Sale del Proyecto o PML elegido">
+                    {elegido?.pm || p.owner || "—"}
+                  </div>
                 </Campo>
                 <Campo label="% Avance">
                   <input className={campo} style={estiloCampo} type="number" min={0} max={100} value={p.avance ?? ""}
-                    placeholder={p.enlace ? "Auto" : ""}
+                    placeholder="Auto"
                     onChange={(e) => set("avance", e.target.value === "" ? null : Number(e.target.value))} />
                 </Campo>
+                <Campo label="Estado" ayuda="El de la prioridad (no la salud del proyecto).">
+                  <select className={campo} style={estiloCampo} value={p.estado} onChange={(e) => set("estado", e.target.value)}>
+                    <option value="">—</option>
+                    {estados.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </Campo>
               </div>
-              <Campo label="Detalle / Próximo paso">
+              <Campo label="Plan de Acción">
                 <textarea className={campo} style={estiloCampo} rows={4} value={p.detalle} onChange={(e) => set("detalle", e.target.value)} maxLength={2000} />
               </Campo>
             </>
@@ -180,10 +186,12 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
           return (
             <>
               <Campo label="Atasco *"><input className={campo} style={estiloCampo} value={a.atasco} onChange={(e) => set("atasco", e.target.value)} autoFocus maxLength={300} /></Campo>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-[140px_1fr_150px] gap-3">
                 <Campo label="Proyecto"><input className={campo} style={estiloCampo} list={idProyectos} value={a.proyecto} onChange={(e) => set("proyecto", e.target.value)} maxLength={120} /></Campo>
-                <Campo label="Owner"><input className={campo} style={estiloCampo} list={idNombres} value={a.owner} onChange={(e) => set("owner", e.target.value)} maxLength={120} /></Campo>
-                <Campo label="Desde" ayuda="Los Días se cuentan desde aquí (hábiles)."><input className={campo} style={estiloCampo} type="date" value={a.desde} onChange={(e) => set("desde", e.target.value)} /></Campo>
+                <Campo label="Entregable" ayuda="Con su ID del tablero, si lo tienes (PM-003-027).">
+                  <input className={campo} style={estiloCampo} value={a.entregable} onChange={(e) => set("entregable", e.target.value)} maxLength={300} />
+                </Campo>
+                <Campo label="Desde" ayuda="Para contar los Días (hábiles)."><input className={campo} style={estiloCampo} type="date" value={a.desde} onChange={(e) => set("desde", e.target.value)} /></Campo>
               </div>
               <Campo label="Acción / Escalamiento" ayuda="Escribe: Acción · Responsable · Fecha.">
                 <textarea className={campo} style={estiloCampo} rows={4} value={a.accion} onChange={(e) => set("accion", e.target.value)} maxLength={2000}

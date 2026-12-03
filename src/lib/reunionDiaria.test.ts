@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import type { DashboardData, ReqItem } from "@/types";
+import type { DashboardData, ProjBoard, ReqItem } from "@/types";
 import {
-  armarInforme, datosDePml, diasDeLaSemana, diasDesde, esInformeValido, estadoNps, historialCompletados, iniciales,
+  armarInforme, avanceDePml, diasDeLaSemana, diasDesde, esInformeValido, estadoNps,
   indicadoresCriticos, itemVisibleEl, normalizarDatos, principalDe, quienInforma, resolverPrioridades, textoEstado,
-  validarDatos, type ReunionItem,
+  tieneDatoPrincipal, validarDatos, type ReunionItem,
 } from "./reunionDiaria";
 import { businessDays } from "./business";
 
@@ -23,9 +23,9 @@ const item = <T extends ReunionItem["tipo"]>(tipo: T, datos: unknown, o: Partial
 }) as ReunionItem<T>;
 
 describe("normalizarDatos / validarDatos", () => {
-  it("recorta textos, ignora campos de otro tipo y deja vacío lo que falta", () => {
-    expect(normalizarDatos("atasco", { atasco: "  Falta acceso  ", desde: "2026-11-20", extra: 1 })).toEqual({
-      atasco: "Falta acceso", proyecto: "", owner: "", desde: "2026-11-20", accion: "",
+  it("recorta textos, ignora campos de otro tipo (y el Owner viejo de los atascos) y deja vacío lo que falta", () => {
+    expect(normalizarDatos("atasco", { atasco: "  Falta acceso  ", desde: "2026-11-20", owner: "Luis", entregable: " PM-003-027 · Go Live ", extra: 1 })).toEqual({
+      atasco: "Falta acceso", proyecto: "", entregable: "PM-003-027 · Go Live", desde: "2026-11-20", accion: "",
     });
   });
 
@@ -35,10 +35,13 @@ describe("normalizarDatos / validarDatos", () => {
     expect(normalizarDatos("prioridad", { titulo: "x", avance: "", enlace: { tipo: "otro", id: "b1" } })).toMatchObject({ avance: null, enlace: null });
   });
 
-  it("validarDatos exige el campo principal de cada tipo", () => {
+  it("validarDatos exige el dato principal: la prioridad, título Y Proyecto/PML enlazado; el atasco, el atasco", () => {
     expect(() => validarDatos("prioridad", { titulo: "  " })).toThrow("reunion-diaria-datos-invalidos");
+    expect(() => validarDatos("prioridad", { titulo: "VOLT" })).toThrow("reunion-diaria-datos-invalidos");
+    expect(() => validarDatos("prioridad", { titulo: "VOLT", enlace: { tipo: "proyecto", id: "b1" } })).not.toThrow();
     expect(() => validarDatos("atasco", {})).toThrow("reunion-diaria-datos-invalidos");
     expect(() => validarDatos("atasco", { atasco: "Sin ambiente" })).not.toThrow();
+    expect(tieneDatoPrincipal("prioridad", normalizarDatos("prioridad", { enlace: { tipo: "pml", id: "R1" } }))).toBe(false);
   });
 });
 
@@ -54,27 +57,7 @@ describe("itemVisibleEl", () => {
   });
 });
 
-describe("historialCompletados", () => {
-  it("solo lo completado, lo más reciente arriba, con los días hábiles en que estuvo en la lista (alta y cierre incluidos)", () => {
-    const filas = historialCompletados([
-      // viernes 20 → martes 24: vie, lun, mar = 3 días hábiles
-      item("atasco", { atasco: "Sin ambiente", proyecto: "PM-010", owner: "Luis" }, {
-        id: "a", cerradoAt: new Date(2026, 10, 24, 9).toISOString(), cerradoPor: "pmo@c807.com",
-      }),
-      // agregada y completada el mismo día → 1 día
-      item("prioridad", { titulo: "Pruebas LA", owner: "Ana" }, {
-        id: "h", creadoAt: new Date(2026, 10, 25, 8).toISOString(), cerradoAt: new Date(2026, 10, 25, 11).toISOString(),
-      }),
-      item("prioridad", { titulo: "Sigue viva" }, { id: "p" }),
-    ]);
-    expect(filas.map((f) => f.id)).toEqual(["h", "a"]);
-    expect(filas[1]).toMatchObject({
-      tipoTxt: "Atasco", texto: "Sin ambiente", contexto: "PM-010 · Luis", agregado: "20/11/2026", completado: "24/11/2026",
-      diasEnLista: 3, cerradoPor: "pmo@c807.com",
-    });
-    expect(filas[0]).toMatchObject({ tipoTxt: "Prioridad", contexto: "Ana", agregado: "25/11/2026", completado: "25/11/2026", diasEnLista: 1, cerradoPor: "" });
-  });
-
+describe("filas", () => {
   it("principalDe: el texto que identifica la fila según su tipo", () => {
     expect(principalDe(item("prioridad", { titulo: "VOLT" }))).toBe("VOLT");
     expect(principalDe(item("atasco", { atasco: "Sin acceso" }))).toBe("Sin acceso");
@@ -136,26 +119,33 @@ describe("indicadores", () => {
 describe("prioridades", () => {
   const req = (o: Partial<ReqItem>) => ({ id: "R1", name: "PML Uno", grupo: "Desarrollo", pm: "Luis", estado: "EN TIEMPO", deadline: d("2026-11-30"), vem: 0.97, phases: [], ...o }) as ReqItem;
 
-  it("PML: salud por su EVM, % de fases cerradas y la próxima fase sin cerrar", () => {
+  it("PML: % de fases cerradas (100 si está cerrado; sin fases, sin dato)", () => {
     const r = req({ phases: [
       { name: "Valuación", done: true }, { name: "Aprobación", done: true }, { name: "Desarrollo", done: false }, { name: "Operación", done: false },
     ] as ReqItem["phases"] });
-    expect(datosDePml(r)).toEqual({ estado: "On Track", avance: 50, proximoHito: "Desarrollo · 30/11" });
-    expect(datosDePml(req({ grupo: "Cerrados" }))).toMatchObject({ estado: "Cerrado", avance: 100 });
+    expect(avanceDePml(r)).toBe(50);
+    expect(avanceDePml(req({ grupo: "Cerrados" }))).toBe(100);
+    expect(avanceDePml(req({}))).toBeNull();
   });
 
-  it("sin enlace usa lo manual; con enlace, lo escrito a mano (Estado, %) manda y lo vacío sale del PML; enlace roto → manual", () => {
-    const data = { ...vacio, req: [req({ vem: 0.8, phases: [{ name: "Desarrollo", done: false }] as ReqItem["phases"] })] } as DashboardData;
+  it("Owner = el PM de hoy del Proyecto/PML enlazado; Estado siempre el escrito (nunca la salud); el % escrito manda; enlace roto → lo guardado", () => {
+    const data = {
+      ...vacio,
+      req: [req({ vem: 0.8, pm: "Luis Aguilar", phases: [{ name: "Desarrollo", done: false }] as ReqItem["phases"] })],
+      projBoards: [{ id: "b1", name: "PM-007 | VOLT", pm: "Daniela Alvarez" } as ProjBoard],
+    } as DashboardData;
     const filas = resolverPrioridades([
-      item("prioridad", { titulo: "Ticket decimales", owner: "WC", estado: "En curso", avance: 30, detalle: "Ticket 67595" }, { id: "a" }),
-      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" } }, { id: "b" }),
-      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" }, estado: "At Risk", avance: 45 }, { id: "b2" }),
-      item("prioridad", { titulo: "Viejo", enlace: { tipo: "proyecto", id: "nope" }, estado: "Manual" }, { id: "c" }),
+      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" }, owner: "PM viejo" }, { id: "b" }),
+      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" }, estado: "At Risk", avance: 45, detalle: "Escalar con TI" }, { id: "b2" }),
+      item("prioridad", { titulo: "VOLT", enlace: { tipo: "proyecto", id: "b1" }, estado: "En curso" }, { id: "p" }),
+      item("prioridad", { titulo: "Viejo", enlace: { tipo: "proyecto", id: "nope" }, owner: "WC", estado: "Bloqueado", avance: 30 }, { id: "c" }),
     ], data);
-    expect(filas[0]).toMatchObject({ titulo: "Ticket decimales", estado: "En curso", avance: 30, proximoHito: "", automatica: false, enlaceRoto: false });
-    expect(filas[1]).toMatchObject({ estado: "Off Track", avance: 0, proximoHito: "Desarrollo · 30/11", automatica: true, estadoAuto: true, avanceAuto: true });
-    expect(filas[2]).toMatchObject({ estado: "At Risk", avance: 45, proximoHito: "Desarrollo · 30/11", automatica: true, estadoAuto: false, avanceAuto: false });
-    expect(filas[3]).toMatchObject({ estado: "Manual", automatica: false, enlaceRoto: true });
+    // EVM del PML al 80 % (Off Track), pero el Estado de la prioridad es solo el que se eligió.
+    expect(filas[0]).toMatchObject({ owner: "Luis Aguilar", estado: "", avance: 0, automatica: true, avanceAuto: true, enlaceRoto: false });
+    expect(filas[1]).toMatchObject({ owner: "Luis Aguilar", estado: "At Risk", avance: 45, avanceAuto: false, detalle: "Escalar con TI" });
+    expect(filas[2]).toMatchObject({ owner: "Daniela Alvarez", estado: "En curso", automatica: true });
+    expect(filas[3]).toMatchObject({ owner: "WC", estado: "Bloqueado", avance: 30, automatica: false, enlaceRoto: true });
+    expect(filas[0]).not.toHaveProperty("proximoHito");
   });
 });
 
@@ -176,7 +166,7 @@ describe("informe", () => {
         item("prioridad", { titulo: "VOLT" }, { id: "p1", orden: 2 }),
         item("prioridad", { titulo: "Duca 2.0" }, { id: "p2", orden: 1 }),
         item("prioridad", { titulo: "Quitada" }, { id: "p3", cerradoAt: HOY.toISOString() }),
-        item("atasco", { atasco: "Sin ambiente", desde: "2026-11-20" }, { id: "a1" }),
+        item("atasco", { atasco: "Sin ambiente", proyecto: "PM-010", entregable: "PM-010-004 · Ambiente QA", desde: "2026-11-20" }, { id: "a1" }),
         item("atasco", { atasco: "Resuelto hoy" }, { id: "a2", cerradoAt: HOY.toISOString() }),
       ],
     });
@@ -184,7 +174,11 @@ describe("informe", () => {
     // por orden; lo completado hoy ya no sale en ninguna tabla
     expect(inf.prioridades.map((p) => p.titulo)).toEqual(["Duca 2.0", "VOLT"]);
     expect(inf.atascos).toHaveLength(1);
-    expect(inf.atascos[0]).toMatchObject({ origen: "manual", desde: "20/11/2026" });
+    expect(inf.atascos[0]).toMatchObject({
+      origen: "manual", proyecto: "PM-010", entregable: "PM-010-004 · Ambiente QA", dias: businessDays(d("2026-11-20"), HOY, true),
+    });
+    expect(inf.atascos[0]).not.toHaveProperty("owner");
+    expect(inf.atascos[0]).not.toHaveProperty("desde");
     expect(esInformeValido(JSON.parse(JSON.stringify(inf)), "2026-11-25")).toBe(true);
     expect(esInformeValido(inf, "2026-11-24")).toBe(false);
     expect(esInformeValido({ version: 1 }, "2026-11-25")).toBe(false);
@@ -196,11 +190,5 @@ describe("informe", () => {
       atascos: [], ayuda: [], cerradosRecientes: [], generadoAt: HOY.toISOString(),
     };
     expect(esInformeValido(vieja, "2026-11-25")).toBe(true);
-  });
-
-  it("iniciales para la columna Owner", () => {
-    expect(iniciales("Daniela Alvarez")).toBe("DA");
-    expect(iniciales("DA")).toBe("DA");
-    expect(iniciales("  ")).toBe("");
   });
 });

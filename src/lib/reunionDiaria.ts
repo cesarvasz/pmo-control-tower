@@ -5,13 +5,14 @@
 //  · Indicadores críticos — los MISMOS números y colores que las tarjetas del Control Tower (ver
 //    lib/controlTower.ts): EVM · PMO, Calidad de Entregas, Cumplimiento de Entrega, NPS, Beneficio
 //    confirmado (ROI) y VPA Actions atrasadas. El Estado dice Cumplido / Incumplió contra la meta.
-//  · Prioridades — filas que escribe el PMO; si se enlazan a un Proyecto o PML, Estado, % Avance y
-//    Próximo hito se llenan solos (el Estado y el % que se escriban a mano mandan sobre los automáticos).
+//  · Prioridades (2026-12-03) — cada una se enlaza a un Proyecto o PML: Owner = su PM; % Avance sale de los
+//    datos si no se escribe; Estado = el que elige quien la agrega (el de la PRIORIDAD, no la salud del
+//    proyecto); Plan de Acción a mano.
 //  · Atascos — los automáticos salen del Radar de Atascos (entregables de Fase 3 atrasados, ver
-//    buildDelayRadar) y se suman los que el PMO agrega a mano.
-// Las filas escritas a mano siguen de un día al otro hasta «Completarlas»: desde ese día ya no salen, pero
-// quedan como historial (desde cuándo estuvieron y cuándo se completaron, ver historialCompletados).
-// «Eliminar» las borra del todo (para lo que se agregó por error).
+//    buildDelayRadar): Atasco = el motivo de Causas de atraso y Proyecto = el entregable con su ID del
+//    tablero; se suman los que el PMO agrega a mano.
+// Las filas escritas a mano siguen de un día al otro hasta «Completarlas» (desde ese día ya no salen; los días
+// anteriores las siguen mostrando). «Eliminar» las borra del todo (para lo que se agregó por error).
 // Al «Cerrar reunión» se guarda el informe completo (InformeReunion) como foto del día.
 // Módulo PURO (cliente/servidor); la persistencia está en lib/store.ts y /api/reunion-diaria.
 
@@ -22,12 +23,12 @@ import {
   avanceRoi, conteoVpaActions, evmDelEquipo, evmQueAfectan, META_CONFIRMACION_ROI_ANUAL, metaRoiALaFecha, tonoAvanceRoi, tonoEntregas,
   UMBRAL_ENTREGAS, vpaActionsVisibles, type EvmQueAfecta,
 } from "@/lib/controlTower";
-import { FUENTES_EVM, HEALTH_CFG, healthStatusFromIndex, VEM_THRESHOLDS, type HealthStatus } from "@/lib/health";
+import { FUENTES_EVM, healthStatusFromIndex, VEM_THRESHOLDS, type HealthStatus } from "@/lib/health";
 import { npsCfg } from "@/lib/nps";
 import { isHoliday } from "@/lib/holidays";
 import { buildDelayRadar, buildPortfolioRows } from "@/lib/portfolioSummary";
 import { buildProjectSummary } from "@/lib/projSummary";
-import { estaFueraDeMedicion, splitBoardName } from "@/lib/proj";
+import { splitBoardName } from "@/lib/proj";
 
 // ── Filas que escribe el PMO (tabla reunion_items) ─────────────────────────
 
@@ -39,23 +40,28 @@ export interface EnlacePrioridad { tipo: "proyecto" | "pml"; id: string }
 
 export interface DatosPrioridad {
   titulo: string;
+  /** El PM del Proyecto/PML enlazado al guardarla. En pantalla manda el PM de hoy del enlace; este solo se usa si
+   *  el enlace ya no existe. */
   owner: string;
-  /** Proyecto (board) o PML al que apunta; con enlace, Estado / % Avance / Próximo hito salen de los datos. */
+  /** Proyecto (board) o PML al que apunta (obligatorio desde 2026-12-03); de ahí salen el Owner y el % Avance. */
   enlace: EnlacePrioridad | null;
-  /** Escritos a mano: si vienen, mandan sobre los del enlace; vacíos (""/null), se usan los automáticos. */
+  /** El Estado de la PRIORIDAD (no la salud del proyecto): siempre a mano. */
   estado: string;
+  /** Escrito a mano: si viene, manda sobre el % del enlace; vacío (null), se usa el automático. */
   avance: number | null;
+  /** «Plan de Acción». */
   detalle: string;
 }
 
-/** Los estados que se eligen para una prioridad (el del enlace sale de la salud EVM: On Track / At Risk / Off Track). */
+/** Los estados que se eligen para una prioridad (a mano: es el estado de la prioridad, no el del proyecto). */
 export const ESTADOS_PRIORIDAD = ["On Track", "At Risk", "Off Track", "En curso", "Bloqueado", "Completado"] as const;
 
 export interface DatosAtasco {
   atasco: string;
   proyecto: string;
-  owner: string;
-  /** «YYYY-MM-DD» o "" — de aquí salen los Días. */
+  /** El entregable atascado (texto libre; con su ID del tablero si se conoce). */
+  entregable: string;
+  /** «YYYY-MM-DD» o "" — de aquí salen los Días (ya no es columna del informe). */
   desde: string;
   accion: string;
 }
@@ -116,18 +122,22 @@ export function normalizarDatos<T extends TipoItem>(tipo: T, raw: unknown): Dato
     return d as DatosPorTipo[T];
   }
   const d: DatosAtasco = {
-    atasco: texto(o.atasco, LARGO.medio), proyecto: texto(o.proyecto, LARGO.corto), owner: texto(o.owner, LARGO.corto),
+    atasco: texto(o.atasco, LARGO.medio), proyecto: texto(o.proyecto, LARGO.corto), entregable: texto(o.entregable, LARGO.medio),
     desde: fecha(o.desde), accion: texto(o.accion, LARGO.largo),
   };
   return d as DatosPorTipo[T];
 }
 
-/** Como normalizarDatos, pero exige el campo principal de cada tipo (título / atasco).
+/** ¿La fila ya tiene lo que se necesita para guardarse? Prioridad: título y Proyecto/PML enlazado; atasco: el atasco. */
+export function tieneDatoPrincipal(tipo: TipoItem, d: DatosPrioridad | DatosAtasco): boolean {
+  return tipo === "prioridad" ? !!(d as DatosPrioridad).titulo && !!(d as DatosPrioridad).enlace : !!(d as DatosAtasco).atasco;
+}
+
+/** Como normalizarDatos, pero exige el dato principal de cada tipo (ver tieneDatoPrincipal).
  *  Lanza "reunion-diaria-datos-invalidos" si falta. */
 export function validarDatos<T extends TipoItem>(tipo: T, raw: unknown): DatosPorTipo[T] {
   const d = normalizarDatos(tipo, raw);
-  const principal = tipo === "prioridad" ? (d as DatosPrioridad).titulo : (d as DatosAtasco).atasco;
-  if (!principal) throw new Error("reunion-diaria-datos-invalidos");
+  if (!tieneDatoPrincipal(tipo, d)) throw new Error("reunion-diaria-datos-invalidos");
   return d;
 }
 
@@ -138,46 +148,9 @@ export function itemVisibleEl(item: Pick<ReunionItem, "cerradoAt" | "creadoAt">,
   return !item.cerradoAt || ymd(new Date(item.cerradoAt)) > dia;
 }
 
-const NOMBRE_TIPO: Record<TipoItem, string> = { prioridad: "Prioridad", atasco: "Atasco" };
-
 /** El texto principal de una fila (título de la prioridad / el atasco). */
 export function principalDe(item: ReunionItem): string {
   return item.tipo === "prioridad" ? (item.datos as DatosPrioridad).titulo : (item.datos as DatosAtasco).atasco;
-}
-
-export interface CompletadoFila {
-  id: string;
-  tipo: TipoItem;
-  tipoTxt: string;
-  texto: string;
-  /** Proyecto / owner — para reconocer la fila. */
-  contexto: string;
-  /** dd/mm/aaaa: el día en que se agregó y el día en que se completó. */
-  agregado: string;
-  completado: string;
-  /** Días hábiles (sin asuetos) en que estuvo en la lista, contando el de alta y el de cierre. */
-  diasEnLista: number;
-  cerradoPor: string;
-}
-
-/** El historial de lo completado (lo más reciente arriba): cada fila con los días en que estuvo en la lista. */
-export function historialCompletados(items: ReunionItem[]): CompletadoFila[] {
-  return items
-    .filter((i) => i.cerradoAt)
-    .sort((a, b) => b.cerradoAt!.localeCompare(a.cerradoAt!))
-    .map((i) => {
-      const alta = new Date(i.creadoAt); alta.setHours(0, 0, 0, 0);
-      const cierre = new Date(i.cerradoAt!); cierre.setHours(0, 0, 0, 0);
-      const antesDeAlta = new Date(alta); antesDeAlta.setDate(antesDeAlta.getDate() - 1);
-      const contexto = i.tipo === "prioridad" ? (i.datos as DatosPrioridad).owner
-        : [(i.datos as DatosAtasco).proyecto, (i.datos as DatosAtasco).owner].filter(Boolean).join(" · ");
-      return {
-        id: i.id, tipo: i.tipo, tipoTxt: NOMBRE_TIPO[i.tipo], texto: principalDe(i), contexto,
-        agregado: fmtDiaMesAnio(alta), completado: fmtDiaMesAnio(cierre),
-        diasEnLista: cierre < alta ? 0 : businessDays(antesDeAlta, cierre, true),
-        cerradoPor: i.cerradoPor ?? "",
-      };
-    });
 }
 
 // ── Quién informa ──────────────────────────────────────────────────────────
@@ -316,79 +289,53 @@ export function indicadoresCriticos(data: DashboardData, confirmacionRoi: number
 export interface PrioridadFila {
   id: string;
   titulo: string;
+  /** El PM del Proyecto/PML enlazado (el guardado, si el enlace ya no existe). */
   owner: string;
-  estado: string;
   avance: number | null;
-  proximoHito: string;
+  /** El Estado de la prioridad, escrito a mano ("" = sin elegir). */
+  estado: string;
+  /** «Plan de Acción». */
   detalle: string;
-  /** Enlazada a un Proyecto/PML que existe → Próximo hito (y Estado / % Avance si no se escribieron) vienen de los datos. */
+  /** Enlazada a un Proyecto/PML que existe → Owner y (si no se escribió) % Avance salen de los datos. */
   automatica: boolean;
-  /** El Estado / el % salen del enlace (no se escribieron a mano). */
-  estadoAuto: boolean;
+  /** El % sale del enlace (no se escribió a mano). */
   avanceAuto: boolean;
-  /** Tenía enlace pero el Proyecto/PML ya no aparece (cerrado, On Hold o borrado): se muestran los manuales. */
+  /** Sin enlace (filas viejas) o el Proyecto/PML ya no aparece (cerrado, On Hold o borrado): se muestran los guardados. */
   enlaceRoto: boolean;
 }
 
 /** dd/mm/aaaa (el formato del informe). */
 export const fmtDiaMesAnio = (d: Date | null): string =>
   d ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}` : "";
-const fmtDiaMes = (d: Date | null): string =>
-  d ? `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}` : "";
 
-/** Lo automático de un Proyecto: salud EVM, % de avance y el próximo hito sin cerrar (el de Limit Date más cercano). */
-export function datosDeProyecto(items: ProjItem[], salud: HealthStatus | null, completo: boolean) {
-  const summary = buildProjectSummary(items);
-  const pendientes = summary.units
-    .filter((u) => u.status !== "Done" && !estaFueraDeMedicion(u.status))
-    .sort((a, b) => (a.deadline?.getTime() ?? Infinity) - (b.deadline?.getTime() ?? Infinity));
-  const sig = pendientes[0];
-  return {
-    estado: completo ? "Completado" : salud ? HEALTH_CFG[salud].label : "Sin datos",
-    avance: summary.progress.pct,
-    proximoHito: sig ? `${sig.name}${sig.deadline ? ` · ${fmtDiaMes(sig.deadline)}` : ""}` : completo ? "—" : "",
-  };
+/** % de avance de un Proyecto (el de su resumen: entregables hechos). */
+export function avanceDeProyecto(items: ProjItem[]): number | null {
+  return buildProjectSummary(items).progress.pct;
 }
 
-/** Lo automático de un PML: salud (su EVM), % de fases cerradas y la próxima fase sin cerrar. */
-export function datosDePml(r: ReqItem) {
-  const salud = healthStatusFromIndex(r.vem);
-  const cerrado = r.grupo === "Cerrados";
+/** % de avance de un PML: fases cerradas (100 si el PML está cerrado). */
+export function avanceDePml(r: ReqItem): number | null {
+  if (r.grupo === "Cerrados") return 100;
   const fases = r.phases ?? [];
-  const hechas = fases.filter((p) => p.done).length;
-  const sig = fases.find((p) => !p.done);
-  return {
-    estado: cerrado ? "Cerrado" : salud ? HEALTH_CFG[salud].label : r.estado || "Sin datos",
-    avance: cerrado ? 100 : fases.length > 0 ? Math.round((hechas / fases.length) * 100) : null,
-    proximoHito: cerrado ? "—" : sig ? `${sig.name}${r.deadline ? ` · ${fmtDiaMes(r.deadline)}` : ""}` : r.grupo,
-  };
+  return fases.length > 0 ? Math.round((fases.filter((p) => p.done).length / fases.length) * 100) : null;
 }
 
-/** Resuelve las prioridades del día: las enlazadas toman el Próximo hito de los datos y también Estado y
- *  % Avance, salvo que se hayan escrito a mano (lo escrito manda). */
+/** Resuelve las prioridades del día: Owner = el PM de HOY del Proyecto/PML enlazado; % Avance el de los datos salvo que
+ *  se haya escrito a mano; Estado y Plan de Acción, los escritos. */
 export function resolverPrioridades(items: ReunionItem<"prioridad">[], data: DashboardData): PrioridadFila[] {
-  const { boardHealthMap, boardCompleteMap } = evmDelEquipo(data);
   const reqPorId = new Map(data.req.map((r) => [r.id, r]));
   const boardsPorId = new Map(data.projBoards.map((b) => [b.id, b]));
   return items.map((it) => {
     const d = it.datos;
-    const base = { id: it.id, titulo: d.titulo, owner: d.owner, detalle: d.detalle };
-    const manual = { estado: d.estado, avance: d.avance, proximoHito: "", estadoAuto: false, avanceAuto: false };
-    if (!d.enlace) return { ...base, ...manual, automatica: false, enlaceRoto: false };
-    let auto: { estado: string; avance: number | null; proximoHito: string } | null = null;
-    if (d.enlace.tipo === "proyecto" && boardsPorId.has(d.enlace.id)) {
-      const boardId = d.enlace.id;
-      const items = data.proj.filter((p) => p.boardId === boardId);
-      auto = datosDeProyecto(items, boardHealthMap.get(boardId)?.healthStatus ?? null, !!boardCompleteMap.get(boardId));
-    } else {
-      const r = d.enlace.tipo === "pml" ? reqPorId.get(d.enlace.id) : undefined;
-      if (r) auto = datosDePml(r);
-    }
-    if (!auto) return { ...base, ...manual, automatica: false, enlaceRoto: true };
+    const base = { id: it.id, titulo: d.titulo, estado: d.estado, detalle: d.detalle };
+    let auto: { pm: string; avance: number | null } | null = null;
+    const board = d.enlace?.tipo === "proyecto" ? boardsPorId.get(d.enlace.id) : undefined;
+    const r = d.enlace?.tipo === "pml" ? reqPorId.get(d.enlace.id) : undefined;
+    if (board) auto = { pm: board.pm, avance: avanceDeProyecto(data.proj.filter((p) => p.boardId === board.id)) };
+    else if (r) auto = { pm: r.pm, avance: avanceDePml(r) };
+    if (!auto) return { ...base, owner: d.owner, avance: d.avance, automatica: false, avanceAuto: false, enlaceRoto: true };
     return {
-      ...base,
-      estado: d.estado || auto.estado, avance: d.avance ?? auto.avance, proximoHito: auto.proximoHito,
-      estadoAuto: !d.estado, avanceAuto: d.avance === null,
+      ...base, owner: auto.pm || d.owner, avance: d.avance ?? auto.avance, avanceAuto: d.avance === null,
       automatica: true, enlaceRoto: false,
     };
   });
@@ -412,18 +359,21 @@ export interface AtascoFila {
   id: string;
   /** "auto" = Radar de Atascos (no se edita aquí: el motivo se documenta en Causas de atraso). */
   origen: "auto" | "manual";
+  /** Automático: el motivo de Causas de atraso del Status Card (o el aviso de que falta). */
   atasco: string;
   proyecto: string;
-  /** Manual: la persona que se escribió (se imprime en iniciales). Automático: el rol responsable (ver `ownerEsRol`). */
-  owner: string;
-  /** true = el Owner es el ROL del Status Card (Desarrollo, CKU…) y se muestra completo, sin iniciales. Las fotos cerradas antes de
-   *  2026-12-01 no lo traen (su Owner era la persona a cargo) y siguen en iniciales. */
-  ownerEsRol?: boolean;
-  /** dd/mm/aaaa o "". */
-  desde: string;
+  /** El entregable atascado (automático: el de más atraso del proyecto). Ausente en las fotos de antes del 2026-12-03. */
+  entregable?: string;
+  /** Su «ID» propio del tablero (PM-003-027); "" si no tiene. */
+  entregableId?: string;
+  /** Automático: cuántos entregables MÁS del proyecto están atrasados. */
+  otrosAtrasos?: number;
   dias: number | null;
   accion: string;
 }
+
+/** El Atasco de un automático cuando su entregable no tiene motivo en Causas de atraso. */
+export const ATASCO_SIN_MOTIVO = "Sin motivo en Causas de atraso";
 
 /** Días hábiles (sin asuetos) desde `desde` hasta `hoy` — mismo conteo que el atraso de un entregable. */
 export function diasDesde(desde: Date | null, hoy: Date): number | null {
@@ -431,33 +381,32 @@ export function diasDesde(desde: Date | null, hoy: Date): number | null {
   return desde.getTime() >= hoy.getTime() ? 0 : businessDays(desde, hoy, true);
 }
 
-/** Atascos automáticos: un renglón por proyecto con entregables de Fase 3 atrasados (Radar de Atascos). Owner = el «Responsable»
- *  (rol) de ese entregable en Causas de atraso del Status Card, completo; si hay varios, el de más días primero («Desarrollo / CKU»).
- *  Como el rol ya va en Owner, la Acción es solo el plan de acción (antes llevaba «[Atraso: rol]» delante). */
+/** Atascos automáticos: un renglón por proyecto con entregables de Fase 3 atrasados (Radar de Atascos).
+ *  · Atasco = el motivo que se escribió en Causas de atraso del Status Card para el entregable de más atraso.
+ *  · Proyecto = el código del proyecto + ese entregable con su ID del tablero (y cuántos más están atrasados).
+ *  · Acción = quitar el atasco · el «Responsable» (rol) de ese entregable en Causas de atraso; si no tiene motivo,
+ *    la Acción de siempre (quitar el atasco con quien lo tiene a cargo). */
 export function atascosAutomaticos(data: DashboardData, hoy: Date): AtascoFila[] {
   const filas = buildPortfolioRows(data.projBoards, data.proj, data.projItemBaselines);
   return buildDelayRadar(filas, data.projBoards, data.proj, data.atrasoDetalles).map((r) => ({
     id: `auto:${r.boardId}`,
     origen: "auto",
-    atasco: r.nAtrasos > 1 ? `${r.entregable} (+${r.nAtrasos - 1} más)` : r.entregable,
+    atasco: r.motivo || ATASCO_SIN_MOTIVO,
     proyecto: r.code || r.name,
-    owner: r.rolesEntregable.join(" / ") || "Sin asignar",
-    ownerEsRol: true,
-    desde: fmtDiaMesAnio(r.desde),
+    entregable: r.entregable,
+    entregableId: r.entregableId,
+    otrosAtrasos: Math.max(0, r.nAtrasos - 1),
     dias: r.desde ? diasDesde(r.desde, hoy) : r.diasAtraso,
-    accion: r.actionItem,
+    accion: r.motivo ? `Quitar el atasco · ${r.rolesEntregable.join(" / ") || "Sin asignar"}` : r.actionItem,
   }));
 }
 
 /** Atascos del día: los automáticos primero (más días arriba) y luego los agregados a mano. */
 export function atascosDelDia(data: DashboardData, manuales: ReunionItem<"atasco">[], hoy: Date): AtascoFila[] {
-  const manual = manuales.map((it): AtascoFila => {
-    const desde = parseYMD(it.datos.desde);
-    return {
-      id: it.id, origen: "manual", atasco: it.datos.atasco, proyecto: it.datos.proyecto, owner: it.datos.owner,
-      desde: fmtDiaMesAnio(desde), dias: diasDesde(desde, hoy), accion: it.datos.accion,
-    };
-  });
+  const manual = manuales.map((it): AtascoFila => ({
+    id: it.id, origen: "manual", atasco: it.datos.atasco, proyecto: it.datos.proyecto, entregable: it.datos.entregable,
+    dias: diasDesde(parseYMD(it.datos.desde), hoy), accion: it.datos.accion,
+  }));
   return [...atascosAutomaticos(data, hoy), ...manual];
 }
 
@@ -513,11 +462,4 @@ export function esInformeValido(x: unknown, fechaEsperada: string): x is Informe
   return o.version === 1 && o.fecha === fechaEsperada && typeof o.informa === "string" && typeof o.buenasNoticias === "string"
     && Array.isArray(o.indicadores) && Array.isArray(o.prioridades) && Array.isArray(o.atascos)
     && typeof o.generadoAt === "string";
-}
-
-/** Iniciales para la columna Owner («Daniela Alvarez» → «DA»); un texto de una sola palabra queda igual. */
-export function iniciales(nombre: string): string {
-  const partes = nombre.trim().split(/\s+/).filter(Boolean);
-  if (partes.length < 2) return nombre.trim();
-  return partes.slice(0, 3).map((p) => p[0]!.toUpperCase()).join("");
 }

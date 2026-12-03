@@ -8,8 +8,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CRITICAL, GOOD, INK, INK_MUTED, INK_SEC, WARNING } from "@/lib/reportTheme";
 import {
-  fmtDiaMesAnio, iniciales, textoEstado,
-  type EstadoIndicador, type IndicadorFila, type InformeReunion, type TipoItem,
+  ATASCO_SIN_MOTIVO, fmtDiaMesAnio, textoEstado,
+  type AtascoFila, type EstadoIndicador, type IndicadorFila, type InformeReunion, type TipoItem,
 } from "@/lib/reunionDiaria";
 import { FUENTE_EVM_LABEL, HEALTH_CFG } from "@/lib/health";
 import { parseYMD } from "@/lib/business";
@@ -38,7 +38,7 @@ export interface EdicionInforme {
   buenasNoticias: ReactNode;
   onAgregar: (tipo: TipoItem) => void;
   onEditar: (tipo: TipoItem, id: string) => void;
-  /** Sale de la lista desde hoy; queda en el historial de completados. */
+  /** Sale de la lista desde hoy (los días anteriores la siguen mostrando). */
   onCompletar: (tipo: TipoItem, id: string) => void;
   /** La borra del todo (pide confirmación la página). */
   onEliminar: (tipo: TipoItem, id: string) => void;
@@ -118,8 +118,8 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Prioridades"
         columnas={[
-          { label: "Proyecto / Prioridad", w: "22%" }, { label: "Owner", w: "6%", center: true }, { label: "Estado", w: "9%" },
-          { label: "% Avance", w: "7%", right: true }, { label: "Próximo hito", w: "18%" }, { label: "Detalle / Próximo paso" },
+          { label: "Proyecto / Prioridad", w: "26%" }, { label: "Owner", w: "13%" }, { label: "% Avance", w: "8%", right: true },
+          { label: "Estado", w: "11%" }, { label: "Plan de Acción" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("prioridad"))}
@@ -129,17 +129,15 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       >
         {informe.prioridades.map((p, i) => (
           <tr key={p.id}>
-            <Td><b>{p.titulo}</b></Td>
-            <Td center title={p.owner}>{iniciales(p.owner)}</Td>
             <Td>
-              <span className="font-semibold" style={{ color: colorEstadoTexto(p.estado) }}>{p.estado}</span>
-              {p.automatica && p.estadoAuto && <Marca title="El Estado sale de la salud (EVM) del proyecto/PML enlazado. Si eliges uno en el formulario, se muestra el tuyo">auto</Marca>}
-              {p.enlaceRoto && <Marca color={CRITICAL} title="El proyecto/PML enlazado ya no aparece (cerrado, On Hold o borrado): se muestran los datos escritos a mano">sin enlace</Marca>}
+              <b>{p.titulo}</b>
+              {p.enlaceRoto && <Marca color={CRITICAL} title="Sin Proyecto/PML enlazado, o ya no aparece (cerrado, On Hold o borrado): se muestran los datos guardados. Edítala para elegir el proyecto">sin enlace</Marca>}
             </Td>
+            <Td title={p.automatica ? "PM del proyecto/PML enlazado" : undefined}>{p.owner}</Td>
             <Td right title={p.automatica ? (p.avanceAuto ? "% de avance del proyecto/PML enlazado" : "% escrito en el formulario") : undefined}>
               {p.avance === null ? "" : `${p.avance}%`}
             </Td>
-            <Td>{p.proximoHito}</Td>
+            <Td><span className="font-semibold" style={{ color: colorEstadoTexto(p.estado) }}>{p.estado}</span></Td>
             <Td><TextoLibre texto={p.detalle} /></Td>
             {edicion && (
               <Acciones
@@ -159,8 +157,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Atascos"
         columnas={[
-          { label: "Atasco", w: "22%" }, { label: "Proyecto", w: "9%" }, { label: "Owner", w: "10%", center: true },
-          { label: "Desde", w: "9%" }, { label: "Días", w: "6%", right: true },
+          { label: "Atasco", w: "26%" }, { label: "Proyecto", sub: "Entregable · ID del tablero", w: "28%" }, { label: "Días", w: "6%", right: true },
           { label: "Acción / Escalamiento", sub: "Acción · Responsable · Fecha" },
         ]}
         conAcciones={!!edicion}
@@ -172,12 +169,11 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
         {informe.atascos.map((a) => (
           <tr key={a.id}>
             <Td>
-              {a.atasco}
-              {a.origen === "auto" && <Marca title="Sale del Radar de Atascos (entregables de Fase 3 atrasados) y desaparece solo cuando el entregable se pone al día. El motivo y el responsable se documentan en Causas de atraso, en el Status Ejecutivo del proyecto">auto</Marca>}
+              {a.atasco === ATASCO_SIN_MOTIVO ? <span style={{ color: INK_MUTED, fontStyle: "italic" }}>{a.atasco}</span>
+                : <span style={{ whiteSpace: "pre-wrap" }}>{a.atasco}</span>}
+              {a.origen === "auto" && <Marca title="Sale del Radar de Atascos (entregables de Fase 3 atrasados) y desaparece solo cuando el entregable se pone al día. El Atasco es el motivo escrito en Causas de atraso, en el Status Ejecutivo del proyecto">auto</Marca>}
             </Td>
-            <Td>{a.proyecto}</Td>
-            <Td center title={a.owner}>{a.ownerEsRol ? a.owner : iniciales(a.owner)}</Td>
-            <Td>{a.desde}</Td>
+            <Td><ProyectoAtasco a={a} /></Td>
             <Td right><b style={{ color: a.dias === null ? undefined : a.dias > 10 ? CRITICAL : a.dias > 0 ? WARNING : undefined }}>{a.dias ?? ""}</b></Td>
             <Td><TextoLibre texto={a.accion} /></Td>
             {edicion && (a.origen === "manual" ? (
@@ -206,6 +202,23 @@ function InformaTexto({ informe }: { informe: InformeReunion }) {
     <>
       {informe.informa || "—"}
       {informe.informaCubreA && <span style={{ color: INK_MUTED, fontSize: 11 }}> (backup de {informe.informaCubreA})</span>}
+    </>
+  );
+}
+
+/** Proyecto de un atasco: su código y, debajo, el entregable atascado con su ID del tablero (y cuántos más están atrasados). */
+function ProyectoAtasco({ a }: { a: AtascoFila }) {
+  const otros = a.otrosAtrasos ?? 0;
+  return (
+    <>
+      <b>{a.proyecto}</b>
+      {a.entregable && (
+        <div style={{ fontSize: 11.5, color: INK_SEC }}>
+          {a.entregableId && <span style={{ fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>{a.entregableId} · </span>}
+          {a.entregable}
+          {otros > 0 && <span style={{ color: INK_MUTED, whiteSpace: "nowrap" }}> (+{otros} más)</span>}
+        </div>
+      )}
     </>
   );
 }
@@ -387,9 +400,9 @@ function Acciones({ onSubir, onBajar, onEditar, onCompletar, onEliminar, ocupado
         )}
         <button type="button" className={btn} style={{ color: AZUL }} onClick={onEditar} disabled={ocupado}>Editar</button>
         <button type="button" className={btn} style={{ color: GOOD, border: `1px solid ${GOOD}` }} onClick={onCompletar} disabled={ocupado}
-          title="Sale de la lista desde hoy y queda en el historial de completados (con los días que estuvo)">✓ Completar</button>
+          title="Sale de la lista desde hoy (las reuniones de días anteriores la siguen mostrando)">✓ Completar</button>
         <button type="button" className={btn} style={{ color: CRITICAL }} onClick={onEliminar} disabled={ocupado}
-          title="La borra del todo: no queda en el historial">Eliminar</button>
+          title="La borra del todo">Eliminar</button>
       </div>
     </td>
   );
