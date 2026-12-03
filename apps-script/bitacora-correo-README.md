@@ -46,8 +46,11 @@ Para apagarlo: ejecuta **`desinstalar`**.
 
 ## Si algo no llega
 
-- **Ejecuciones** del script: un error «La app respondió 401» = `APP_SECRET` no coincide con `BITACORA_CORREO_SECRET`;
-  «503 … BITACORA_CORREO» = falta esa variable en Vercel (o el Redeploy).
+- **Ejecuciones** del script: un error «La app respondió 404» = el cambio todavía no está publicado en Vercel;
+  «401» = `APP_SECRET` no coincide con `BITACORA_CORREO_SECRET`; «503 … BITACORA_CORREO» = falta esa variable en Vercel
+  (o el Redeploy). Estos errores de configuración no hacen que se pierda el correo: se reintenta cada minuto.
+- Ya arreglado, para pasar lo que llegó mientras tanto: ejecuta **`revisarUltimoDia`** (vuelve a revisar las últimas
+  24 horas; no duplica).
 - «Ignorado: el remitente no es de la empresa» = lo mandó una cuenta de fuera.
 - «Ignorado: la dirección no corresponde…» = la dirección está mal copiada o la iniciativa se eliminó.
 - Un correo que falla 10 veces seguidas se salta (queda en el registro) para no trabar a los demás.

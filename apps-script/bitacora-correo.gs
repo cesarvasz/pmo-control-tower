@@ -32,7 +32,18 @@ function instalar() {
   });
   ScriptApp.newTrigger("revisarCorreos").timeBased().everyMinutes(1).create();
   PropertiesService.getScriptProperties().setProperty("ULTIMA_REVISION", String(ahoraSeg_() - 10 * 60));
+  PropertiesService.getScriptProperties().deleteProperty("FALLOS");
   Logger.log("Listo: revisa cada minuto los correos a " + base_().local + "+…@" + base_().dominio);
+}
+
+/** Volver a pasar los correos del último día (p. ej. los que llegaron antes de publicar la app o de arreglar la clave).
+ *  No duplica: la app reconoce los que ya tiene. */
+function revisarUltimoDia() {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty("ULTIMA_REVISION", String(ahoraSeg_() - 24 * 3600 + MARGEN_SEG));
+  props.deleteProperty("FALLOS");
+  revisarCorreos();
+  Logger.log("Listo: se revisaron los correos de las últimas 24 horas.");
 }
 
 /** Apagarlo (quita el disparador). */
@@ -69,9 +80,10 @@ function revisarCorreos() {
           pasarALaApp_(m, para);
           alguno = true;
         } catch (e) {
-          // Se reintenta al minuto siguiente (no se avanza ULTIMA_REVISION)… salvo que ese correo ya haya fallado muchas
-          // veces: entonces se salta para no trabar a los demás (queda en el registro de ejecuciones).
-          if (fallo_(props, m.getId()) < MAX_FALLOS) throw e;
+          // Se reintenta al minuto siguiente (no se avanza ULTIMA_REVISION). Si el problema es de la app y no de este
+          // correo (no publicada, clave o variable mal: 401/403/404/503, o sin conexión), no cuenta como fallo del
+          // correo. Si es del correo y ya falló muchas veces, se salta para no trabar a los demás.
+          if (e.deConfiguracion || fallo_(props, m.getId()) < MAX_FALLOS) throw e;
           Logger.log("Se salta «" + m.getSubject() + "» tras " + MAX_FALLOS + " intentos: " + e);
         }
       }
@@ -132,14 +144,25 @@ function remitente_(m) {
 }
 
 function llamarApp_(cuerpo) {
-  var r = UrlFetchApp.fetch(prop_("APP_URL").replace(/\/+$/, "") + "/api/bitacora-correo", {
-    method: "post", contentType: "application/json", muteHttpExceptions: true,
-    headers: { Authorization: "Bearer " + prop_("APP_SECRET") },
-    payload: JSON.stringify(cuerpo),
-  });
-  if (r.getResponseCode() !== 200) throw new Error("La app respondió " + r.getResponseCode() + ": " + r.getContentText().slice(0, 300));
+  var r;
+  try {
+    r = UrlFetchApp.fetch(prop_("APP_URL").replace(/\/+$/, "") + "/api/bitacora-correo", {
+      method: "post", contentType: "application/json", muteHttpExceptions: true,
+      headers: { Authorization: "Bearer " + prop_("APP_SECRET") },
+      payload: JSON.stringify(cuerpo),
+    });
+  } catch (e) {
+    throw marcar_(new Error("No se pudo llegar a la app: " + e), true);
+  }
+  var codigo = r.getResponseCode();
+  if (codigo !== 200) {
+    var pista = codigo === 404 ? " (¿el cambio ya está publicado en Vercel?)" : codigo === 401 ? " (APP_SECRET ≠ BITACORA_CORREO_SECRET)" : "";
+    throw marcar_(new Error("La app respondió " + codigo + pista + ": " + r.getContentText().slice(0, 200)), [401, 403, 404, 502, 503, 504].indexOf(codigo) >= 0);
+  }
   return JSON.parse(r.getContentText());
 }
+
+function marcar_(e, deConfiguracion) { e.deConfiguracion = deConfiguracion; return e; }
 
 function pasarALaApp_(m, para) {
   var adjuntos = m.getAttachments({ includeInlineImages: false, includeAttachments: true });
