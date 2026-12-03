@@ -24,6 +24,7 @@ export const ROLES_COLUMNA: RolColumna[] = [
   { clave: "esfuerzo_real", etiqueta: "Esfuerzo real", descripcion: "Horas reales.", tipos: ["numero", "formula"] },
   { clave: "tipo_elemento", etiqueta: "Tipo (Hito / Entregable / Actividad)", descripcion: "Qué clase de elemento es.", tipos: ["status", "dropdown"] },
   { clave: "fase_valor", etiqueta: "Fase VALOR", descripcion: "Fase cuando no sale del grupo (caso Programa, PM-019).", tipos: ["status", "dropdown"] },
+  { clave: "id_elemento", etiqueta: "ID del elemento", descripcion: "ID propio del tablero (PM-003-027): lo pone la app. La Reunión Diaria lo muestra junto al entregable atascado.", tipos: ["autonumero"] },
 ];
 
 export function rolColumna(clave: string): RolColumna | undefined {

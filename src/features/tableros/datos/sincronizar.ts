@@ -15,6 +15,7 @@ import {
   decidirTick, describirPaso, HORAS_MAX_CORRIDA, MAX_INTENTOS_POR_PASO, pasoCritico, pasosDeCopia, pasosDeTableros, type Paso, type PasoEnCola,
 } from "../dominio/sincronizar-pasos";
 import { mismoValor, planSincronizacion, planVacio, type ColumnaActual, type ElementoActual, type GrupoActual } from "../dominio/sincronizar";
+import { planIdsElementos, planIdsVacio, prefijoIdProyecto, type ElementoParaId, type PlanIds } from "../dominio/id-elemento";
 import { aColumna, leerTablero, type Acceso } from "./tableros";
 import { compararConMonday, definicionDesdeLaCopia, importarBoard, listarBoardsImportables, nombreYCodigo } from "./importar";
 import { traerBitacoraYArchivos } from "./importar-extras";
@@ -44,6 +45,8 @@ export interface ResultadoTablero {
   etiquetasNuevas: string[];
   columnasFueraDeMonday: string[];
   personasNoEncontradas: string[];
+  /** Elementos que recibieron su «ID» propio del tablero (ver dominio/id-elemento.ts). */
+  idsAsignados?: number;
 }
 
 /** En paralelo de a `n` (para muchas actualizaciones sueltas). */
@@ -56,7 +59,7 @@ async function deA<T>(lista: T[], n: number, fn: (x: T) => Promise<void>): Promi
  *  Con `simular`, solo dice qué cambiaría (no escribe nada). */
 export async function sincronizarTablero(tableroId: string, opciones: { simular?: boolean } = {}): Promise<ResultadoTablero & { muestra?: string[] }> {
   const db = getSupabaseAdmin();
-  const t = unwrap(await db.from("tableros").select("id, nombre, codigo, monday_board_id, sincroniza_monday").eq("id", tableroId).is("archivado_at", null).maybeSingle());
+  const t = unwrap(await db.from("tableros").select("id, nombre, codigo, categoria, monday_board_id, sincroniza_monday").eq("id", tableroId).is("archivado_at", null).maybeSingle());
   if (!t?.monday_board_id) throw new ErrorTablero(400, "Este tablero no viene de Monday");
   if (!t.sincroniza_monday) throw new ErrorTablero(409, "Este tablero ya no se sincroniza con Monday");
 
@@ -95,6 +98,30 @@ export async function sincronizarTablero(tableroId: string, opciones: { simular?
   const nc = nombreYCodigo(copia.board.nombre, copia.board.tipo);
   const renombrar = nc.nombre !== t.nombre || nc.codigo !== t.codigo;
   if (renombrar) res.renombrado = copia.board.nombre;
+
+  // «ID» propio de cada entregable / hito de un proyecto (no viene de Monday): las columnas que falten, lo que
+  // aún no tenga número (la primera vez, todo el tablero) y lo nuevo que trae este plan.
+  const prefijo = t.categoria === "proyecto" ? prefijoIdProyecto(nc.codigo, nc.nombre) : null;
+  const archivar = new Set(plan.archivar), restaurar = new Set(plan.restaurar);
+  const cambioDe = new Map(plan.elementosCambiados.map((c) => [c.id, c]));
+  const ids: PlanIds = prefijo ? planIdsElementos({
+    prefijo,
+    columnas: columnas.map((c) => ({ id: c.id, nivel: c.nivel === "sub" ? "sub" : "item", tipo: c.tipo, rol: c.rol, config: c.config, orden: c.orden, archivada: !!c.archivada_at })),
+    grupos: [...grupos.map((g) => ({ id: g.id, orden: g.orden })), ...plan.gruposNuevos.map((g) => ({ id: g.id, orden: g.orden }))],
+    elementos: [
+      ...elementos.map((e): ElementoParaId => {
+        const c = cambioDe.get(e.id);
+        return {
+          id: e.id, grupoId: c?.grupoId !== undefined ? c.grupoId : e.grupo_id, parentId: c?.grupoId !== undefined ? c.parentId ?? null : e.parent_id,
+          orden: c?.orden ?? e.orden, archivado: restaurar.has(e.id) ? false : !!e.archivado_at || archivar.has(e.id),
+          valores: (e.valores && typeof e.valores === "object" && !Array.isArray(e.valores) ? e.valores : {}) as Record<string, unknown>,
+        };
+      }),
+      ...plan.elementosNuevos.map((e): ElementoParaId => ({ id: e.id, grupoId: e.grupoId, parentId: e.parentId, orden: e.orden, valores: e.valores, archivado: false })),
+    ],
+    nuevoId: randomUUID,
+  }) : { columnasNuevas: [], valores: new Map() };
+  if (ids.valores.size) res.idsAsignados = ids.valores.size;
   if (opciones.simular) {
     const nombreCol = new Map(columnas.map((c) => [c.id, c.titulo]));
     const nombreEl = new Map(elementos.map((e) => [e.id, e.nombre]));
@@ -116,7 +143,7 @@ export async function sincronizarTablero(tableroId: string, opciones: { simular?
       tablero_id: tableroId, elemento_id: null, campo: "tablero", antes: { nombre: t.nombre, codigo: t.codigo }, despues: nc, usuario_email: AUTOR_SINCRONIZACION,
     }));
   }
-  if (planVacio(plan)) return res;
+  if (planVacio(plan) && planIdsVacio(ids)) return res;
 
   const ahora = new Date().toISOString();
   const historial: { tablero_id: string; elemento_id: string | null; columna_id?: string | null; campo: string; antes: Json; despues: Json; usuario_email: string }[] = [];
@@ -136,6 +163,21 @@ export async function sincronizarTablero(tableroId: string, opciones: { simular?
     }))));
   }
   for (const c of plan.configs) unwrap(await db.from("tablero_columnas").update({ config: c.config as Json }).eq("id", c.columnaId));
+  if (ids.columnasNuevas.length) {
+    unwrap(await db.from("tablero_columnas").insert(ids.columnasNuevas.map((c) => ({
+      id: c.id, tablero_id: tableroId, nivel: c.nivel, titulo: c.titulo, tipo: c.tipo, rol: c.rol, config: c.config as unknown as Json,
+      orden: c.orden, oculta: false, ancho: null, monday_column_id: null,
+    }))));
+  }
+  // El ID va dentro de los valores que ya se iban a escribir (elementos nuevos o cambiados); al resto, aparte (abajo).
+  const conId = (id: string, valores: Record<string, unknown>) => {
+    const x = ids.valores.get(id);
+    if (!x) return valores;
+    ids.valores.delete(id);
+    return { ...valores, [x.columnaId]: x.valor };
+  };
+  for (const e of plan.elementosNuevos) e.valores = conId(e.id, e.valores);
+  for (const c of plan.elementosCambiados) if (c.valores) c.valores = conId(c.id, c.valores);
 
   // 2) Elementos nuevos (items antes que subelementos).
   const filasNuevas = plan.elementosNuevos.map((e) => ({
@@ -163,6 +205,12 @@ export async function sincronizarTablero(tableroId: string, opciones: { simular?
       for (const v of c.cambios) if (!mismoValor(v.antes, v.despues)) anotar(c.id, "valor", v.antes, v.despues, v.columnaId);
     }
     unwrap(await db.from("elementos").update(cambios as never).eq("id", c.id));
+  });
+
+  // 3b) El ID de lo que ya existía y aún no lo tenía (sin historial: no es un cambio de datos, es su número).
+  const valoresDe = new Map(elementos.map((e) => [e.id, (e.valores && typeof e.valores === "object" && !Array.isArray(e.valores) ? e.valores : {}) as Record<string, unknown>]));
+  await deA([...ids.valores], 8, async ([id, x]) => {
+    unwrap(await db.from("elementos").update({ valores: { ...valoresDe.get(id), [x.columnaId]: x.valor } as Json }).eq("id", id));
   });
 
   // 4) Lo que ya no está en Monday se archiva (no se borra); lo que volvió, se restaura.

@@ -28,6 +28,7 @@ const TITULO_POR_ROL: Record<string, string | Record<Nivel, string>> = {
   esfuerzo_real: "Effort Spent",
   tipo_elemento: "Type",
   fase_valor: "Fase VALOR",
+  id_elemento: "ID", // ProjItem.codigo / ProjSubitem.codigo (ver dominio/id-elemento.ts)
 };
 
 export function tituloParaMetricas(c: Pick<Columna, "rol" | "nivel" | "titulo">): string {

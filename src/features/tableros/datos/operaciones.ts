@@ -3,7 +3,7 @@
 // Cada operación revisa su propio permiso con el motor (dominio/permisos.ts) antes de escribir.
 // Agregar una funcionalidad = agregar una entrada a OPERACIONES.
 
-import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
+import { getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import type { Json, Tables } from "@/types/supabase";
 import { randomUUID } from "node:crypto";
@@ -418,9 +418,15 @@ const OPERACIONES: OperacionDef[] = [
       for (const c of cols.filter((x) => x.nivel === nivel)) {
         if (c.tipo === "creacion") valores[c.id] = marcaCreacion();
         if (c.tipo === "autonumero") {
-          const usados = unwrap(await db().from("elementos").select("valores").eq("tablero_id", ctx.tablero.id)) ?? [];
-          valores[c.id] = siguienteAutonumero(tipoColumna("autonumero")!.config.validar(c.config) as ConfigAutonumero,
-            usados.map((u) => (u.valores as Record<string, unknown> | null)?.[c.id]));
+          // Un solo contador para las columnas con el mismo prefijo (el «ID» de items y de subelementos de un
+          // proyecto, ver dominio/id-elemento.ts): un hito y un entregable nunca comparten número.
+          const validar = (x: { config: unknown }) => tipoColumna("autonumero")!.config.validar(x.config) as ConfigAutonumero;
+          const config = validar(c);
+          const hermanas = cols.filter((x) => x.tipo === "autonumero" && validar(x).prefijo === config.prefijo).map((x) => x.id);
+          const usados = await selectAll<{ valores: Json }>((desde, hasta) =>
+            db().from("elementos").select("valores").eq("tablero_id", ctx.tablero.id).order("id").range(desde, hasta));
+          valores[c.id] = siguienteAutonumero(config,
+            usados.flatMap((u) => hermanas.map((h) => (u.valores as Record<string, unknown> | null)?.[h])));
         }
       }
       // Responsables = lo que dice la columna con rol «responsable» (la columna es uuid[]: no cualquier valor sirve).

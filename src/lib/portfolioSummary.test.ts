@@ -258,6 +258,30 @@ describe("buildDelayRadar", () => {
     expect(r).toMatchObject({ entregable: "Hito 2", owner: "" });
   });
 
+  it("entregableId = el «ID» del tablero del peor entregable (del hito en la plantilla vieja) y motivo = el de Causas de atraso", () => {
+    const boards = [board({ id: "b6", name: "PM-025 | Iota", pm: "Ana" }), board({ id: "b7", name: "PM-026 | Kappa", pm: "Ana" })];
+    const sub = (o: Record<string, unknown>) => ({ status: "Working on it", estado: "ATRASADO", responsible: "", ...o });
+    const proj = [
+      item({ id: "i8", boardId: "b6", codigo: "PM-025-014", grupo: "Launch", name: "Peor", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-9) }),
+      item({
+        id: "s2", boardId: "b7", codigo: "PM-026-010", grupo: "Launch", name: "Desarrollo por iteraciones",
+        subitems: [sub({ id: "h3", codigo: "PM-026-012", name: "Hito X", deadline: daysFromToday(-6) })] as unknown as ProjItem["subitems"],
+      }),
+    ];
+    const rows = [
+      mkRow({ boardId: "b6", code: "PM-025", name: "Iota", worstOverdueDays: 9 }),
+      mkRow({ boardId: "b7", code: "PM-026", name: "Kappa", worstOverdueDays: 6 }),
+    ];
+    const detalles = { i8: { motivo: " Falta ambiente de QA ", reparto: [] } } as unknown as Record<string, AtrasoDetalle>;
+    const radar = buildDelayRadar(rows, boards, proj, detalles);
+    expect(radar.find((x) => x.boardId === "b6")).toMatchObject({ entregable: "Peor", entregableId: "PM-025-014", motivo: "Falta ambiente de QA" });
+    expect(radar.find((x) => x.boardId === "b7")).toMatchObject({ entregable: "Hito X", entregableId: "PM-026-012", motivo: "" });
+    // Sin ID en el tablero (datos de Monday): vacío.
+    const [sinId] = buildDelayRadar([mkRow({ boardId: "b6", code: "PM-025", name: "Iota", worstOverdueDays: 9 })], boards,
+      [item({ id: "i9", boardId: "b6", grupo: "Launch", name: "Peor", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-9) })], {});
+    expect(sinId.entregableId).toBe("");
+  });
+
   it("sin atrasos de Fase 3 (aunque worstOverdueDays > 0) → el proyecto NO aparece en el radar", () => {
     const boards = [board({ id: "b2", name: "PM-021 | Epsilon", pm: "Ana" })];
     const proj = [

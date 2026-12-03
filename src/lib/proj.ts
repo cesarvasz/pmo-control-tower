@@ -24,6 +24,7 @@ export const PROJ_COL = {
   pm: "PM", resp: "Resp", responsible: "Responsible", status: "Status",
   deadline: "Limit Date", cost: "Cost $", benefit: "Benefit $",
   pmsId: "PMS ID", // ID del hito/subitem (ej. PMO-002-1)
+  codigo: "ID", // ID propio del tablero de la app (PM-003-027, ver features/tableros/dominio/id-elemento.ts); Monday no la tiene
   developer: "Developer", tld: "TLD", // columnas de subelemento (hito)
   startDate: "Start Date", // fecha real de inicio del item (columna directa; sin equivalente en subitems)
   endDate: "End Date",   // fecha real de cierre del item
@@ -167,6 +168,8 @@ export function projProcess(boardName: string, boardId: string, items: MondayIte
     const benefit = colNumByTitle(cv, PROJ_COL.benefit) || 0;
     const estado = calcProjEstado(deadline);
     const { colId: statusColId, options: statusOptions } = statusMeta(cv);
+    // Solo si el tablero lo tiene (Monday no): así no aparece como diferencia en la paridad con Monday.
+    const codigo = colByTitle(cv, PROJ_COL.codigo);
 
     const subitems = (item.subitems || [])
       .filter((sub) => !isOutOfScope(colByTitle(sub.column_values || [], PROJ_COL.status)))
@@ -177,9 +180,11 @@ export function projProcess(boardName: string, boardId: string, items: MondayIte
       const sActualEnd = parseYMD(colByTitle(scv, PROJ_COL.actualEnd));
       const sStatus = colByTitle(scv, PROJ_COL.status);
       const { colId: sStatusColId, options: sStatusOptions } = statusMeta(scv);
+      const sCodigo = colByTitle(scv, PROJ_COL.codigo);
       return {
         id: sub.id, name: sub.name,
         pmsId: colByTitle(scv, PROJ_COL.pmsId),
+        ...(sCodigo ? { codigo: sCodigo } : {}),
         status: sStatus,
         person: "",
         responsible: colByTitleAny(scv, PROJ_COL.responsible).trim(),
@@ -201,6 +206,7 @@ export function projProcess(boardName: string, boardId: string, items: MondayIte
 
     return {
       boardId, boardName, id: item.id, name: item.name,
+      ...(codigo ? { codigo } : {}),
       grupo: item.group?.title || "",
       pm, resp, responsible, status, deadline, startDate, cpmStart, endDate, newLimitDate, cost, benefit,
       entrega: calcProjEntrega(status, endDate, deadline),

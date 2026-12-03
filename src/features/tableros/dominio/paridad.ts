@@ -6,8 +6,9 @@ import type { ProjItem, ProjItemBaseline, ProjSubitem } from "@/types";
 import { calcBoardMetrics, deriveBoardHealth, itemsMedibles } from "@/lib/proj";
 import { claveNombre } from "./personas";
 
-/** Campos que solo sirven para escribir en Monday (no entran en ninguna métrica). */
-const SOLO_MONDAY = new Set(["statusColId", "statusOptions", "statusBoardId", "email", "subitems"]);
+/** Campos que solo sirven para escribir en Monday (no entran en ninguna métrica), y `codigo`: el ID propio del
+ *  tablero (ver id-elemento.ts), que solo existe en la app. */
+const SOLO_MONDAY = new Set(["statusColId", "statusOptions", "statusBoardId", "email", "subitems", "codigo"]);
 /** Nombres de personas: Monday a veces los trae sin acentos ("Cesar"); el directorio los tiene bien. */
 const NOMBRES = new Set(["resp", "responsible", "developer", "pm", "boardName"]);
 
@@ -57,7 +58,7 @@ export function diferenciasProjItems(monday: ProjItem[], app: ProjItem[]): strin
 
 // ── Comparación genérica (Iniciativas, PML, Estrategia) ──────────────────────
 
-const IGNORAR = new Set(["email", "statusColId", "statusOptions", "statusBoardId"]);
+const IGNORAR = new Set(["email", "statusColId", "statusOptions", "statusBoardId", "codigo"]);
 const esObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v) && !(v instanceof Date);
 const vacio = (v: unknown) => v === undefined || v === null || v === "";
 

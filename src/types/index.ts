@@ -472,6 +472,8 @@ export interface ProjSubitem {
   id: string;
   name: string;
   pmsId: string; // ID del hito desde la columna "PMS ID" de Monday (ej. PMO-002-1)
+  /** ID propio del tablero de la app (PM-003-027); ausente si el tablero no lo tiene (o los datos vienen de Monday). */
+  codigo?: string;
   status: string;
   person: string;
   responsible: string; // "Responsible" del subelemento (board_relation, display_value)
@@ -499,6 +501,8 @@ export interface ProjItem {
   boardName: string;
   id: string;
   name: string;
+  /** ID propio del tablero de la app (PM-003-027); ausente si el tablero no lo tiene (o los datos vienen de Monday). */
+  codigo?: string;
   grupo: string;
   pm: string;
   resp: string;

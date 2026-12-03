@@ -249,6 +249,10 @@ export interface DelayRadarRow {
   actionItem: string;
   /** Entregable con el peor atraso (el que da el action item). */
   entregable: string;
+  /** Su «ID» propio del tablero (PM-003-027, ver features/tableros/dominio/id-elemento.ts); "" si no tiene. */
+  entregableId: string;
+  /** El motivo escrito en Causas de atraso del Status Card para ese entregable; "" si no hay. */
+  motivo: string;
   /** Persona a cargo de ese entregable: la columna "Responsible" de Monday del MISMO item (no "Resp" ni el PM); "" si está vacía.
    *  Es la columna «A cargo» de Causas de atraso en el Status Card. */
   owner: string;
@@ -316,13 +320,14 @@ export function buildDelayRadar(
       const rolesEntregable = peor
         ? rolesDelReparto(atrasoReparto(atrasoDetalles?.[peor.id], peor.daysLate != null && peor.daysLate > 0 ? peor.daysLate : 0))
         : [];
-      const motivo = peor ? atrasoDetalles?.[peor.id]?.motivo : undefined;
+      const motivo = peor ? atrasoDetalles?.[peor.id]?.motivo?.trim() ?? "" : "";
       const actionItem = motivo || (peor ? `Quitar atasco "${peor.name}" (a cargo de ${owner || "sin asignar"}).` : `Atender: ${r.mainRisk.label}`);
       const fechas = atrasos.map((a) => a.deadline).filter((d): d is Date => d != null);
       const desde = fechas.length > 0 ? new Date(Math.min(...fechas.map((d) => d.getTime()))) : null;
+      const entregableId = (hito ? hito.codigo : peor ? fase3Items.find((it) => it.id === peor.id)?.codigo : undefined) ?? "";
       return {
         boardId: r.boardId, code: r.code, name: r.name, diasAtraso, responsable, actionItem,
-        entregable: peor?.name ?? "", owner, rolesEntregable, desde, nAtrasos: atrasos.length,
+        entregable: peor?.name ?? "", entregableId, motivo, owner, rolesEntregable, desde, nAtrasos: atrasos.length,
       };
     })
     .filter((x): x is DelayRadarRow => x !== null)
