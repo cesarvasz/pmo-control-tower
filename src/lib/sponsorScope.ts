@@ -1,7 +1,7 @@
 // src/lib/sponsorScope.ts
 // Alcance de un usuario con rol "Sponsor": solo ve lo ligado a SU nombre. El nombre sale
 // de su correo (Directorio RH) y se compara contra el Sponsor de cada Iniciativa, PML
-// (el de su Estrategia, igual que Costo $ x Unid Neg) y Proyecto. Módulo PURO.
+// (el de su Estrategia) y Proyecto. Módulo PURO.
 
 import { calcNpsFromRecords } from "@/lib/nps";
 import { lookupEstrategia } from "@/lib/proj";

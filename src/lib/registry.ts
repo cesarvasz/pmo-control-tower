@@ -57,7 +57,6 @@ export const PAGES: PageDef[] = [
   { key: "reunion-diaria", label: "Reunión Diaria", href: "/reunion-diaria", icon: "☀" },
   { key: "portafolio",  label: "Portafolio",    href: "/portafolio", icon: "📊" },
   { key: "desarrollo-timelines", label: "Desarrollo Timeliness", href: "/desarrollo-timelines", icon: "🗓", public: true },
-  { key: "costo-un",    label: "Costo $ x Unid Neg", href: "/costo-un", icon: "🏢" },
   { key: "visor",       label: "Visor",         href: "/visor",    icon: "🛃", public: true },
   { key: "encuestas",   label: "Encuestas",     href: "/encuestas", icon: "📋" },
   { key: "roi",         label: "ROI",           href: "/roi",       icon: "📈" },

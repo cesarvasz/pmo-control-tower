@@ -18,7 +18,7 @@ export const ROLES_COLUMNA: RolColumna[] = [
   { clave: "fecha_limite", etiqueta: "Fecha límite", descripcion: "Contra qué se mide el Cumplimiento. Si no hay, sale del fin del Plan.", tipos: ["fecha", "formula"] },
   { clave: "nueva_fecha_limite", etiqueta: "Nueva fecha límite", descripcion: "Fecha renegociada (penaliza Calidad).", tipos: ["fecha", "formula"] },
   { clave: "fin_real", etiqueta: "Fin real", descripcion: "Cuándo se terminó de verdad.", tipos: ["fecha"] },
-  { clave: "costo", etiqueta: "Costo", descripcion: "Costo planeado (EVM, Costo x Unid Neg). Si no hay, Esfuerzo real × 9.", tipos: ["numero", "formula"] },
+  { clave: "costo", etiqueta: "Costo", descripcion: "Costo planeado (EVM). Si no hay, Esfuerzo real × 9.", tipos: ["numero", "formula"] },
   { clave: "beneficio", etiqueta: "Beneficio", descripcion: "Beneficio esperado (Beneficio Confirmado).", tipos: ["numero", "formula"] },
   { clave: "esfuerzo_plan", etiqueta: "Esfuerzo planeado", descripcion: "Horas planeadas.", tipos: ["numero", "formula"] },
   { clave: "esfuerzo_real", etiqueta: "Esfuerzo real", descripcion: "Horas reales.", tipos: ["numero", "formula"] },
