@@ -143,12 +143,9 @@ function CorreoDeBitacora({ direccion }: { direccion: string }) {
   }
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 text-[0.76rem]" style={{ borderColor: "var(--border-subtle)" }}>
-      <span className="text-[var(--text-muted)]">✉️ Correo de esta bitácora:</span>
+      <span className="text-[var(--text-muted)]">Bitácora email:</span>
       <span className="select-all break-all font-mono text-[var(--text-primary)]">{direccion}</span>
       <button type="button" onClick={() => void copiar()} className="text-[var(--accent)] hover:underline">{copiado ? "✓ Copiado" : "Copiar"}</button>
-      <span className="w-full text-[0.7rem] text-[var(--text-muted)]">
-        Escribe, reenvía o pon en copia esta dirección desde tu correo de la empresa: el correo y sus adjuntos aparecen aquí en un par de minutos.
-      </span>
     </div>
   );
 }
