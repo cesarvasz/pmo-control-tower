@@ -1,7 +1,7 @@
 "use client";
 
 // Alta / edición de una fila de la Reunión Diaria: Prioridad o Atasco (manual).
-// Una prioridad SIEMPRE se enlaza a un Proyecto o PML: su Owner es el PM de ese proyecto y el % Avance sale de los
+// Una prioridad SIEMPRE se enlaza a un Proyecto o PML: su PM es el de ese proyecto y el % Avance sale de los
 // datos si se deja vacío; el Estado (el de la prioridad) y el Plan de Acción se escriben (ver resolverPrioridades).
 // Se guarda SOLO: cada cambio se guarda a los pocos segundos (y al cerrar). Una fila nueva se crea en cuanto
 // tiene su dato principal (prioridad: Proyecto/PML y título; atasco: el atasco).
@@ -126,7 +126,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
           const titulo = (o: OpcionEnlace) => o.etiqueta.replace(/^PML · /, "");
           return (
             <>
-              <Campo label="Proyecto o PML *" ayuda="El Owner es el PM de ese proyecto; el % Avance sale solo si lo dejas vacío.">
+              <Campo label="Proyecto o PML *" ayuda="El PM es el de ese proyecto; el % Avance sale solo si lo dejas vacío.">
                 <select className={campo} style={estiloCampo} value={valorEnlace} autoFocus={!p.enlace}
                   onChange={(e) => {
                     const op = opcionesEnlace.find((o) => `${o.tipo}:${o.id}` === e.target.value) ?? null;
@@ -156,7 +156,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
                 <input className={campo} style={estiloCampo} value={p.titulo} onChange={(e) => set("titulo", e.target.value)} autoFocus={!!p.enlace} maxLength={300} />
               </Campo>
               <div className="grid grid-cols-[1fr_120px_1fr] gap-3">
-                <Campo label="Owner (PM)">
+                <Campo label="PM">
                   <div className={campo} style={{ ...estiloCampo, background: "var(--bg-hover)", color: elegido?.pm || p.owner ? "var(--text-primary)" : "var(--text-muted)" }}
                     title="Sale del Proyecto o PML elegido">
                     {elegido?.pm || p.owner || "—"}
@@ -174,7 +174,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
                   </select>
                 </Campo>
               </div>
-              <Campo label="Plan de Acción">
+              <Campo label="Plan de Acción" ayuda="Escribe: Acción · Responsable · Fecha.">
                 <textarea className={campo} style={estiloCampo} rows={4} value={p.detalle} onChange={(e) => set("detalle", e.target.value)} maxLength={2000} />
               </Campo>
             </>

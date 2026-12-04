@@ -5,9 +5,9 @@
 //  · Indicadores críticos — los MISMOS números y colores que las tarjetas del Control Tower (ver
 //    lib/controlTower.ts): EVM · PMO, Calidad de Entregas, Cumplimiento de Entrega, NPS, Beneficio
 //    confirmado (ROI) y VPA Actions atrasadas. El Estado dice Cumplido / Incumplió contra la meta.
-//  · Prioridades (2026-12-03) — cada una se enlaza a un Proyecto o PML: Owner = su PM; % Avance sale de los
-//    datos si no se escribe; Estado = el que elige quien la agrega (el de la PRIORIDAD, no la salud del
-//    proyecto); Plan de Acción a mano.
+//  · Prioridades (2026-12-03) — cada una se enlaza a un Proyecto o PML: PM = el de ese proyecto; % Avance sale de
+//    los datos si no se escribe; Estado = el que elige quien la agrega (el de la PRIORIDAD, no la salud del
+//    proyecto); Plan de Acción a mano. Debajo del título, los entregables atrasados del proyecto (2026-12-04).
 //  · Atascos — los automáticos salen del Radar de Atascos (entregables de Fase 3 atrasados, ver
 //    buildDelayRadar): Atasco = el motivo de Causas de atraso y Proyecto = el entregable con su ID del
 //    tablero; se suman los que el PMO agrega a mano.
@@ -26,7 +26,7 @@ import {
 import { FUENTES_EVM, healthStatusFromIndex, VEM_THRESHOLDS, type HealthStatus } from "@/lib/health";
 import { npsCfg } from "@/lib/nps";
 import { isHoliday } from "@/lib/holidays";
-import { buildDelayRadar, buildPortfolioRows } from "@/lib/portfolioSummary";
+import { buildDelayRadar, buildPortfolioRows, type DelayRadarRow } from "@/lib/portfolioSummary";
 import { buildProjectSummary } from "@/lib/projSummary";
 import { splitBoardName } from "@/lib/proj";
 
@@ -302,6 +302,9 @@ export interface PrioridadFila {
   avanceAuto: boolean;
   /** Sin enlace (filas viejas) o el Proyecto/PML ya no aparece (cerrado, On Hold o borrado): se muestran los guardados. */
   enlaceRoto: boolean;
+  /** Proyecto enlazado: sus entregables de Fase 3 atrasados (los del Radar de Atascos), el de más días primero, con su
+   *  ID del tablero. Vacío si no tiene o si es un PML. Ausente en las fotos de antes del 2026-12-04. */
+  atrasados?: { codigo: string; nombre: string }[];
 }
 
 /** dd/mm/aaaa (el formato del informe). */
@@ -320,23 +323,31 @@ export function avanceDePml(r: ReqItem): number | null {
   return fases.length > 0 ? Math.round((fases.filter((p) => p.done).length / fases.length) * 100) : null;
 }
 
-/** Resuelve las prioridades del día: Owner = el PM de HOY del Proyecto/PML enlazado; % Avance el de los datos salvo que
- *  se haya escrito a mano; Estado y Plan de Acción, los escritos. */
-export function resolverPrioridades(items: ReunionItem<"prioridad">[], data: DashboardData): PrioridadFila[] {
+/** Resuelve las prioridades del día: PM (Owner) = el PM de HOY del Proyecto/PML enlazado; % Avance el de los datos salvo
+ *  que se haya escrito a mano; Estado y Plan de Acción, los escritos. Si es un Proyecto, debajo del título van sus
+ *  entregables atrasados (los mismos del Radar de Atascos; `radar` para no calcularlo dos veces). */
+export function resolverPrioridades(
+  items: ReunionItem<"prioridad">[], data: DashboardData, radar: DelayRadarRow[] = radarDeAtascos(data),
+): PrioridadFila[] {
   const reqPorId = new Map(data.req.map((r) => [r.id, r]));
   const boardsPorId = new Map(data.projBoards.map((b) => [b.id, b]));
+  const radarPorBoard = new Map(radar.map((r) => [r.boardId, r]));
   return items.map((it) => {
     const d = it.datos;
     const base = { id: it.id, titulo: d.titulo, estado: d.estado, detalle: d.detalle };
-    let auto: { pm: string; avance: number | null } | null = null;
+    let auto: { pm: string; avance: number | null; atrasados: PrioridadFila["atrasados"] } | null = null;
     const board = d.enlace?.tipo === "proyecto" ? boardsPorId.get(d.enlace.id) : undefined;
     const r = d.enlace?.tipo === "pml" ? reqPorId.get(d.enlace.id) : undefined;
-    if (board) auto = { pm: board.pm, avance: avanceDeProyecto(data.proj.filter((p) => p.boardId === board.id)) };
-    else if (r) auto = { pm: r.pm, avance: avanceDePml(r) };
-    if (!auto) return { ...base, owner: d.owner, avance: d.avance, automatica: false, avanceAuto: false, enlaceRoto: true };
+    if (board) {
+      auto = {
+        pm: board.pm, avance: avanceDeProyecto(data.proj.filter((p) => p.boardId === board.id)),
+        atrasados: (radarPorBoard.get(board.id)?.atrasados ?? []).map(({ codigo, nombre }) => ({ codigo, nombre })),
+      };
+    } else if (r) auto = { pm: r.pm, avance: avanceDePml(r), atrasados: [] };
+    if (!auto) return { ...base, owner: d.owner, avance: d.avance, automatica: false, avanceAuto: false, enlaceRoto: true, atrasados: [] };
     return {
       ...base, owner: auto.pm || d.owner, avance: d.avance ?? auto.avance, avanceAuto: d.avance === null,
-      automatica: true, enlaceRoto: false,
+      automatica: true, enlaceRoto: false, atrasados: auto.atrasados,
     };
   });
 }
@@ -386,9 +397,8 @@ export function diasDesde(desde: Date | null, hoy: Date): number | null {
  *  · Proyecto = el código del proyecto + ese entregable con su ID del tablero (y cuántos más están atrasados).
  *  · Acción = quitar el atasco · el «Responsable» (rol) de ese entregable en Causas de atraso; si no tiene motivo,
  *    la Acción de siempre (quitar el atasco con quien lo tiene a cargo). */
-export function atascosAutomaticos(data: DashboardData, hoy: Date): AtascoFila[] {
-  const filas = buildPortfolioRows(data.projBoards, data.proj, data.projItemBaselines);
-  return buildDelayRadar(filas, data.projBoards, data.proj, data.atrasoDetalles).map((r) => ({
+export function atascosAutomaticos(data: DashboardData, hoy: Date, radar: DelayRadarRow[] = radarDeAtascos(data)): AtascoFila[] {
+  return radar.map((r) => ({
     id: `auto:${r.boardId}`,
     origen: "auto",
     atasco: r.motivo || ATASCO_SIN_MOTIVO,
@@ -401,13 +411,21 @@ export function atascosAutomaticos(data: DashboardData, hoy: Date): AtascoFila[]
   }));
 }
 
+/** El Radar de Atascos de toda la cartera (proyectos con entregables de Fase 3 atrasados). */
+export function radarDeAtascos(data: DashboardData): DelayRadarRow[] {
+  const filas = buildPortfolioRows(data.projBoards, data.proj, data.projItemBaselines);
+  return buildDelayRadar(filas, data.projBoards, data.proj, data.atrasoDetalles);
+}
+
 /** Atascos del día: los automáticos primero (más días arriba) y luego los agregados a mano. */
-export function atascosDelDia(data: DashboardData, manuales: ReunionItem<"atasco">[], hoy: Date): AtascoFila[] {
+export function atascosDelDia(
+  data: DashboardData, manuales: ReunionItem<"atasco">[], hoy: Date, radar: DelayRadarRow[] = radarDeAtascos(data),
+): AtascoFila[] {
   const manual = manuales.map((it): AtascoFila => ({
     id: it.id, origen: "manual", atasco: it.datos.atasco, proyecto: it.datos.proyecto, entregable: it.datos.entregable,
     dias: diasDesde(parseYMD(it.datos.desde), hoy), accion: it.datos.accion,
   }));
-  return [...atascosAutomaticos(data, hoy), ...manual];
+  return [...atascosAutomaticos(data, hoy, radar), ...manual];
 }
 
 // ── El informe completo (lo que se ve, se imprime y se congela al cerrar) ──────
@@ -446,12 +464,13 @@ const delTipo = <T extends TipoItem>(items: ReunionItem[], tipo: T, dia: string)
     .sort((a, b) => a.orden - b.orden || a.creadoAt.localeCompare(b.creadoAt));
 
 export function armarInforme({ data, confirmacionRoi, fecha, informa, informaCubreA = "", buenasNoticias, items, hoy, ahora }: ArmarInformeInput): InformeReunion {
+  const radar = radarDeAtascos(data);
   return {
     version: 1, fecha, informa, informaCubreA, buenasNoticias,
     indicadores: indicadoresCriticos(data, confirmacionRoi, hoy),
-    // Lo completado ese día ya no se lista (itemVisibleEl); queda en historialCompletados.
-    prioridades: resolverPrioridades(delTipo(items, "prioridad", fecha), data),
-    atascos: atascosDelDia(data, delTipo(items, "atasco", fecha), hoy),
+    // Lo completado ese día ya no se lista (itemVisibleEl).
+    prioridades: resolverPrioridades(delTipo(items, "prioridad", fecha), data, radar),
+    atascos: atascosDelDia(data, delTipo(items, "atasco", fecha), hoy, radar),
     generadoAt: (ahora ?? new Date()).toISOString(),
   };
 }

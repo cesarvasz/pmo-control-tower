@@ -276,10 +276,25 @@ describe("buildDelayRadar", () => {
     const radar = buildDelayRadar(rows, boards, proj, detalles);
     expect(radar.find((x) => x.boardId === "b6")).toMatchObject({ entregable: "Peor", entregableId: "PM-025-014", motivo: "Falta ambiente de QA" });
     expect(radar.find((x) => x.boardId === "b7")).toMatchObject({ entregable: "Hito X", entregableId: "PM-026-012", motivo: "" });
+    expect(radar.find((x) => x.boardId === "b7")?.atrasados.map((a) => a.codigo)).toEqual(["PM-026-012"]); // el hito, no el step
     // Sin ID en el tablero (datos de Monday): vacío.
     const [sinId] = buildDelayRadar([mkRow({ boardId: "b6", code: "PM-025", name: "Iota", worstOverdueDays: 9 })], boards,
       [item({ id: "i9", boardId: "b6", grupo: "Launch", name: "Peor", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-9) })], {});
     expect(sinId.entregableId).toBe("");
+  });
+
+  it("atrasados = TODOS los entregables de Fase 3 atrasados con su ID, el de más días primero (el primero es el peor)", () => {
+    const boards = [board({ id: "b8", name: "PM-027 | Lambda", pm: "Ana" })];
+    const proj = [
+      item({ id: "i10", boardId: "b8", codigo: "PM-027-005", grupo: "Launch", name: "Medio", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-6) }),
+      item({ id: "i11", boardId: "b8", codigo: "PM-027-002", grupo: "Launch", name: "Peor", status: "Stuck", estado: "ATRASADO", deadline: daysFromToday(-14) }),
+      item({ id: "i12", boardId: "b8", grupo: "Launch", name: "Sin ID", status: "Working on it", estado: "ATRASADO", deadline: daysFromToday(-2) }),
+      item({ id: "i13", boardId: "b8", codigo: "PM-027-009", grupo: "Launch", name: "Al día", status: "Working on it", deadline: daysFromToday(5) }),
+    ];
+    const [r] = buildDelayRadar([mkRow({ boardId: "b8", code: "PM-027", name: "Lambda", worstOverdueDays: 14 })], boards, proj, {});
+    expect(r.atrasados.map((a) => [a.codigo, a.nombre])).toEqual([["PM-027-002", "Peor"], ["PM-027-005", "Medio"], ["", "Sin ID"]]);
+    expect(r.atrasados[0].nombre).toBe(r.entregable);
+    expect(r.nAtrasos).toBe(r.atrasados.length);
   });
 
   it("sin atrasos de Fase 3 (aunque worstOverdueDays > 0) → el proyecto NO aparece en el radar", () => {

@@ -6,6 +6,7 @@ import {
   tieneDatoPrincipal, validarDatos, type ReunionItem,
 } from "./reunionDiaria";
 import { businessDays } from "./business";
+import type { DelayRadarRow } from "./portfolioSummary";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
 const HOY = d("2026-11-25"); // miércoles
@@ -146,6 +147,26 @@ describe("prioridades", () => {
     expect(filas[2]).toMatchObject({ owner: "Daniela Alvarez", estado: "En curso", automatica: true });
     expect(filas[3]).toMatchObject({ owner: "WC", estado: "Bloqueado", avance: 30, automatica: false, enlaceRoto: true });
     expect(filas[0]).not.toHaveProperty("proximoHito");
+  });
+
+  it("debajo del título: los entregables atrasados del Proyecto enlazado (los del Radar de Atascos); un PML o sin enlace, ninguno", () => {
+    const data = {
+      ...vacio,
+      req: [req({ pm: "Luis Aguilar" })],
+      projBoards: [{ id: "b1", name: "PM-007 | VOLT", pm: "Daniela Alvarez" } as ProjBoard, { id: "b2", name: "PM-008 | Duca", pm: "Ana" } as ProjBoard],
+    } as DashboardData;
+    const radar = [{
+      boardId: "b1",
+      atrasados: [{ id: "x1", codigo: "PM-007-012", nombre: "Pruebas UAT", dias: 9 }, { id: "x2", codigo: "", nombre: "Manual", dias: 2 }],
+    }] as DelayRadarRow[];
+    const filas = resolverPrioridades([
+      item("prioridad", { titulo: "VOLT", enlace: { tipo: "proyecto", id: "b1" } }, { id: "p1" }),
+      item("prioridad", { titulo: "Duca", enlace: { tipo: "proyecto", id: "b2" } }, { id: "p2" }),
+      item("prioridad", { titulo: "PML Uno", enlace: { tipo: "pml", id: "R1" } }, { id: "p3" }),
+      item("prioridad", { titulo: "Viejo", enlace: { tipo: "proyecto", id: "nope" } }, { id: "p4" }),
+    ], data, radar);
+    expect(filas[0].atrasados).toEqual([{ codigo: "PM-007-012", nombre: "Pruebas UAT" }, { codigo: "", nombre: "Manual" }]);
+    expect(filas.slice(1).map((f) => f.atrasados)).toEqual([[], [], []]);
   });
 });
 

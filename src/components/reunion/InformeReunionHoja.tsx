@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CRITICAL, GOOD, INK, INK_MUTED, INK_SEC, WARNING } from "@/lib/reportTheme";
 import {
   ATASCO_SIN_MOTIVO, fmtDiaMesAnio, textoEstado,
-  type AtascoFila, type EstadoIndicador, type IndicadorFila, type InformeReunion, type TipoItem,
+  type AtascoFila, type EstadoIndicador, type IndicadorFila, type InformeReunion, type PrioridadFila, type TipoItem,
 } from "@/lib/reunionDiaria";
 import { FUENTE_EVM_LABEL, HEALTH_CFG } from "@/lib/health";
 import { parseYMD } from "@/lib/business";
@@ -118,8 +118,8 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Prioridades"
         columnas={[
-          { label: "Proyecto / Prioridad", w: "26%" }, { label: "Owner", w: "13%" }, { label: "% Avance", w: "8%", right: true },
-          { label: "Estado", w: "11%" }, { label: "Plan de Acción" },
+          { label: "Proyecto / Prioridad", sub: "Entregables atrasados", w: "30%" }, { label: "PM", w: "13%" }, { label: "% Avance", w: "8%", right: true },
+          { label: "Estado", w: "11%" }, { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("prioridad"))}
@@ -132,6 +132,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
             <Td>
               <b>{p.titulo}</b>
               {p.enlaceRoto && <Marca color={CRITICAL} title="Sin Proyecto/PML enlazado, o ya no aparece (cerrado, On Hold o borrado): se muestran los datos guardados. Edítala para elegir el proyecto">sin enlace</Marca>}
+              <EntregablesAtrasados lista={p.atrasados} />
             </Td>
             <Td title={p.automatica ? "PM del proyecto/PML enlazado" : undefined}>{p.owner}</Td>
             <Td right title={p.automatica ? (p.avanceAuto ? "% de avance del proyecto/PML enlazado" : "% escrito en el formulario") : undefined}>
@@ -203,6 +204,22 @@ function InformaTexto({ informe }: { informe: InformeReunion }) {
       {informe.informa || "—"}
       {informe.informaCubreA && <span style={{ color: INK_MUTED, fontSize: 11 }}> (backup de {informe.informaCubreA})</span>}
     </>
+  );
+}
+
+/** Debajo del título de una prioridad: los entregables atrasados de su proyecto, uno por renglón, con su ID del tablero. */
+function EntregablesAtrasados({ lista }: { lista?: PrioridadFila["atrasados"] }) {
+  if (!lista || lista.length === 0) return null;
+  return (
+    <div title="Entregables de Fase 3 atrasados del proyecto (los del Radar de Atascos), el de más días primero"
+      style={{ fontSize: 11.5, color: INK_SEC, marginTop: 2 }}>
+      {lista.map((e, i) => (
+        <div key={`${e.codigo}-${i}`}>
+          {e.codigo && <span style={{ fontWeight: 700, color: INK, whiteSpace: "nowrap" }}>{e.codigo} · </span>}
+          {e.nombre}
+        </div>
+      ))}
+    </div>
   );
 }
 

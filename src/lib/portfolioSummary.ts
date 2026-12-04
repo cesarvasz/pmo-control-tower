@@ -263,6 +263,18 @@ export interface DelayRadarRow {
   desde: Date | null;
   /** Cuántos entregables/hitos de Fase 3 están atrasados. */
   nAtrasos: number;
+  /** Todos esos entregables/hitos atrasados, el de más días primero (el primero es `entregable`). */
+  atrasados: EntregableAtrasado[];
+}
+
+/** Un entregable (o hito, en la plantilla vieja) de Fase 3 atrasado. */
+export interface EntregableAtrasado {
+  id: string;
+  /** Su «ID» propio del tablero (PM-003-027); "" si no tiene. */
+  codigo: string;
+  nombre: string;
+  /** Días hábiles de atraso (null si no tiene fecha). */
+  dias: number | null;
 }
 
 /** Los roles de un reparto de atraso (Causas de atraso), sumando los días de cada rol, el de más días primero. «Sin asignar» solo
@@ -324,10 +336,17 @@ export function buildDelayRadar(
       const actionItem = motivo || (peor ? `Quitar atasco "${peor.name}" (a cargo de ${owner || "sin asignar"}).` : `Atender: ${r.mainRisk.label}`);
       const fechas = atrasos.map((a) => a.deadline).filter((d): d is Date => d != null);
       const desde = fechas.length > 0 ? new Date(Math.min(...fechas.map((d) => d.getTime()))) : null;
-      const entregableId = (hito ? hito.codigo : peor ? fase3Items.find((it) => it.id === peor.id)?.codigo : undefined) ?? "";
+      // El «ID» del tablero: el del hito en la plantilla vieja (los atrasos son hitos), el del item en la nueva.
+      const codigoDe = (id: string) =>
+        (desarrolloItem ? desarrolloItem.subitems.find((s) => s.id === id)?.codigo : fase3Items.find((it) => it.id === id)?.codigo) ?? "";
+      // Orden estable: con empate de días queda primero el mismo que `peor`.
+      const atrasados = [...atrasos]
+        .sort((a, b) => (b.daysLate ?? 0) - (a.daysLate ?? 0))
+        .map((a): EntregableAtrasado => ({ id: a.id, codigo: codigoDe(a.id), nombre: a.name, dias: a.daysLate }));
       return {
         boardId: r.boardId, code: r.code, name: r.name, diasAtraso, responsable, actionItem,
-        entregable: peor?.name ?? "", entregableId, motivo, owner, rolesEntregable, desde, nAtrasos: atrasos.length,
+        entregable: peor?.name ?? "", entregableId: peor ? codigoDe(peor.id) : "", motivo, owner, rolesEntregable, desde,
+        nAtrasos: atrasos.length, atrasados,
       };
     })
     .filter((x): x is DelayRadarRow => x !== null)
