@@ -12,6 +12,7 @@ import { siguienteAutonumero, type ConfigAutonumero } from "../dominio/tipos-col
 import { marcaCreacion } from "../dominio/tipos-columna/creacion";
 import { errorFormula } from "../dominio/calculos";
 import { MAX_ADJUNTOS_COMENTARIO, normalizarTextoComentario } from "../dominio/bitacora";
+import { urlConNombreDeDescarga } from "../dominio/descarga";
 import { evaluar, reglaQueAplica, type ColumnaRef, type ElementoRef, type Operacion } from "../dominio/permisos";
 import {
   COLORES_GRUPO, errorColumna, FASES_VALOR, limpiarTexto, MAX_NOMBRE, MAX_TITULO, normalizarColumnaNueva, siguienteOrden,
@@ -704,9 +705,10 @@ const OPERACIONES: OperacionDef[] = [
     async ejecutar(ctx, d) {
       const a = await archivoFila(ctx, id(d, "archivoId"));
       exigir(ctx, "ver", { elemento: await elemento(ctx, a.elemento_id) });
-      const firmada = await db().storage.from("tableros").createSignedUrl(a.ruta, 120, { download: a.nombre });
+      // Sin `{ download }` de supabase-js: codifica el nombre dos veces (ver urlConNombreDeDescarga).
+      const firmada = await db().storage.from("tableros").createSignedUrl(a.ruta, 120);
       if (firmada.error) throw new Error(firmada.error.message);
-      return { url: firmada.data.signedUrl };
+      return { url: urlConNombreDeDescarga(firmada.data.signedUrl, a.nombre) };
     },
   },
 ];
