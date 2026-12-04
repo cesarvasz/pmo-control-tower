@@ -1138,6 +1138,27 @@ export type Database = {
         }
         Relationships: []
       }
+      reunion_planes_atasco: {
+        Row: {
+          board_id: string
+          plan: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          board_id: string
+          plan?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          board_id?: string
+          plan?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       reuniones: {
         Row: {
           actualizado_at: string

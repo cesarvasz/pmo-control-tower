@@ -1,6 +1,7 @@
 "use client";
 
-// Alta / edición de una fila de la Reunión Diaria: Prioridad o Atasco (manual).
+// Alta / edición de una fila de la Reunión Diaria: Prioridad o Atasco (manual; en el orden del informe: Proyecto,
+// Entregable, Desde → Días, Atasco, Plan de Acción). El Plan de Acción de los atascos automáticos va en PlanAtascoModal.
 // Una prioridad SIEMPRE se enlaza a un Proyecto o PML: su PM es el de ese proyecto y el % Avance sale de los
 // datos si se deja vacío; el Estado (el de la prioridad) y el Plan de Acción se escriben (ver resolverPrioridades).
 // Se guarda SOLO: cada cambio se guarda a los pocos segundos (y al cerrar). Una fila nueva se crea en cuanto
@@ -185,15 +186,15 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
           const a = d as DatosAtasco;
           return (
             <>
-              <Campo label="Atasco *"><input className={campo} style={estiloCampo} value={a.atasco} onChange={(e) => set("atasco", e.target.value)} autoFocus maxLength={300} /></Campo>
               <div className="grid grid-cols-[140px_1fr_150px] gap-3">
-                <Campo label="Proyecto"><input className={campo} style={estiloCampo} list={idProyectos} value={a.proyecto} onChange={(e) => set("proyecto", e.target.value)} maxLength={120} /></Campo>
+                <Campo label="Proyecto"><input className={campo} style={estiloCampo} list={idProyectos} value={a.proyecto} onChange={(e) => set("proyecto", e.target.value)} autoFocus maxLength={120} /></Campo>
                 <Campo label="Entregable" ayuda="Con su ID del tablero, si lo tienes (PM-003-027).">
                   <input className={campo} style={estiloCampo} value={a.entregable} onChange={(e) => set("entregable", e.target.value)} maxLength={300} />
                 </Campo>
                 <Campo label="Desde" ayuda="Para contar los Días (hábiles)."><input className={campo} style={estiloCampo} type="date" value={a.desde} onChange={(e) => set("desde", e.target.value)} /></Campo>
               </div>
-              <Campo label="Acción / Escalamiento" ayuda="Escribe: Acción · Responsable · Fecha.">
+              <Campo label="Atasco *"><input className={campo} style={estiloCampo} value={a.atasco} onChange={(e) => set("atasco", e.target.value)} maxLength={300} /></Campo>
+              <Campo label="Plan de Acción" ayuda="Escribe: Acción · Responsable · Fecha.">
                 <textarea className={campo} style={estiloCampo} rows={4} value={a.accion} onChange={(e) => set("accion", e.target.value)} maxLength={2000}
                   placeholder="Ej.: Escalar con TI para habilitar el ambiente · Luis Aguilar · 05/12" />
               </Campo>

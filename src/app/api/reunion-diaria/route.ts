@@ -4,7 +4,7 @@
 //
 // GET ?fecha=YYYY-MM-DD — página "reunion-diaria": el día (backup de quien informa, buenas noticias, foto si
 //   se cerró), los backups de la semana de esa fecha, las filas vivas + las completadas en los 30 días previos
-//   (historial), las reuniones cerradas y si el usuario puede editar.
+//   (historial), los Planes de Acción de los atascos automáticos, las reuniones cerradas y si el usuario puede editar.
 // POST { accion, ... } — acción edit_reunion_diaria:
 //   · "dia"         { fecha, informa?, buenasNoticias? }   informa = backup de ese día ("" = lo quita)
 //   · "cerrar"      { fecha, informe }            → guarda la foto (reemplaza si ya estaba cerrada)
@@ -13,12 +13,13 @@
 //   · "completar"   { id, completado: boolean }   → sale de la lista desde hoy (queda en el historial), o reabrir
 //   · "eliminar"    { id }                        → la borra del todo
 //   · "mover"       { id, direccion: -1 | 1 }
+//   · "plan-atasco" { boardId, plan }             → Plan de Acción de un atasco automático ("" = el que sugiere la app)
 
 import { NextResponse } from "next/server";
 import { requireAction, requirePage } from "@/lib/users";
 import {
   cerrarReunionDia, completarReunionItem, crearReunionItem, editarReunionItem, eliminarReunionItem, getReunionBackups,
-  getReunionDia, getReunionItems, getReunionesCerradas, guardarReunionDia, moverReunionItem,
+  getPlanesAtasco, getReunionDia, getReunionItems, getReunionesCerradas, guardarPlanAtasco, guardarReunionDia, moverReunionItem,
 } from "@/lib/store";
 import { mondayOfWeek, parseYMD, ymd } from "@/lib/business";
 import { esInformeValido, TIPOS_ITEM, validarDatos, type TipoItem } from "@/lib/reunionDiaria";
@@ -46,10 +47,10 @@ export async function GET(request: Request) {
     // Lunes a domingo de la semana de `fecha` (los backups de «Quien lo informa»).
     const lunes = mondayOfWeek(parseYMD(fecha) ?? new Date());
     const domingo = new Date(lunes); domingo.setDate(domingo.getDate() + 6);
-    const [dia, items, cerradas, backups] = await Promise.all([
-      getReunionDia(fecha), getReunionItems(desdeIso), getReunionesCerradas(), getReunionBackups(ymd(lunes), ymd(domingo)),
+    const [dia, items, cerradas, backups, planesAtasco] = await Promise.all([
+      getReunionDia(fecha), getReunionItems(desdeIso), getReunionesCerradas(), getReunionBackups(ymd(lunes), ymd(domingo)), getPlanesAtasco(),
     ]);
-    return NextResponse.json({ dia, items, cerradas, backups, puedeEditar: !!me.permissions.actions.edit_reunion_diaria });
+    return NextResponse.json({ dia, items, cerradas, backups, planesAtasco, puedeEditar: !!me.permissions.actions.edit_reunion_diaria });
   } catch (err) {
     return apiError(err);
   }
@@ -81,6 +82,13 @@ export async function POST(request: Request) {
       if (typeof tipo !== "string" || !(TIPOS_ITEM as readonly string[]).includes(tipo)) return malo("tipo inválido");
       const datos = validarDatos(tipo as TipoItem, body.datos);
       return NextResponse.json({ item: await crearReunionItem(tipo as TipoItem, datos, me.email) });
+    }
+
+    if (accion === "plan-atasco") {
+      const boardId = body.boardId;
+      if (typeof boardId !== "string" || !boardId.trim() || boardId.length > 120) return malo("boardId requerido");
+      if (body.plan !== undefined && typeof body.plan !== "string") return malo("plan debe ser texto");
+      return NextResponse.json({ plan: await guardarPlanAtasco(boardId.trim(), body.plan ?? "", me.email) });
     }
 
     const id = body.id;

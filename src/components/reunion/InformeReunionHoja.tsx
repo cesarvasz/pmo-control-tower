@@ -43,6 +43,8 @@ export interface EdicionInforme {
   /** La borra del todo (pide confirmación la página). */
   onEliminar: (tipo: TipoItem, id: string) => void;
   onMover: (id: string, direccion: -1 | 1) => void;
+  /** Reescribir el Plan de Acción de un atasco automático (los manuales se editan completos con onEditar). */
+  onEditarPlanAtasco: (id: string) => void;
   ocupado: boolean;
 }
 
@@ -158,8 +160,8 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Atascos"
         columnas={[
-          { label: "Atasco", w: "26%" }, { label: "Proyecto", sub: "Entregable · ID del tablero", w: "28%" }, { label: "Días", w: "6%", right: true },
-          { label: "Acción / Escalamiento", sub: "Acción · Responsable · Fecha" },
+          { label: "Proyecto", sub: "Entregable · ID del tablero", w: "28%" }, { label: "Días", w: "6%", right: true }, { label: "Atasco", w: "26%" },
+          { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("atasco"))}
@@ -169,22 +171,25 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       >
         {informe.atascos.map((a) => (
           <tr key={a.id}>
+            <Td><ProyectoAtasco a={a} /></Td>
+            <Td right><b style={{ color: a.dias === null ? undefined : a.dias > 10 ? CRITICAL : a.dias > 0 ? WARNING : undefined }}>{a.dias ?? ""}</b></Td>
             <Td>
               {a.atasco === ATASCO_SIN_MOTIVO ? <span style={{ color: INK_MUTED, fontStyle: "italic" }}>{a.atasco}</span>
                 : <span style={{ whiteSpace: "pre-wrap" }}>{a.atasco}</span>}
               {a.origen === "auto" && <Marca title="Sale del Radar de Atascos (entregables de Fase 3 atrasados) y desaparece solo cuando el entregable se pone al día. El Atasco es el motivo escrito en Causas de atraso, en el Status Ejecutivo del proyecto">auto</Marca>}
             </Td>
-            <Td><ProyectoAtasco a={a} /></Td>
-            <Td right><b style={{ color: a.dias === null ? undefined : a.dias > 10 ? CRITICAL : a.dias > 0 ? WARNING : undefined }}>{a.dias ?? ""}</b></Td>
-            <Td><TextoLibre texto={a.accion} /></Td>
-            {edicion && (a.origen === "manual" ? (
+            <Td title={a.origen === "auto" && a.accionAuto !== undefined && a.accion === a.accionAuto ? "La sugiere la app; con «Editar» se escribe el Plan de Acción" : undefined}>
+              <TextoLibre texto={a.accion} />
+            </Td>
+            {edicion && (
               <Acciones
                 ocupado={edicion.ocupado}
-                onEditar={() => edicion.onEditar("atasco", a.id)}
-                onCompletar={() => edicion.onCompletar("atasco", a.id)}
-                onEliminar={() => edicion.onEliminar("atasco", a.id)}
+                onEditar={() => (a.origen === "manual" ? edicion.onEditar("atasco", a.id) : edicion.onEditarPlanAtasco(a.id))}
+                tituloEditar={a.origen === "auto" ? "Escribir el Plan de Acción de este atasco" : undefined}
+                onCompletar={a.origen === "manual" ? () => edicion.onCompletar("atasco", a.id) : undefined}
+                onEliminar={a.origen === "manual" ? () => edicion.onEliminar("atasco", a.id) : undefined}
               />
-            ) : <td className="print:hidden" style={{ borderBottom: `1px solid ${LINEA}` }} />)}
+            )}
           </tr>
         ))}
       </Tabla>
@@ -402,8 +407,10 @@ function TextoLibre({ texto, className, vacio }: { texto: string; className?: st
   return <div className={className} style={{ whiteSpace: "pre-wrap" }}>{texto}</div>;
 }
 
-function Acciones({ onSubir, onBajar, onEditar, onCompletar, onEliminar, ocupado }: {
-  onSubir?: () => void; onBajar?: () => void; onEditar: () => void; onCompletar: () => void; onEliminar: () => void; ocupado: boolean;
+/** Botones de una fila. Sin onCompletar / onEliminar (atascos automáticos: salen solos) solo queda «Editar». */
+function Acciones({ onSubir, onBajar, onEditar, tituloEditar, onCompletar, onEliminar, ocupado }: {
+  onSubir?: () => void; onBajar?: () => void; onEditar: () => void; tituloEditar?: string;
+  onCompletar?: () => void; onEliminar?: () => void; ocupado: boolean;
 }) {
   const btn = "rounded px-1.5 py-0.5 text-[0.72rem] font-semibold disabled:opacity-30";
   return (
@@ -415,11 +422,15 @@ function Acciones({ onSubir, onBajar, onEditar, onCompletar, onEliminar, ocupado
             <button type="button" className={btn} style={{ color: INK_SEC }} onClick={onBajar} disabled={ocupado || !onBajar} aria-label="Bajar">▼</button>
           </>
         )}
-        <button type="button" className={btn} style={{ color: AZUL }} onClick={onEditar} disabled={ocupado}>Editar</button>
-        <button type="button" className={btn} style={{ color: GOOD, border: `1px solid ${GOOD}` }} onClick={onCompletar} disabled={ocupado}
-          title="Sale de la lista desde hoy (las reuniones de días anteriores la siguen mostrando)">✓ Completar</button>
-        <button type="button" className={btn} style={{ color: CRITICAL }} onClick={onEliminar} disabled={ocupado}
-          title="La borra del todo">Eliminar</button>
+        <button type="button" className={btn} style={{ color: AZUL }} onClick={onEditar} disabled={ocupado} title={tituloEditar}>Editar</button>
+        {onCompletar && (
+          <button type="button" className={btn} style={{ color: GOOD, border: `1px solid ${GOOD}` }} onClick={onCompletar} disabled={ocupado}
+            title="Sale de la lista desde hoy (las reuniones de días anteriores la siguen mostrando)">✓ Completar</button>
+        )}
+        {onEliminar && (
+          <button type="button" className={btn} style={{ color: CRITICAL }} onClick={onEliminar} disabled={ocupado}
+            title="La borra del todo">Eliminar</button>
+        )}
       </div>
     </td>
   );

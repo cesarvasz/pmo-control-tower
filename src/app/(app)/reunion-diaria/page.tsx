@@ -9,6 +9,7 @@
 //  · Días anteriores: la foto guardada al cerrar, de solo lectura, para volver a verla o imprimirla.
 //  · Cada fila escrita a mano se «Completa» (sale de la lista desde hoy; los días anteriores la siguen mostrando)
 //    o se «Elimina» (se borra del todo). La sección «Completados» se quitó el 2026-12-03.
+//  · Atascos automáticos: no se completan ni se eliminan (salen solos); con «Editar» se escribe su Plan de Acción.
 // Imprimir / PDF: la hoja sale en A4 horizontal (globals.css, @page reunion-diaria), sin los controles.
 // Toda la lógica está en lib/reunionDiaria.ts; lo que se escribe se guarda vía /api/reunion-diaria.
 
@@ -18,8 +19,8 @@ import { authedFetch } from "@/lib/api";
 import { fmtDateWithWeekday, mondayOfWeek, parseYMD, today, ymd } from "@/lib/business";
 import { asignacionDeSemana, NOMBRES_BUENAS_NOTICIAS } from "@/lib/buenasNoticias";
 import {
-  armarInforme, diasDeLaSemana, fmtDiaMesAnio, opcionesDeEnlace, principalDe, quienInforma,
-  type DatosPorTipo, type InformeReunion, type ReunionDia, type ReunionItem, type TipoItem,
+  armarInforme, boardDeAtascoAuto, diasDeLaSemana, fmtDiaMesAnio, opcionesDeEnlace, principalDe, quienInforma,
+  type AtascoFila, type DatosPorTipo, type InformeReunion, type PlanesAtasco, type ReunionDia, type ReunionItem, type TipoItem,
 } from "@/lib/reunionDiaria";
 import { splitBoardName } from "@/lib/proj";
 import { INK } from "@/lib/reportTheme";
@@ -28,12 +29,15 @@ import { ErrorBox, Loader } from "@/components/ui";
 import Modal from "@/components/Modal";
 import InformeReunionHoja from "@/components/reunion/InformeReunionHoja";
 import FilaReunionModal from "@/components/reunion/FilaReunionModal";
+import PlanAtascoModal from "@/components/reunion/PlanAtascoModal";
 
 interface Cerrada { fecha: string; cerradaAt: string | null; cerradaPor: string | null }
 interface EstadoServidor {
   dia: ReunionDia | null; items: ReunionItem[]; cerradas: Cerrada[];
   /** Backups de «Quien lo informa» de la semana: { «YYYY-MM-DD»: nombre }. */
   backups: Record<string, string>;
+  /** Planes de Acción escritos para los atascos automáticos: { boardId: plan }. */
+  planesAtasco?: PlanesAtasco;
   puedeEditar: boolean;
 }
 /** Pausa al escribir las Buenas noticias antes de guardarlas. */
@@ -110,6 +114,8 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   // Borrador de las Buenas noticias (se guarda solo, ver más abajo).
   const [bn, setBn] = useState("");
   const [modal, setModal] = useState<{ tipo: TipoItem; id: string | null } | null>(null);
+  /** El atasco automático cuyo Plan de Acción se está escribiendo (copia de cuando se abrió). */
+  const [planDe, setPlanDe] = useState<AtascoFila | null>(null);
   const [confirmarCierre, setConfirmarCierre] = useState(false);
   const [verFoto, setVerFoto] = useState(false);
   const [verBackups, setVerBackups] = useState(false);
@@ -156,7 +162,7 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
 
   // ── Informe en vivo (la parte pesada se memoiza aparte de lo que se teclea) ──
   const base = useMemo(() => (srv && enVivo ? armarInforme({
-    data, confirmacionRoi: roi.valor, fecha, informa: "", buenasNoticias: "", items: srv.items, hoy,
+    data, confirmacionRoi: roi.valor, fecha, informa: "", buenasNoticias: "", items: srv.items, planesAtasco: srv.planesAtasco ?? {}, hoy,
   }) : null), [srv, enVivo, data, roi.valor, fecha, hoy]);
   const informeVivo: InformeReunion | null = base
     ? { ...base, informa: informaHoy.nombre, informaCubreA: informaHoy.cubreA, buenasNoticias: bn } : null;
@@ -219,6 +225,18 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   const accionFila = (body: Record<string, unknown>) => conAviso(async () => { await post(body); await cargar(fecha, true); });
 
   const itemDe = (id: string) => srv?.items.find((i) => i.id === id) ?? null;
+
+  // Plan de Acción de un atasco automático: se guarda por proyecto y se refleja en la hoja sin recargar.
+  const guardarPlanAtasco = useCallback(async (boardId: string, plan: string) => {
+    const r = (await post({ accion: "plan-atasco", boardId, plan })) as { plan: string };
+    setSrv((x) => {
+      if (!x) return x;
+      const planes = { ...(x.planesAtasco ?? {}) };
+      if (r.plan) planes[boardId] = r.plan; else delete planes[boardId];
+      return { ...x, planesAtasco: planes };
+    });
+  }, [post]);
+  const boardPlan = planDe ? boardDeAtascoAuto(planDe.id) : null;
 
   const completar = (id: string) => void accionFila({ accion: "completar", id, completado: true });
   const eliminar = (id: string) => {
@@ -341,6 +359,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
               onCompletar: (_tipo, id) => completar(id),
               onEliminar: (_tipo, id) => eliminar(id),
               onMover: (id, direccion) => void accionFila({ accion: "mover", id, direccion }),
+              onEditarPlanAtasco: (id) => setPlanDe(informeVivo?.atascos.find((a) => a.id === id) ?? null),
             } : undefined}
           />
         )}
@@ -366,6 +385,15 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
             setModal(null);
             cargar(fecha, true).catch((e) => setAccionErr(e instanceof Error ? e.message : "No se pudo recargar la reunión"));
           }}
+        />
+      )}
+
+      {planDe && boardPlan && (
+        <PlanAtascoModal
+          atasco={planDe}
+          inicial={srv?.planesAtasco?.[boardPlan] ?? ""}
+          onGuardar={(plan) => guardarPlanAtasco(boardPlan, plan)}
+          onClose={() => setPlanDe(null)}
         />
       )}
 

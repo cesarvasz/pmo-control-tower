@@ -16,7 +16,9 @@ import {
   atrasoDetallesDe, attributionsDe, boardAlcancesDe, clasesDe, metasImplementacionDe, metodologiaDe,
   onHoldDe, projItemBaselinesDe, reqBaselinesDe, reunionDiaDe, reunionItemDe, vpaDe, weeklySnapshotDe,
 } from "@/lib/storeRows";
-import { validarDatos, type InformeReunion, type ReunionDia, type ReunionItem, type TipoItem } from "@/lib/reunionDiaria";
+import {
+  normalizarPlanAtasco, validarDatos, type InformeReunion, type PlanesAtasco, type ReunionDia, type ReunionItem, type TipoItem,
+} from "@/lib/reunionDiaria";
 
 const db = getSupabaseAdmin;
 const ahora = () => new Date().toISOString();
@@ -354,6 +356,20 @@ export async function completarReunionItem(id: string, completado: boolean, by: 
 export async function eliminarReunionItem(id: string): Promise<void> {
   await getReunionItemRow(id);
   unwrap(await db().from("reunion_items").delete().eq("id", id));
+}
+
+/** Planes de Acción escritos para los atascos automáticos: { boardId: plan } (los vacíos no se devuelven). */
+export async function getPlanesAtasco(): Promise<PlanesAtasco> {
+  const rows = unwrap(await db().from("reunion_planes_atasco").select("board_id, plan").neq("plan", "")) ?? [];
+  return Object.fromEntries(rows.map((r) => [r.board_id, r.plan]));
+}
+
+/** Escribe (o reescribe) el Plan de Acción del atasco automático de un proyecto. "" = vuelve a la acción que sugiere la app
+ *  (la fila queda, vacía, con quién y cuándo la vació). */
+export async function guardarPlanAtasco(boardId: string, plan: unknown, by: string): Promise<string> {
+  const texto = normalizarPlanAtasco(plan);
+  unwrap(await db().from("reunion_planes_atasco").upsert({ board_id: boardId, plan: texto, updated_by: by, updated_at: ahora() }));
+  return texto;
 }
 
 /** Sube (-1) o baja (+1) una fila viva dentro de su tabla; renumera el orden de esa tabla 1..n. */

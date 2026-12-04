@@ -8,9 +8,10 @@
 //  · Prioridades (2026-12-03) — cada una se enlaza a un Proyecto o PML: PM = el de ese proyecto; % Avance sale de
 //    los datos si no se escribe; Estado = el que elige quien la agrega (el de la PRIORIDAD, no la salud del
 //    proyecto); Plan de Acción a mano. Debajo del título, los entregables atrasados del proyecto (2026-12-04).
-//  · Atascos — los automáticos salen del Radar de Atascos (entregables de Fase 3 atrasados, ver
-//    buildDelayRadar): Atasco = el motivo de Causas de atraso y Proyecto = el entregable con su ID del
-//    tablero; se suman los que el PMO agrega a mano.
+//  · Atascos — Proyecto · Días · Atasco · Plan de Acción (2026-12-04). Los automáticos salen del Radar de Atascos
+//    (entregables de Fase 3 atrasados, ver buildDelayRadar): Atasco = el motivo de Causas de atraso y Proyecto = el
+//    entregable con su ID del tablero; su Plan de Acción lo sugiere la app y el PMO lo puede reescribir (se guarda
+//    por proyecto en reunion_planes_atasco). Se suman los que el PMO agrega a mano.
 // Las filas escritas a mano siguen de un día al otro hasta «Completarlas» (desde ese día ya no salen; los días
 // anteriores las siguen mostrando). «Eliminar» las borra del todo (para lo que se agregó por error).
 // Al «Cerrar reunión» se guarda el informe completo (InformeReunion) como foto del día.
@@ -368,7 +369,7 @@ export function opcionesDeEnlace(data: DashboardData): { tipo: "proyecto" | "pml
 
 export interface AtascoFila {
   id: string;
-  /** "auto" = Radar de Atascos (no se edita aquí: el motivo se documenta en Causas de atraso). */
+  /** "auto" = Radar de Atascos: el motivo se documenta en Causas de atraso; aquí solo se reescribe su Plan de Acción. */
   origen: "auto" | "manual";
   /** Automático: el motivo de Causas de atraso del Status Card (o el aviso de que falta). */
   atasco: string;
@@ -380,8 +381,21 @@ export interface AtascoFila {
   /** Automático: cuántos entregables MÁS del proyecto están atrasados. */
   otrosAtrasos?: number;
   dias: number | null;
+  /** «Plan de Acción». Automático: el que escribió el PMO o, si no hay, el que sugiere la app (accionAuto). */
   accion: string;
+  /** Automático: la acción que sugiere la app (la que se muestra mientras no se escriba un Plan de Acción). */
+  accionAuto?: string;
 }
+
+/** Id de la fila de un atasco automático (uno por proyecto) y, de vuelta, su proyecto (board). */
+export const idAtascoAuto = (boardId: string) => `auto:${boardId}`;
+export const boardDeAtascoAuto = (id: string): string | null => (id.startsWith("auto:") && id.length > 5 ? id.slice(5) : null);
+
+/** Planes de Acción escritos para los atascos automáticos: { boardId: plan } (tabla reunion_planes_atasco). */
+export type PlanesAtasco = Record<string, string>;
+
+/** El Plan de Acción tal como se guarda: recortado y con su largo máximo; "" = vuelve a la acción que sugiere la app. */
+export const normalizarPlanAtasco = (v: unknown): string => texto(v, LARGO.largo);
 
 /** El Atasco de un automático cuando su entregable no tiene motivo en Causas de atraso. */
 export const ATASCO_SIN_MOTIVO = "Sin motivo en Causas de atraso";
@@ -395,20 +409,27 @@ export function diasDesde(desde: Date | null, hoy: Date): number | null {
 /** Atascos automáticos: un renglón por proyecto con entregables de Fase 3 atrasados (Radar de Atascos).
  *  · Atasco = el motivo que se escribió en Causas de atraso del Status Card para el entregable de más atraso.
  *  · Proyecto = el código del proyecto + ese entregable con su ID del tablero (y cuántos más están atrasados).
- *  · Acción = quitar el atasco · el «Responsable» (rol) de ese entregable en Causas de atraso; si no tiene motivo,
- *    la Acción de siempre (quitar el atasco con quien lo tiene a cargo). */
-export function atascosAutomaticos(data: DashboardData, hoy: Date, radar: DelayRadarRow[] = radarDeAtascos(data)): AtascoFila[] {
-  return radar.map((r) => ({
-    id: `auto:${r.boardId}`,
-    origen: "auto",
-    atasco: r.motivo || ATASCO_SIN_MOTIVO,
-    proyecto: r.code || r.name,
-    entregable: r.entregable,
-    entregableId: r.entregableId,
-    otrosAtrasos: Math.max(0, r.nAtrasos - 1),
-    dias: r.desde ? diasDesde(r.desde, hoy) : r.diasAtraso,
-    accion: r.motivo ? `Quitar el atasco · ${r.rolesEntregable.join(" / ") || "Sin asignar"}` : r.actionItem,
-  }));
+ *  · Plan de Acción = el que escribió el PMO para ese proyecto (planes); si no hay, el que sugiere la app: quitar el
+ *    atasco · el «Responsable» (rol) de ese entregable en Causas de atraso, o sin motivo, la Acción de siempre (quitar
+ *    el atasco con quien lo tiene a cargo). */
+export function atascosAutomaticos(
+  data: DashboardData, hoy: Date, radar: DelayRadarRow[] = radarDeAtascos(data), planes: PlanesAtasco = {},
+): AtascoFila[] {
+  return radar.map((r) => {
+    const accionAuto = r.motivo ? `Quitar el atasco · ${r.rolesEntregable.join(" / ") || "Sin asignar"}` : r.actionItem;
+    return {
+      id: idAtascoAuto(r.boardId),
+      origen: "auto",
+      atasco: r.motivo || ATASCO_SIN_MOTIVO,
+      proyecto: r.code || r.name,
+      entregable: r.entregable,
+      entregableId: r.entregableId,
+      otrosAtrasos: Math.max(0, r.nAtrasos - 1),
+      dias: r.desde ? diasDesde(r.desde, hoy) : r.diasAtraso,
+      accion: normalizarPlanAtasco(planes[r.boardId]) || accionAuto,
+      accionAuto,
+    };
+  });
 }
 
 /** El Radar de Atascos de toda la cartera (proyectos con entregables de Fase 3 atrasados). */
@@ -420,12 +441,13 @@ export function radarDeAtascos(data: DashboardData): DelayRadarRow[] {
 /** Atascos del día: los automáticos primero (más días arriba) y luego los agregados a mano. */
 export function atascosDelDia(
   data: DashboardData, manuales: ReunionItem<"atasco">[], hoy: Date, radar: DelayRadarRow[] = radarDeAtascos(data),
+  planes: PlanesAtasco = {},
 ): AtascoFila[] {
   const manual = manuales.map((it): AtascoFila => ({
     id: it.id, origen: "manual", atasco: it.datos.atasco, proyecto: it.datos.proyecto, entregable: it.datos.entregable,
     dias: diasDesde(parseYMD(it.datos.desde), hoy), accion: it.datos.accion,
   }));
-  return [...atascosAutomaticos(data, hoy, radar), ...manual];
+  return [...atascosAutomaticos(data, hoy, radar, planes), ...manual];
 }
 
 // ── El informe completo (lo que se ve, se imprime y se congela al cerrar) ──────
@@ -455,6 +477,8 @@ export interface ArmarInformeInput {
   buenasNoticias: string;
   /** Todas las filas guardadas; aquí se filtran las visibles el día `fecha`. */
   items: ReunionItem[];
+  /** Planes de Acción escritos para los atascos automáticos. */
+  planesAtasco?: PlanesAtasco;
   hoy: Date;
   ahora?: Date;
 }
@@ -463,14 +487,16 @@ const delTipo = <T extends TipoItem>(items: ReunionItem[], tipo: T, dia: string)
   (items.filter((i) => i.tipo === tipo && itemVisibleEl(i, dia)) as ReunionItem<T>[])
     .sort((a, b) => a.orden - b.orden || a.creadoAt.localeCompare(b.creadoAt));
 
-export function armarInforme({ data, confirmacionRoi, fecha, informa, informaCubreA = "", buenasNoticias, items, hoy, ahora }: ArmarInformeInput): InformeReunion {
+export function armarInforme({
+  data, confirmacionRoi, fecha, informa, informaCubreA = "", buenasNoticias, items, planesAtasco = {}, hoy, ahora,
+}: ArmarInformeInput): InformeReunion {
   const radar = radarDeAtascos(data);
   return {
     version: 1, fecha, informa, informaCubreA, buenasNoticias,
     indicadores: indicadoresCriticos(data, confirmacionRoi, hoy),
     // Lo completado ese día ya no se lista (itemVisibleEl).
     prioridades: resolverPrioridades(delTipo(items, "prioridad", fecha), data, radar),
-    atascos: atascosDelDia(data, delTipo(items, "atasco", fecha), hoy, radar),
+    atascos: atascosDelDia(data, delTipo(items, "atasco", fecha), hoy, radar, planesAtasco),
     generadoAt: (ahora ?? new Date()).toISOString(),
   };
 }

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import type { DashboardData, ProjBoard, ReqItem } from "@/types";
 import {
-  armarInforme, avanceDePml, diasDeLaSemana, diasDesde, esInformeValido, estadoNps,
-  indicadoresCriticos, itemVisibleEl, normalizarDatos, principalDe, quienInforma, resolverPrioridades, textoEstado,
-  tieneDatoPrincipal, validarDatos, type ReunionItem,
+  armarInforme, ATASCO_SIN_MOTIVO, atascosAutomaticos, avanceDePml, boardDeAtascoAuto, diasDeLaSemana, diasDesde, esInformeValido, estadoNps,
+  idAtascoAuto, indicadoresCriticos, itemVisibleEl, normalizarDatos, normalizarPlanAtasco, principalDe, quienInforma, resolverPrioridades,
+  textoEstado, tieneDatoPrincipal, validarDatos, type ReunionItem,
 } from "./reunionDiaria";
 import { businessDays } from "./business";
 import type { DelayRadarRow } from "./portfolioSummary";
@@ -175,6 +175,50 @@ describe("atascos", () => {
     expect(diasDesde(d("2026-11-20"), HOY)).toBe(businessDays(d("2026-11-20"), HOY, true));
     expect(diasDesde(HOY, HOY)).toBe(0);
     expect(diasDesde(null, HOY)).toBeNull();
+  });
+
+  const fila = (o: Partial<DelayRadarRow>): DelayRadarRow => ({
+    boardId: "b1", code: "PM-007", name: "VOLT", diasAtraso: 4, responsable: "Desarrollo", actionItem: "Destrabar con Desarrollo",
+    entregable: "Pruebas UAT", entregableId: "PM-007-012", motivo: "", owner: "", rolesEntregable: ["Sin asignar"],
+    desde: d("2026-11-20"), nAtrasos: 1, atrasados: [], ...o,
+  });
+
+  it("automático: Plan de Acción sugerido por la app mientras el PMO no escriba uno", () => {
+    const [conMotivo, sinMotivo] = atascosAutomaticos(vacio, HOY, [
+      fila({ motivo: "Sin ambiente de QA", rolesEntregable: ["Desarrollo", "CKU"] }),
+      fila({ boardId: "b2", code: "PM-010" }),
+    ]);
+    expect(conMotivo).toMatchObject({
+      id: "auto:b1", origen: "auto", atasco: "Sin ambiente de QA", proyecto: "PM-007",
+      accion: "Quitar el atasco · Desarrollo / CKU", accionAuto: "Quitar el atasco · Desarrollo / CKU",
+    });
+    expect(sinMotivo).toMatchObject({ atasco: ATASCO_SIN_MOTIVO, accion: "Destrabar con Desarrollo", accionAuto: "Destrabar con Desarrollo" });
+  });
+
+  it("automático: el Plan de Acción escrito manda (por proyecto); vacío vuelve al sugerido", () => {
+    const radar = [fila({ motivo: "Sin ambiente" }), fila({ boardId: "b2", code: "PM-010" })];
+    const [a, b] = atascosAutomaticos(vacio, HOY, radar, { b1: "  Escalar con TI · Luis Aguilar · 05/12  ", b2: "   " });
+    expect(a.accion).toBe("Escalar con TI · Luis Aguilar · 05/12");
+    expect(a.accionAuto).toBe("Quitar el atasco · Sin asignar");
+    expect(b.accion).toBe("Destrabar con Desarrollo");
+  });
+
+  it("armarInforme pasa los planes a los atascos automáticos", () => {
+    // Sin proyectos en los datos no hay Radar: los planes no inventan filas.
+    const inf = armarInforme({
+      data: vacio, confirmacionRoi: null, fecha: "2026-11-25", informa: "", buenasNoticias: "", items: [], planesAtasco: { b1: "Plan" }, hoy: HOY,
+    });
+    expect(inf.atascos).toEqual([]);
+  });
+
+  it("id de la fila automática ↔ su proyecto; el plan se recorta a 2000", () => {
+    expect(idAtascoAuto("18291")).toBe("auto:18291");
+    expect(boardDeAtascoAuto("auto:18291")).toBe("18291");
+    expect(boardDeAtascoAuto("auto:")).toBeNull();
+    expect(boardDeAtascoAuto("3f2a-uuid")).toBeNull();
+    expect(normalizarPlanAtasco("  x  ")).toBe("x");
+    expect(normalizarPlanAtasco(5)).toBe("");
+    expect(normalizarPlanAtasco("a".repeat(2500))).toHaveLength(2000);
   });
 });
 
