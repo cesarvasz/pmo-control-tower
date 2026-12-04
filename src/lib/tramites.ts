@@ -49,6 +49,18 @@ export const ETAPAS: { key: EtapaKey; label: string; corto: string; desde: HitoK
 
 export const ETAPA_KEYS: EtapaKey[] = ETAPAS.map((e) => e.key);
 
+// ── T0 · Solicitud → Creado ──────────────────────────────────────────────
+// Tiempo 0 de la hoja 003: de la Solicitud del file a su creación, en el MISMO
+// horario hábil que T1–T5 (lib/horario.ts). Decisión del negocio (2026-12-04):
+// T0 SOLO SE MIDE — NO es una etapa de ETAPAS ni Solicitud un hito de HITOS, así
+// que no entra al Total, a la barra del ciclo, al selector de Tiempo, a los
+// costos ni al Beneficio / Confirmación vía ROI (cuyo «T0» es otro: el de
+// Clonación de Files, ver lib/dashboard.ts). Ojo: meter Solicitud en HITOS
+// cambiaría las horas por persona (ver hitos relevantes de costoPorPersona).
+// Si la Solicitud es POSTERIOR a Creado (en reloj), el file no cuenta en T0 y va
+// a «Files a revisar» (t0Invertido), igual que los T3 invertidos de ROI 008.
+export const T0 = { corto: "T0", label: "Solicitud → Creado" } as const;
+
 // ── Ejecutores automatizados ─────────────────────────────────────────────
 // Cuentan en volúmenes pero quedan fuera de cualquier conteo de personal.
 // Heurística por TOKEN (no substring) para no marcar a "BOTELLO" por contener
@@ -159,6 +171,15 @@ export interface Expediente {
   etapas: Partial<Record<EtapaKey, number>>;
   /** Suma de todas las etapas. null si el expediente no recorrió el ciclo completo. */
   total: number | null;
+  /** Solicitud del file (la más temprana de sus filas); null si la hoja no la trae. */
+  solicitud: Date | null;
+  /** T0 = Solicitud → Creado en segundos hábiles. null sin alguna de las dos fechas
+   *  o si está invertido. Se mide aparte: no forma parte de `etapas` ni de `total`. */
+  t0: number | null;
+  /** La Solicitud es posterior a Creado: queda fuera de T0 y va a «Files a revisar». */
+  t0Invertido: boolean;
+  /** Diferencia hábil Solicitud → Creado de un T0 invertido (≤ 0). */
+  t0Diferencia: number | null;
 }
 
 const add = (set: Set<string>, v: unknown, vacio = SIN_DATO) => {
@@ -197,6 +218,7 @@ export function construirExpedientes(rows: RoiRow[]): Expediente[] {
     const embarques = new Set<string>(), documentos = new Set<string>();
     const mesas = new Set<string>(), impexp = new Set<string>();
     const hitos: Partial<Record<HitoKey, Date>> = {};
+    let solicitud: Date | null = null;
     let ducafast = false;
     let docs = 0, paginas = 0, licencias = 0, costoLicencias = 0;
 
@@ -224,6 +246,21 @@ export function construirExpedientes(rows: RoiRow[]): Expediente[] {
         const prev = hitos[h.key];
         if (!prev || d.getTime() < prev.getTime()) hitos[h.key] = d;
       }
+      // Solicitud: misma regla que los hitos (vale la más temprana), pero fuera de HITOS.
+      const ds = parseFecha(r.Solicitud);
+      if (ds && (!solicitud || ds.getTime() < solicitud.getTime())) solicitud = ds;
+    }
+
+    // T0 = Solicitud → Creado (ver T0 arriba). Invertido = Solicitud después de Creado en reloj.
+    let t0: number | null = null, t0Diferencia: number | null = null, t0Invertido = false;
+    const creado = hitos.creado;
+    if (solicitud && creado) {
+      if (solicitud.getTime() > creado.getTime()) {
+        t0Invertido = true;
+        t0Diferencia = 0 - segundosHabiles(creado, solicitud); // `0 -` evita un −0
+      } else {
+        t0 = segundosHabiles(solicitud, creado);
+      }
     }
 
     const etapas: Partial<Record<EtapaKey, number>> = {};
@@ -250,9 +287,24 @@ export function construirExpedientes(rows: RoiRow[]): Expediente[] {
       docs, paginas, licencias, costoLicencias,
       etapas,
       total: completo ? ETAPA_KEYS.reduce((s, k) => s + (etapas[k] as number), 0) : null,
+      solicitud, t0, t0Invertido, t0Diferencia,
     });
   }
   return out;
+}
+
+/** Indicador de T0 (Solicitud → Creado) sobre el recorte, con la métrica elegida.
+ *  Cobertura = files con T0 medido ÷ files del recorte. */
+export function indicadorT0(exps: Expediente[], metrica: Metrica): { valor: number | null; n: number; cobertura: number } {
+  const v: number[] = [];
+  for (const e of exps) if (e.t0 != null) v.push(e.t0);
+  return { valor: aplicarMetrica(v, metrica), n: v.length, cobertura: v.length / (exps.length || 1) };
+}
+
+/** Files con la Solicitud posterior a Creado, de la diferencia más negativa a la menos. */
+export function t0Invertidos(exps: Expediente[]): Expediente[] {
+  return exps.filter((e) => e.t0Invertido)
+    .sort((a, b) => (a.t0Diferencia ?? 0) - (b.t0Diferencia ?? 0) || a.file.localeCompare(b.file));
 }
 
 // ── Métricas ─────────────────────────────────────────────────────────────
@@ -1779,6 +1831,8 @@ export function exportarCSV(exps: Expediente[]): string {
     ...HITOS.filter((h) => h.key !== "creado").map((h) => h.label),
     ...ETAPAS.flatMap((e) => [e.corto, `${e.corto}_seg`]),
     "Total", "Total_seg",
+    // Al final, para no mover las columnas de siempre. T0 no es parte del Total.
+    "Solicitud", "T0", "T0_seg", "T0_revisar",
   ];
   const lineas = [cab.join(",")];
   for (const e of exps) {
@@ -1794,6 +1848,11 @@ export function exportarCSV(exps: Expediente[]): string {
       fila.push(v == null ? "" : fmtHHMMSS(v), v ?? "");
     }
     fila.push(e.total == null ? "" : fmtHHMMSS(e.total), e.total ?? "");
+    fila.push(
+      iso(e.solicitud),
+      e.t0 == null ? "" : fmtHHMMSS(e.t0), e.t0 ?? "",
+      e.t0Invertido ? "Solicitud después de Creado" : "",
+    );
     lineas.push(fila.map(csvCampo).join(","));
   }
   return lineas.join("\n");

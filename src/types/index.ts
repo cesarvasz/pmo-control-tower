@@ -68,6 +68,10 @@ export interface RoiRow {
   Creacion_Pre_DUCA: string;
   Revision_Analista: string;
   Solicitar_firma_def: string;
+  /** Solicitud del file (fecha, columna nueva). Inicio del T0 = Solicitud → Creado,
+   *  que se mide aparte de la cadena T1–T5 (lib/tramites.ts). Opcional: la hoja
+   *  vieja no la trae. */
+  Solicitud?: string;
   // Digitalización. Vienen como número en la hoja; el decodificador los pasa a
   // texto y lib/tramites.ts los convierte de vuelta.
   "Documents Count": string;

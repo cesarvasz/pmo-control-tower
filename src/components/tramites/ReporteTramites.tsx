@@ -30,6 +30,7 @@ import {
   proyectarAnio, TARIFA_HORA_DEFECTO,
   exportarCSV,
   rangoEtapas, etiquetaAlcance, recorridoAlcance, etiquetaMes, mesPorDefecto,
+  indicadorT0, t0Invertidos, T0,
   METRICA_LABEL, FILTROS_VACIOS, ETAPAS, HITOS,
   type EtapaKey, type Filtros, type Metrica,
 } from "@/lib/tramites";
@@ -54,15 +55,23 @@ function Bloque({ titulo, badge, children, nota }: {
   );
 }
 
-function IndicadorCard({ label, sub, valor, dias, variacion, cobertura, n }: {
+/** Fecha y hora corta, como en el Detalle. */
+const fmtFechaCorta = (d: Date | null) => (d ? d.toLocaleString("es-GT", { dateStyle: "short", timeStyle: "short" }) : "—");
+/** hh:mm:ss con signo menos para diferencias negativas (fmtHHMMSS las deja en 0). */
+const fmtConSigno = (s: number | null) => (s == null ? "—" : s < 0 ? `−${fmtHHMMSS(-s)}` : fmtHHMMSS(s));
+
+function IndicadorCard({ label, sub, valor, dias, variacion, cobertura, n, aparte = false }: {
   label: string; sub: string; valor: number | null; dias: number | null;
   variacion: number | null; cobertura: number; n: number;
+  /** Se mide fuera de la cadena (T0): borde punteado para que no se lea como parte del Total. */
+  aparte?: boolean;
 }) {
   const cobColor = cobertura >= 0.9 ? "var(--ok)" : cobertura >= 0.7 ? "var(--warn)" : "var(--bad)";
   const varColor = variacion == null ? undefined : variacion > 0 ? "var(--bad)" : variacion < 0 ? "var(--ok)" : "var(--text-muted)";
   return (
     <div className="flex flex-col rounded-xl border p-[18px] text-center"
-      style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}>
+      title={aparte ? "Se mide aparte: no entra al Total ni a los costos" : undefined}
+      style={{ background: "var(--bg-surface)", borderColor: "var(--border)", borderStyle: aparte ? "dashed" : "solid" }}>
       <div className="text-[0.66rem] font-bold uppercase tracking-wider text-[var(--text-muted)]">{label}</div>
       <div className="mt-1 tabular-nums text-[1.4rem] font-extrabold leading-none text-[var(--card-value-total)]">
         {fmtHHMMSS(valor)}
@@ -151,6 +160,13 @@ export default function ReporteTramites({ rows, clonacion }: {
   const comp = useMemo(() => composicionCiclo(exps, f.metrica, alcance), [exps, f.metrica, alcance]);
   const indicadores = useMemo(() => calcularIndicadores(exps, f.metrica, alcance), [exps, f.metrica, alcance]);
   const globales = useMemo(() => calcularIndicadores(todos, f.metrica, alcance), [todos, f.metrica, alcance]);
+  // T0 (Solicitud → Creado) se mide APARTE de la cadena T1–T5: no entra al Total ni a
+  // los costos, y no responde al filtro de «Tiempo» (ver T0 en lib/tramites.ts).
+  // Sin la columna Solicitud en la hoja (caché viejo) no se muestra nada de T0.
+  const hayT0 = useMemo(() => todos.some((e) => e.solicitud != null), [todos]);
+  const t0 = useMemo(() => indicadorT0(exps, f.metrica), [exps, f.metrica]);
+  const t0Global = useMemo(() => indicadorT0(todos, f.metrica), [todos, f.metrica]);
+  const revisarT0 = useMemo(() => t0Invertidos(exps), [exps]);
   // Capacidad instalada: horas REALES por persona (unión de intervalos, sin
   // sumar traslapes — ver costoPorPersona en lib/tramites.ts) dentro del tramo
   // de "Tiempo" elegido, contra su disponibilidad de 44 h/semana escalada a la
@@ -401,8 +417,13 @@ export default function ReporteTramites({ rows, clonacion }: {
       <BarraCiclo comp={comp} metricaLabel={METRICA_LABEL[f.metrica]} activa={etapaActiva} onActivar={setEtapaActiva} tramo={tramoLabel} />
 
       {/* ── Indicadores por etapa ── */}
-      {/* Una tarjeta por etapa (solo las del tramo elegido) + el Total */}
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* T0 (aparte, borde punteado) + una tarjeta por etapa (solo las del tramo elegido) + el Total */}
+      <div className={`mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 ${hayT0 ? "lg:grid-cols-4 xl:grid-cols-7" : "lg:grid-cols-6"}`}>
+        {hayT0 && (
+          <IndicadorCard label={T0.corto} sub={T0.label} valor={t0.valor} dias={enDiasHabiles(t0.valor)} aparte
+            variacion={conFiltros && t0Global.valor != null && t0Global.valor > 0 && t0.valor != null ? (t0.valor - t0Global.valor) / t0Global.valor : null}
+            cobertura={t0.cobertura} n={t0.n} />
+        )}
         {indicadores.map((i) => {
           const g = globales.find((x) => x.key === i.key)?.valor ?? null;
           const variacion = conFiltros && g != null && g > 0 && i.valor != null ? (i.valor - g) / g : null;
@@ -416,6 +437,8 @@ export default function ReporteTramites({ rows, clonacion }: {
         {METRICA_LABEL[f.metrica]} en horario hábil (L–J 08:00–13:00 y 14:00–18:00 · V hasta 17:00; almuerzo y
         fin de semana no cuentan). Cadena{tramoLabel ? ` (tramo ${tramoLabel})` : ""}: {ETAPAS.filter((e) => alcance.includes(e.key)).map((e) => `${e.corto} ${e.label}`).join(" · ")}. El Total se
         calcula por File y solo incluye los que recorrieron las {alcance.length} etapas — por eso su cobertura es menor.
+        {hayT0 && <> {T0.corto} ({T0.label}) se mide aparte con el mismo horario: no entra al Total ni a los costos, y
+          los Files con la Solicitud después de Creado no cuentan en T0 (se listan en «Files a revisar»).</>}
       </p>
 
       {/* ── Costo por File (acordeón) ── */}
@@ -442,6 +465,56 @@ export default function ReporteTramites({ rows, clonacion }: {
         />
       </Bloque>
 
+      {/* ── T0: Solicitud después de Creado ── */}
+      {hayT0 && (
+        <Bloque titulo="Files a revisar: Solicitud después de Creado"
+          badge={revisarT0.length ? revisarT0.length.toLocaleString("es-GT") : undefined}
+          nota="No cuentan en T0. Ordenados de la diferencia más grande a la más chica (horas hábiles).">
+          {revisarT0.length === 0 ? (
+            <div className="rounded-xl border px-4 py-5 text-center text-[0.8rem] text-[var(--text-muted)]"
+              style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
+              No hay Files con la Solicitud después de Creado con estos filtros.
+            </div>
+          ) : (
+            <>
+              <div className="table-wrap" style={{ maxHeight: 420 }}>
+                <table className="pmo">
+                  <thead>
+                    <tr>
+                      <th>File</th>
+                      <th>Solicitud</th>
+                      <th>Creado</th>
+                      <th>Usuario</th>
+                      <th>Cliente</th>
+                      <th style={{ textAlign: "right" }}>Diferencia hábil</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {revisarT0.slice(0, 200).map((e) => (
+                      <tr key={e.file}>
+                        <td className="ini-id">{e.file}</td>
+                        <td className="whitespace-nowrap text-[var(--text-secondary)]">{fmtFechaCorta(e.solicitud)}</td>
+                        <td className="whitespace-nowrap text-[var(--text-secondary)]">{fmtFechaCorta(e.creado)}</td>
+                        <td className="max-w-[180px] truncate text-[var(--text-secondary)]" title={e.usuarios.join(" · ")}>{e.usuarios.join(" · ")}</td>
+                        <td className="max-w-[220px] truncate text-[var(--text-secondary)]" title={e.clientes.join(" · ")}>{e.clientes.join(" · ")}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums font-semibold" style={{ color: "var(--bad)" }}>
+                          {fmtConSigno(e.t0Diferencia)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {revisarT0.length > 200 && (
+                <p className="mt-2 text-[0.72rem] text-[var(--text-muted)]">
+                  Se muestran los primeros 200 de {revisarT0.length.toLocaleString("es-GT")}. El CSV del Detalle los marca todos (columna T0_revisar).
+                </p>
+              )}
+            </>
+          )}
+        </Bloque>
+      )}
+
       {/* ── Detalle y exportación ── */}
       <Bloque titulo="Detalle" badge={`${exps.length.toLocaleString("es-GT")} Files`}>
         <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
@@ -463,6 +536,7 @@ export default function ReporteTramites({ rows, clonacion }: {
                 <th>Cliente</th>
                 <th>Analista</th>
                 <th>Mesa</th>
+                {hayT0 && <th style={{ textAlign: "center" }} title={`${T0.label} · fuera del Total`}>{T0.corto}</th>}
                 {ETAPAS.map((e) => <th key={e.key} style={{ textAlign: "center" }}>{e.corto}</th>)}
                 <th style={{ textAlign: "center" }}>Total</th>
               </tr>
@@ -481,6 +555,13 @@ export default function ReporteTramites({ rows, clonacion }: {
                     {e.analistas.join(" · ")}
                   </td>
                   <td className="text-[var(--text-secondary)]">{e.mesas.join(" · ")}</td>
+                  {hayT0 && (
+                    <td className="tabular-nums text-center"
+                      title={e.t0Invertido ? "Solicitud después de Creado: no cuenta en T0" : undefined}
+                      style={{ color: e.t0Invertido ? "var(--bad)" : e.t0 == null ? "var(--text-disabled)" : "var(--text-secondary)" }}>
+                      {e.t0Invertido ? fmtConSigno(e.t0Diferencia) : e.t0 == null ? "—" : fmtHHMMSS(e.t0)}
+                    </td>
+                  )}
                   {ETAPAS.map((et) => (
                     <td key={et.key} className="tabular-nums text-center"
                       style={{ color: e.etapas[et.key] == null ? "var(--text-disabled)" : "var(--text-secondary)" }}>

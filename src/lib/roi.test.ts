@@ -152,6 +152,25 @@ describe("decodificar", () => {
     expect(r.Cliente).toBe("CLIENTE A");
   });
 
+  it("Solicitud llega como columna libre en segundos (Date en la hoja) y se decodifica como fecha", () => {
+    // Así la manda hoy el Apps Script: no está en su COLS_FECHA, y aSegundos convierte el Date.
+    const [r] = decodificar(payload({
+      libres: ["c807_file", "Solicitud"],
+      filas: [["F", seg(2025, 8, 27, 10, 39, 6), 0, 0, null, null]],
+    }));
+    expect(r.Solicitud).toBe("2025-08-27T10:39:06");
+  });
+
+  it("Solicitud como texto o vacía pasa tal cual; otras libres numéricas no se tocan", () => {
+    const [a, b] = decodificar(payload({
+      libres: ["c807_file", "Solicitud", "Impexp"],
+      filas: [["F", "2025-08-27 10:39:06", 3, 0, 0, null, null], ["G", null, 2, 0, 0, null, null]],
+    }));
+    expect(a.Solicitud).toBe("2025-08-27 10:39:06");
+    expect(a.Impexp).toBe("3");
+    expect(b.Solicitud).toBe("");
+  });
+
   it("una hoja vacía devuelve lista vacía", () => {
     expect(decodificar(payload({ filas: [] }))).toEqual([]);
   });

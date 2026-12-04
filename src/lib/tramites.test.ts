@@ -10,7 +10,7 @@ import {
   unirIntervalos, costoPorPersona, ventanaDe, contarLicencias, costoUnitario, proyectarAnio,
   ahorroDucafast, ahorroPorTiempos, serieAhorroDucafast, horasAsignadasPorFile, repartoPorTramos,
   etiquetaAlcance, recorridoAlcance, hitosDelAlcance,
-  rangoEtapas, interseccionAlcance, totalEnAlcance,
+  rangoEtapas, interseccionAlcance, totalEnAlcance, indicadorT0, t0Invertidos,
   SIN_MESA, SIN_DATO, FILTROS_VACIOS, ETAPA_KEYS, ALCANCE_UNITARIO,
   type Filtros,
 } from "./tramites";
@@ -502,6 +502,81 @@ describe("opcionesDeFiltro", () => {
       fila({ c807_file: "B", Mesa: "Mesa 2" }),
     ]);
     expect(opcionesDeFiltro(exps).mesas.map((m) => m.value)).toEqual(["Mesa 2", "Mesa 10"]);
+  });
+});
+
+describe("T0 · Solicitud → Creado", () => {
+  it("se mide en el horario hábil de 003 (almuerzo fuera, fin de semana fuera)", () => {
+    // Solicitud viernes 2 ene 16:30 → Creado lunes 5 ene 08:00: viernes cierra a las 17:00 → 30 min.
+    const [e] = construirExpedientes([fila({ Solicitud: "2026-01-02T16:30:00" })]);
+    expect(e.t0).toBe(1800);
+    expect(e.t0).toBe(segundosHabiles(new Date(2026, 0, 2, 16, 30), new Date(2026, 0, 5, 8)));
+    // Lunes 12:30 → 14:30 cruza el almuerzo: 1 h hábil.
+    const [g] = construirExpedientes([fila({ Solicitud: "2026-01-05T12:30:00", Creado: "2026-01-05T14:30:00" })]);
+    expect(g.t0).toBe(3600);
+  });
+
+  it("NO entra a las etapas, al Total ni a los costos (solo se mide)", () => {
+    const sin = construirExpedientes([fila({})])[0];
+    const con = construirExpedientes([fila({ Solicitud: "2026-01-02T08:00:00" })])[0];
+    expect(con.t0).toBeGreaterThan(0);
+    expect(con.etapas).toEqual(sin.etapas);
+    expect(con.total).toBe(sin.total);
+    expect(Object.keys(con.etapas)).not.toContain("t0");
+    expect(costoTiempo([con], 10)).toEqual(costoTiempo([sin], 10));
+    expect(ahorroDucafast([con], 10)).toEqual(ahorroDucafast([sin], 10));
+  });
+
+  it("sin Solicitud o sin Creado no se mide", () => {
+    expect(construirExpedientes([fila({})])[0].t0).toBeNull();
+    expect(construirExpedientes([fila({ Solicitud: "2026-01-05T07:00:00", Creado: "" })])[0].t0).toBeNull();
+  });
+
+  it("Solicitud igual a Creado = 0, válido (no invertido)", () => {
+    const [e] = construirExpedientes([fila({ Solicitud: "2026-01-05T08:00:00" })]);
+    expect(e.t0).toBe(0);
+    expect(e.t0Invertido).toBe(false);
+  });
+
+  it("Solicitud después de Creado: fuera de T0, a «Files a revisar» con la diferencia negativa", () => {
+    const exps = construirExpedientes([
+      fila({ c807_file: "A", Solicitud: "2026-01-05T10:00:00" }), // 2 h después de Creado (08:00)
+      fila({ c807_file: "B", Solicitud: "2026-01-05T09:00:00" }), // 1 h después
+      fila({ c807_file: "C", Solicitud: "2026-01-02T09:00:00" }), // válido
+    ]);
+    const a = exps.find((e) => e.file === "A")!;
+    expect(a.t0).toBeNull();
+    expect(a.t0Invertido).toBe(true);
+    expect(a.t0Diferencia).toBe(-7200);
+    expect(t0Invertidos(exps).map((e) => e.file)).toEqual(["A", "B"]);
+    expect(indicadorT0(exps, "mediana").n).toBe(1);
+  });
+
+  it("con varias filas del mismo file vale la Solicitud más temprana", () => {
+    const [e] = construirExpedientes([
+      fila({ Solicitud: "2026-01-05T07:30:00" }),
+      fila({ Solicitud: "2026-01-02T16:00:00" }),
+    ]);
+    expect(e.solicitud?.getDate()).toBe(2);
+    expect(e.t0).toBe(3600); // viernes 16:00 → 17:00
+  });
+
+  it("indicador con la métrica y cobertura sobre el recorte", () => {
+    const exps = construirExpedientes([
+      fila({ c807_file: "A", Solicitud: "2026-01-02T16:00:00" }), // 1 h
+      fila({ c807_file: "B", Solicitud: "2026-01-02T14:00:00" }), // 3 h
+      fila({ c807_file: "C" }),                                   // sin Solicitud
+    ]);
+    expect(indicadorT0(exps, "promedio")).toEqual({ valor: 7200, n: 2, cobertura: 2 / 3 });
+    expect(indicadorT0([], "mediana")).toEqual({ valor: null, n: 0, cobertura: 0 });
+  });
+
+  it("CSV: Solicitud y T0 al final, sin mover las columnas de siempre", () => {
+    const [cab, f1] = exportarCSV(construirExpedientes([fila({ Solicitud: "2026-01-02T16:00:00" })])).split("\n");
+    const cols = cab.split(",");
+    expect(cols.slice(-4)).toEqual(["Solicitud", "T0", "T0_seg", "T0_revisar"]);
+    expect(cols.indexOf("Total_seg")).toBe(cols.length - 5);
+    expect(f1.split(",").slice(-4)).toEqual(["2026-01-02 16:00:00", "01:00:00", "3600", ""]);
   });
 });
 

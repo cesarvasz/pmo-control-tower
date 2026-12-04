@@ -27,6 +27,16 @@ export function fechaDesdeSegundos(epoca: number, seg: number | null): string {
     `T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`;
 }
 
+/**
+ * Columnas de fecha que el Apps Script de 003 aún no declara en su COLS_FECHA:
+ * viajan como columna «libre», y una celda con fecha llega como SEGUNDOS desde la
+ * época (el script convierte todo Date con aSegundos). Aquí se decodifican igual
+ * que las demás fechas; si la celda era texto ("2025-08-27 10:39:06") pasa tal
+ * cual y parseFecha la entiende. Si algún día se agregan a COLS_FECHA del script,
+ * llegan por `fechas` y esto deja de aplicar solo.
+ */
+const FECHAS_LIBRES = ["Solicitud"];
+
 /** Reconstruye las filas de la hoja a partir del payload codificado. */
 export function decodificar(p: RoiPayload): RoiRow[] {
   const { epoca, libres = [], textos = [], fechas = [], dicc = {}, filas = [] } = p;
@@ -34,7 +44,10 @@ export function decodificar(p: RoiPayload): RoiRow[] {
 
   return filas.map((f) => {
     const row: Record<string, string> = {};
-    libres.forEach((c, i) => { row[c] = String(f[i] ?? ""); });
+    libres.forEach((c, i) => {
+      const v = f[i];
+      row[c] = FECHAS_LIBRES.includes(c) && typeof v === "number" ? fechaDesdeSegundos(epoca, v) : String(v ?? "");
+    });
     textos.forEach((c, i) => {
       const k = f[nLibres + i];
       row[c] = (typeof k === "number" ? dicc[c]?.[k] : undefined) ?? "";
