@@ -11,7 +11,7 @@ import { authedFetch } from "@/lib/api";
 import { calcPmMetrics, confirmacionRoiPorCku, entregablesDelCku, type ConfirmacionRoiPm } from "@/lib/dashboard";
 import { KPI_W_CKU, type DucafastKpi } from "@/lib/kpi";
 import { esRolCku, hasAction } from "@/lib/permissions";
-import { buildBoardMaps, buildCkuScope, ckuDeEmail, CKU_CON_IMPLEMENTACION, claveMesDe, cuentaEnPlayers, etiquetaMesLargo, mesesConActividades, PLAYER_CKUS, proyectosDelMes, sameCku, swapPmCku, type CkuScope } from "@/lib/players";
+import { buildBoardMaps, buildCkuScope, ckuDeEmail, CKU_CON_IMPLEMENTACION, claveMesDe, cuentaEnPlayers, etiquetaMesLargo, mesesDelDropdown, PLAYER_CKUS, proyectosDelMes, sameCku, swapPmCku, type CkuScope } from "@/lib/players";
 import { implementacionDelMes, type ResumenImplementacionCku } from "@/lib/implementaciones";
 import type { MetaDucafastMesa2 } from "@/lib/ducafastMesa2";
 import { today } from "@/lib/business";
@@ -60,15 +60,17 @@ function Players({ data }: { data: DashboardData }) {
   // Filtro por mes: Cumplimiento y Calidad (y con ellos el Player) miden solo las actividades de Proyectos
   // cuyo Limit Date cae en el mes elegido. EVM, NPS, PML e Iniciativas no se filtran; del Beneficio, solo la
   // Implementación (ver implementacionMes abajo). Los meses
-  // que se ofrecen son los que tienen algo que medir en lo que miden los CKUs visibles. Al entrar viene
-  // seleccionado el mes en curso (undefined = aún sin elegir; null = «Todos los meses», elegido a mano).
+  // que se ofrecen son los que tienen algo que medir en lo que miden los CKUs visibles y, siempre, el mes en
+  // curso (ver mesesDelDropdown). Al entrar viene seleccionado el mes en curso (undefined = aún sin elegir;
+  // null = «Todos los meses», elegido a mano).
   const [mes, setMes] = useState<string | null | undefined>(undefined);
+  const mesEnCurso = claveMesDe(today());
   const meses = useMemo(
-    () => mesesConActividades([...scopes].flatMap(([cku, s]) => entregablesDelCku(s.proj, cku).flatMap((p) => p.subitems))),
-    [scopes],
+    () => mesesDelDropdown([...scopes].flatMap(([cku, s]) => entregablesDelCku(s.proj, cku).flatMap((p) => p.subitems)), mesEnCurso),
+    [scopes, mesEnCurso],
   );
-  const elegido = mes === undefined ? claveMesDe(today()) : mes;
-  const mesActivo = elegido && meses.includes(elegido) ? elegido : null;   // si el mes no está entre los que se ofrecen (sin actividades que medir, o ya no existe tras un refresh), vuelve a «todos»
+  const elegido = mes === undefined ? mesEnCurso : mes;
+  const mesActivo = elegido && meses.includes(elegido) ? elegido : null;   // si el mes elegido ya no se ofrece (tras un refresh), vuelve a «todos»
   const scopesMes = useMemo(
     () => new Map<string, CkuScope>([...scopes].map(([cku, s]) => [cku, { ...s, proj: proyectosDelMes(s.proj, mesActivo) }])),
     [scopes, mesActivo],

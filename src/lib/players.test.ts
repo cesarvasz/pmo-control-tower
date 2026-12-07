@@ -125,7 +125,7 @@ describe("ckuDeEmail / esRolCku — un rol CKU ve solo lo suyo", () => {
 });
 
 // ── Filtro por mes ───────────────────────────────────────────────────────
-import { claveMesDe, etiquetaMesLargo, mesesConActividades, proyectosDelMes } from "@/lib/players";
+import { claveMesDe, etiquetaMesLargo, mesesConActividades, mesesDelDropdown, proyectosDelMes } from "@/lib/players";
 import { buildBoardHealthMap, calcEntregaStatsCku, calcPmMetrics, calcReprocesoStatsPonderado, entregablesDelCku } from "@/lib/dashboard";
 import type { ProjBoard, ProjItem, ProjSubitem } from "@/types";
 
@@ -168,6 +168,23 @@ describe("filtro por mes de los Players (por el Limit Date de cada actividad)", 
     it("una actividad con New Limit Date se mide (calidad 0) en el mes de su Limit Date original", () => {
       const movida = act("m1", "2026-08-12", { status: "Future Steps", actualEnd: null, entrega: null, newLimitDate: f("2026-12-01") });
       expect(mesesConActividades([movida])).toEqual(["2026-08"]);
+    });
+  });
+
+  describe("mesesDelDropdown", () => {
+    const pendienteDic = act("f1", "2026-12-10", { status: "Future Steps", actualEnd: null, entrega: null });
+
+    it("el mes en curso sale siempre, aunque aún no tenga nada cerrado, en orden cronológico", () => {
+      expect(mesesDelDropdown([oct1, sep1, pendienteDic], "2026-12")).toEqual(["2026-09", "2026-10", "2026-12"]);
+      expect(mesesDelDropdown([], "2026-12")).toEqual(["2026-12"]);
+    });
+
+    it("si el mes en curso ya tiene algo medible no se repite", () => {
+      expect(mesesDelDropdown([sep1, oct1], "2026-10")).toEqual(["2026-09", "2026-10"]);
+    });
+
+    it("los demás meses siguen la regla de siempre (solo con algo medible)", () => {
+      expect(mesesDelDropdown([sep1, pendienteDic], "2026-11")).toEqual(["2026-09", "2026-11"]);
     });
   });
 

@@ -146,6 +146,14 @@ export function mesesConActividades(actividades: ProjSubitem[]): string[] {
   return [...meses].sort();
 }
 
+/** Meses que ofrece el dropdown de /players: los que tienen algo que medir (mesesConActividades) y, SIEMPRE, el mes en
+ *  curso — aunque todavía no tenga actividades cerradas (pedido del usuario 2026-12-07: antes el mes en curso no salía
+ *  hasta que cerrara alguna actividad con Limit Date en él, y la página abría en «Todos los meses»). */
+export function mesesDelDropdown(actividades: ProjSubitem[], mesEnCurso: string): string[] {
+  const meses = mesesConActividades(actividades);
+  return meses.includes(mesEnCurso) ? meses : [...meses, mesEnCurso].sort();
+}
+
 /** Deja en cada item solo las actividades cuyo Limit Date cae en el mes (`mes` null = todas, el mismo
  *  arreglo). Los items se conservan aunque se queden sin actividades: la plantilla de un board se
  *  decide con sus items (ver esPlantillaNueva), así que no se pueden quitar. No modifica el original. */
