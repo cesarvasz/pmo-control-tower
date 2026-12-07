@@ -125,7 +125,7 @@ describe("ckuDeEmail / esRolCku — un rol CKU ve solo lo suyo", () => {
 });
 
 // ── Filtro por mes ───────────────────────────────────────────────────────
-import { claveMesDe, etiquetaMesLargo, fechaCierrePml, mesesConActividades, mesesConPmlCerrados, mesesDelDropdown, pmlsDelMes, proyectosDelMes } from "@/lib/players";
+import { cerradosDelMes, claveMesDe, etiquetaMesLargo, fechaCierrePml, mesesConActividades, mesesConPmlCerrados, mesesDelDropdown, pmlsDelMes, proyectosDelMes } from "@/lib/players";
 import { buildBoardHealthMap, calcEntregaStatsCku, calcPmMetrics, calcReprocesoStatsPonderado, entregablesDelCku } from "@/lib/dashboard";
 import type { ProjBoard, ProjItem, ProjSubitem, ReqItem } from "@/types";
 
@@ -271,6 +271,19 @@ describe("filtro por mes de los Players (por el Limit Date de cada actividad)", 
     it("el dropdown ofrece los meses con PML cerrados, aunque no tengan actividades", () => {
       expect(mesesConPmlCerrados(pmls)).toEqual(["2026-09", "2026-10"]);
       expect(mesesDelDropdown([], "2026-12", [pOctTarde])).toEqual(["2026-10", "2026-12"]);
+    });
+
+    it("cerradosDelMes: entregables Done con End Date en el mes (aunque sus actividades sean de otro mes) y PML CERRADOS con R Done en el mes", () => {
+      const cerradoDic = { ...item("e1", [act("a1", "2026-11-10")]), status: "Done", endDate: f("2026-12-03"), name: "Entregable cerrado" } as ProjItem;
+      const sinCerrar = { ...item("e2", [act("a2", "2026-12-05")]), status: "Working on it", endDate: f("2026-12-01") } as ProjItem;
+      const otroMes = { ...item("e3", [act("a3", "2026-12-05")]), status: "Done", endDate: f("2026-11-30") } as ProjItem;
+      const sinEndDate = { ...item("e4", [act("a4", "2026-12-05")]), status: "Done", endDate: null } as ProjItem;
+      const pmlDic = pml("p9", "2026-12-02");
+      const pmlNoCerrado = pml("p10", "2026-12-04", { estado: "EN PROCESO" });
+      const r = cerradosDelMes([cerradoDic, sinCerrar, otroMes, sinEndDate], [pmlDic, pmlNoCerrado, pSep], CKU, "2026-12");
+      expect(r.map((c) => [c.tipo, c.id])).toEqual([["pml", "p9"], ["entregable", "e1"]]);   // por fecha de cierre
+      expect(r[1]).toMatchObject({ nombre: "Entregable cerrado", origen: "PM-001 | Demo", cierre: f("2026-12-03") });
+      expect(cerradosDelMes([cerradoDic], [], "Otra Persona", "2026-12")).toEqual([]);         // solo lo del CKU
     });
 
     it("con un mes elegido el PML solo pesa en su mes; EVM y Beneficio siguen con todos los PML", () => {

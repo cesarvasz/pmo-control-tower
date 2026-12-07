@@ -24,14 +24,14 @@ import { contarActividades, contarCalidad, detalleCalidad, detalleCumplimiento, 
 import type { Clase } from "@/lib/claseProyecto";
 import type { MotivoCalidadActividad } from "@/lib/dashboard";
 import type { DelayMap } from "@/lib/delay";
-import type { CkuScope } from "@/lib/players";
+import type { CerradoDelMes, CkuScope } from "@/lib/players";
 import type { ClaseEntry } from "@/types";
 
 const ORDEN: FuenteMedida[] = ["proj", "req", "ini"];
 // Indicadores del CKU: 100 % verde · 95–99 amarillo · menos de 95 rojo, y ninguno pasa de 100 % (ver tonoIndicadorCku).
 const pctColor = (p: number | null) => (p === null ? "#6b7280" : colorIndicadorCku(p));
 
-export default function CkuMedicion({ scope, delays, delaysOriginal, reproceso, reprocesoOriginal, clases, mesLabel }: {
+export default function CkuMedicion({ scope, delays, delaysOriginal, reproceso, reprocesoOriginal, clases, mesLabel, cerradosMes }: {
   scope: CkuScope;
   /** Mapas con PM ↔ CKU intercambiado (deciden qué penaliza) y los originales (etiqueta real). */
   delays: DelayMap; delaysOriginal: DelayMap; reproceso: DelayMap; reprocesoOriginal: DelayMap;
@@ -39,6 +39,8 @@ export default function CkuMedicion({ scope, delays, delaysOriginal, reproceso, 
   clases: Record<string, ClaseEntry>;
   /** Mes filtrado, p. ej. "Octubre 2026" (el `scope` ya viene recortado a sus actividades). Sin él, todos los meses. */
   mesLabel?: string;
+  /** Con un mes elegido: entregables y PML cerrados en ese mes, para su Encuesta NPS (ver cerradosDelMes). */
+  cerradosMes?: CerradoDelMes[];
 }) {
   const cumplimiento = useMemo(() => detalleCumplimiento(scope, delays, delaysOriginal, clases), [scope, delays, delaysOriginal, clases]);
   const calidad = useMemo(() => detalleCalidad(scope, reproceso, reprocesoOriginal, clases), [scope, reproceso, reprocesoOriginal, clases]);
@@ -46,9 +48,39 @@ export default function CkuMedicion({ scope, delays, delaysOriginal, reproceso, 
 
   return (
     <div className="grid grid-cols-1 gap-x-6 gap-y-5 border-t p-4 lg:grid-cols-2" style={{ borderColor: "var(--border)" }}>
+      {mesLabel && cerradosMes && cerradosMes.length > 0 && (
+        <CerradosDelMes cku={scope.cku} mesLabel={mesLabel} cerrados={cerradosMes} />
+      )}
       <Panel cku={scope.cku} titulo={`Cumplimiento de Entrega${sufijo}`} detalle={cumplimiento} />
       <Panel cku={scope.cku} titulo={`Calidad de Entregas${sufijo}`} esCalidad detalle={calidad} />
     </div>
+  );
+}
+
+/** Entregables y PML cerrados en el mes elegido, con su botón de Encuesta NPS. Solo informativo: sus actividades siguen
+ *  contando en el mes de su Limit Date, así que un entregable puede salir aquí y no en los paneles de este mes. */
+function CerradosDelMes({ cku, mesLabel, cerrados }: { cku: string; mesLabel: string; cerrados: CerradoDelMes[] }) {
+  return (
+    <section className="min-w-0 lg:col-span-2">
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          Entregables cerrados en {mesLabel} · Encuesta NPS
+        </span>
+        <span className="text-[0.68rem] text-[var(--text-disabled)]">no cambia los indicadores</span>
+      </div>
+      <ul className="space-y-1">
+        {cerrados.map((c) => (
+          <li key={`${c.tipo}-${c.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2"
+            style={{ borderColor: "var(--border)" }}>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[0.8rem] font-semibold text-[var(--text-primary)]" title={c.nombre}>{c.nombre}</div>
+              <div className="text-[0.68rem] text-[var(--text-muted)]">{c.origen} · cerró {fmtDate(c.cierre)}</div>
+            </div>
+            <BotonEncuestaEntregable cku={cku} itemId={c.id} nombre={c.nombre} completado />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

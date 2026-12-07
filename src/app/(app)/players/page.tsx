@@ -11,7 +11,7 @@ import { authedFetch } from "@/lib/api";
 import { calcPmMetrics, confirmacionRoiPorCku, entregablesDelCku, type ConfirmacionRoiPm } from "@/lib/dashboard";
 import { KPI_W_CKU, type DucafastKpi } from "@/lib/kpi";
 import { esRolCku, hasAction } from "@/lib/permissions";
-import { buildBoardMaps, buildCkuScope, ckuDeEmail, CKU_CON_IMPLEMENTACION, claveMesDe, cuentaEnPlayers, etiquetaMesLargo, mesesDelDropdown, pmlsDelMes, PLAYER_CKUS, proyectosDelMes, sameCku, swapPmCku, type CkuScope } from "@/lib/players";
+import { buildBoardMaps, buildCkuScope, cerradosDelMes, ckuDeEmail, CKU_CON_IMPLEMENTACION, claveMesDe, cuentaEnPlayers, etiquetaMesLargo, mesesDelDropdown, pmlsDelMes, PLAYER_CKUS, proyectosDelMes, sameCku, swapPmCku, type CerradoDelMes, type CkuScope } from "@/lib/players";
 import { implementacionDelMes, type ResumenImplementacionCku } from "@/lib/implementaciones";
 import type { MetaDucafastMesa2 } from "@/lib/ducafastMesa2";
 import { today } from "@/lib/business";
@@ -83,6 +83,11 @@ function Players({ data }: { data: DashboardData }) {
   );
   const pmlsMes = useMemo(
     () => new Map<string, ReqItem[]>([...scopes].map(([cku, s]) => [cku, pmlsDelMes(s.req, mesActivo)])),
+    [scopes, mesActivo],
+  );
+  // Entregables y PML cerrados en el mes (sobre el scope COMPLETO): su botón de Encuesta NPS no depende del mes de sus actividades.
+  const cerradosMes = useMemo(
+    () => new Map<string, CerradoDelMes[]>([...scopes].map(([cku, s]) => [cku, mesActivo ? cerradosDelMes(s.proj, s.req, cku, mesActivo) : []])),
     [scopes, mesActivo],
   );
 
@@ -225,6 +230,7 @@ function Players({ data }: { data: DashboardData }) {
               delays={ckuDelays} delaysOriginal={delays}
               reproceso={ckuReproceso} reprocesoOriginal={reproceso}
               clases={clases}
+              cerradosMes={puedeEncuestaNps ? cerradosMes.get(cku) : undefined}
             />
           </CkuPortfolio>
         ))}

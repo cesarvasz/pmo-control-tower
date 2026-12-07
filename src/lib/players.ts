@@ -1,7 +1,8 @@
 // Datos base compartidos por la tabla de Players (Control Tower y /players):
 // salud por board (EVM) y lista ordenada de PMs. Una sola fuente para ambas vistas.
 
-import { calidadActividadCku } from "@/lib/dashboard";
+import { calidadActividadCku, entregablesDelCku } from "@/lib/dashboard";
+import { entregableCompletado } from "@/lib/surveyCku";
 import { calcBoardMetrics, type BoardHealthData } from "@/lib/proj";
 import type { DelayMap } from "@/lib/delay";
 import { RH_EMAIL_COL, RH_ROLE_COL } from "@/lib/dashboardData";
@@ -170,6 +171,40 @@ export function mesesConPmlCerrados(req: ReqItem[]): string[] {
     if (c && (r.onTime.verdict !== "n/a" || r.estado === "CERRADO")) meses.add(claveMesDe(c));
   }
   return [...meses].sort();
+}
+
+/** Un entregable o PML cerrado en el mes (bloque «Entregables cerrados en …» de /players, para su Encuesta NPS). */
+export interface CerradoDelMes {
+  tipo: "entregable" | "pml";
+  /** El mismo id y nombre que usa el botón en el detalle: así abre la MISMA encuesta (una por entregable). */
+  id: string;
+  nombre: string;
+  /** Proyecto (board) del entregable, o "PML". */
+  origen: string;
+  /** End Date del item / R Done del PML. */
+  cierre: Date;
+}
+
+/**
+ * Entregables y PML que se CERRARON en el mes, para crear su Encuesta NPS desde la vista de ese mes (pedido del usuario
+ * 2026-12-07). Con un mes elegido el detalle lista cada entregable en el mes del Limit Date de sus actividades, así que
+ * uno cerrado en diciembre con actividades de noviembre no salía en diciembre, ni su botón. Es SOLO informativo: no
+ * cambia ningún indicador. Entregable = item de la Fase 3 a cargo del CKU (entregablesDelCku) con Status Done y End Date
+ * en el mes (el mismo criterio de «completado» que el botón); PML = CERRADO con R Done en el mes. `proj` y `req` van
+ * completos (sin recortar al mes).
+ */
+export function cerradosDelMes(proj: ProjItem[], req: ReqItem[], cku: string, mes: string): CerradoDelMes[] {
+  const out: CerradoDelMes[] = [];
+  for (const p of entregablesDelCku(proj, cku)) {
+    if (entregableCompletado(p.status) && p.endDate && claveMesDe(p.endDate) === mes) {
+      out.push({ tipo: "entregable", id: p.id, nombre: p.name, origen: p.boardName ?? "", cierre: p.endDate });
+    }
+  }
+  for (const r of req) {
+    const c = fechaCierrePml(r);
+    if (r.estado === "CERRADO" && c && claveMesDe(c) === mes) out.push({ tipo: "pml", id: r.id, nombre: r.name, origen: "PML", cierre: c });
+  }
+  return out.sort((a, b) => a.cierre.getTime() - b.cierre.getTime() || a.nombre.localeCompare(b.nombre, "es"));
 }
 
 /** Meses que ofrece el dropdown de /players: los que tienen algo que medir — actividades (mesesConActividades) o PML
