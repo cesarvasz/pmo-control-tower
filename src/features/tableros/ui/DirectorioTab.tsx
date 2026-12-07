@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
 import { EmptyRow, ErrorBox, Loader, Pill, StatCard } from "@/components/ui";
 import { tieneAccionTableros } from "../dominio/acciones";
+import { contieneTexto } from "../dominio/personas";
 import type { PersonaConUsuario, ResultadoImportacion } from "../datos/personas";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "./comun";
 import type { CampoDirectorio } from "../dominio/directorio-campos";
@@ -40,13 +41,12 @@ export default function DirectorioTab() {
   const personas = useMemo(() => data?.personas ?? [], [data]);
   const campos = data?.campos ?? [];
   const grupos = useMemo(() => [...new Set(personas.map((p) => p.grupo ?? "Sin grupo"))].sort((a, b) => a.localeCompare(b, "es")), [personas]);
-  const visibles = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return personas.filter((p) =>
-      (!grupo || (p.grupo ?? "Sin grupo") === grupo) &&
-      (!soloSinUsuario || !p.appUserId) &&
-      (!q || p.nombre.toLowerCase().includes(q) || (p.email ?? "").includes(q) || (p.rol ?? "").toLowerCase().includes(q)));
-  }, [personas, busca, grupo, soloSinUsuario]);
+  const visibles = useMemo(() => personas.filter((p) =>
+    (!grupo || (p.grupo ?? "Sin grupo") === grupo) &&
+    (!soloSinUsuario || !p.appUserId) &&
+    // Sin importar mayúsculas ni tildes: «jose lopez» encuentra a «José López» (ver contieneTexto).
+    (!busca.trim() || [p.nombre, p.email, p.rol].some((t) => contieneTexto(t, busca)))),
+  [personas, busca, grupo, soloSinUsuario]);
 
   const cortado = !!data?.cortado;
   /** Después del corte, el Admin edita aquí los campos fijos. */

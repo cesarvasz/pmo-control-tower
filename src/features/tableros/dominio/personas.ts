@@ -67,6 +67,13 @@ export function claveNombre(n: string): string {
   return n.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** ¿`texto` contiene `busca`, sin importar mayúsculas, tildes ni espacios de más? «jose lopez» encuentra a «José López».
+ *  `busca` vacío = sí. Para los buscadores por nombre (Directorio, Gestión de Iniciativas). */
+export function contieneTexto(texto: string | null | undefined, busca: string): boolean {
+  const q = claveNombre(busca);
+  return !q || claveNombre(texto ?? "").includes(q);
+}
+
 // ── Edición en la app (después del corte del Directorio RH) ──────────────────
 
 /** Los campos fijos de una persona que se editan en la app una vez cortado el Directorio RH de Monday. */

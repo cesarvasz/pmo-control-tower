@@ -11,6 +11,11 @@ import { etiquetaStatus, type ConfigStatus } from "../../dominio/tipos-columna/s
 import { camposQueLlena, columnasNuevaIni, faltantes, pideDatosCompletos, porIniIdDesc } from "../../dominio/nueva-iniciativa";
 import { claseDeAprobacion } from "@/lib/ini";
 import { Fragment, useState } from "react";
+import { estiloControl } from "../comun";
+import {
+  FILTRO_INICIATIVAS_VACIO, hayFiltroIniciativas, nombresDeCelda, opcionesPersona, pasaFiltroIniciativas,
+  type ColumnaPersonaIni, type FiltroIniciativas, type IniParaFiltro,
+} from "../../dominio/filtro-iniciativas";
 
 const th = "px-3 py-2 text-left text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]";
 const td = "px-3 py-2 text-[0.82rem] text-[var(--text-primary)]";
@@ -29,7 +34,16 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
   const alternar = (g: string) => setCerrados((s) => { const n = new Set(s); if (!n.delete(g)) n.add(g); return n; });
   const ctx = { nombrePersona: (id: string) => personas.find((p) => p.id === id)?.nombre };
   const texto = (e: Elemento, c?: Columna) => (c ? textoCelda(c, valorDe(e, c), ctx) : "");
-  const filas = porIniIdDesc(elementos, (e) => (k.iniId ? valorDe(e, k.iniId) : null));
+  const todas = porIniIdDesc(elementos, (e) => (k.iniId ? valorDe(e, k.iniId) : null));
+
+  // Filtros: buscar por nombre o IN-ID y elegir PM, Sponsor o CKU por nombre (ver dominio/filtro-iniciativas).
+  const [filtro, setFiltro] = useState<FiltroIniciativas>(FILTRO_INICIATIVAS_VACIO);
+  const personasDe = (e: Elemento, c?: Columna) => (c ? nombresDeCelda(valorDe(e, c), texto(e, c), ctx.nombrePersona) : []);
+  const paraFiltro = new Map<string, IniParaFiltro>(todas.map((e) => [e.id, {
+    nombre: e.nombre, iniId: texto(e, k.iniId), pm: personasDe(e, k.pm), sponsor: personasDe(e, k.sponsor), cku: personasDe(e, k.cku),
+  }]));
+  const resueltas = [...paraFiltro.values()];
+  const filas = hayFiltroIniciativas(filtro) ? todas.filter((e) => pasaFiltroIniciativas(paraFiltro.get(e.id)!, filtro)) : todas;
 
   // La etapa real (New, Meeting 1…): solo para saber si está en Plan Futuro
   const configStatus = k.status ? (tipoColumna("status")!.config.validar(k.status.config) as ConfigStatus) : null;
@@ -95,13 +109,48 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
   const vacio = <span className="text-[var(--text-muted)]">—</span>;
   const celda = (s: string) => (s ? s : vacio);
 
-  if (!filas.length) {
+  if (!todas.length) {
     return <p className="rounded-xl border px-4 py-8 text-center text-[0.85rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>Todavía no hay iniciativas.</p>;
   }
 
+  const selector = (columna: ColumnaPersonaIni, etiqueta: string) => (
+    <select
+      value={filtro[columna]} onChange={(ev) => setFiltro((f) => ({ ...f, [columna]: ev.target.value }))} aria-label={`Filtrar por ${etiqueta}`}
+      {...estiloControl} className={`${estiloControl.className} max-w-[200px] py-1.5`}
+      style={{ ...estiloControl.style, ...(filtro[columna] ? { borderColor: "var(--accent)" } : {}) }}
+    >
+      <option value="">{etiqueta}: todos</option>
+      {opcionesPersona(resueltas, columna).map((n) => <option key={n} value={n}>{n}</option>)}
+    </select>
+  );
+
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[0.75rem] text-[var(--text-muted)]">{filas.length} iniciativas · agrupadas por status · las más nuevas primero</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search" placeholder="Buscar por nombre o IN-ID…" value={filtro.busca} aria-label="Buscar iniciativa por nombre o IN-ID"
+          onChange={(ev) => setFiltro((f) => ({ ...f, busca: ev.target.value }))}
+          {...estiloControl} className={`${estiloControl.className} w-64 py-1.5`}
+        />
+        {selector("pm", "PM")}
+        {selector("sponsor", "Sponsor")}
+        {selector("cku", "CKU")}
+        {hayFiltroIniciativas(filtro) && (
+          <button type="button" onClick={() => setFiltro(FILTRO_INICIATIVAS_VACIO)}
+            className="rounded-lg border px-3 py-1.5 text-[0.78rem] text-[var(--text-muted)] transition-colors hover:border-[var(--bad)] hover:text-[var(--bad)]"
+            style={{ borderColor: "var(--border)" }}>
+            ✕ Quitar filtros
+          </button>
+        )}
+        <span className="text-[0.75rem] text-[var(--text-muted)]">
+          {hayFiltroIniciativas(filtro) ? `${filas.length} de ${todas.length} iniciativas` : `${todas.length} iniciativas`} · agrupadas por status · las más nuevas primero
+        </span>
+      </div>
+      {!filas.length ? (
+        <p className="rounded-xl border px-4 py-8 text-center text-[0.85rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>
+          Ninguna iniciativa con estos filtros.
+        </p>
+      ) : (
       <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
         <table className="w-full min-w-[980px] border-collapse">
           <thead style={{ background: "var(--bg-base)" }}>
@@ -166,6 +215,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }
