@@ -2,6 +2,8 @@
 
 // Pestaña «Iniciativas»: la lista de todas, agrupadas por status (primero New, Meeting 1 y Meeting 2; luego las demás etapas) y, dentro de cada grupo, las más nuevas arriba, con IN-ID, Nombre, PM, Sponsor, CKU,
 // Proceso, Status (On Track / Off Track / Plan Futuro) y Próxima acción (la fecha de lo que sigue). Solo lectura: al dar clic en una fila se abre su pop-up (timeline, datos y bitácora).
+// Filtros (dominio/filtro-iniciativas): Etapa — al entrar solo «Nueva Iniciativa» y «Plan Futuro»; las demás, marcándolas —, buscar por nombre
+// o IN-ID, y PM / Sponsor / CKU por nombre. «Vista inicial» vuelve a ese filtro de entrada.
 
 import type { PersonaCorta } from "../celdas";
 import { textoCelda, type Columna, type Elemento } from "../../dominio/tablero";
@@ -12,8 +14,10 @@ import { camposQueLlena, columnasNuevaIni, faltantes, pideDatosCompletos, porIni
 import { claseDeAprobacion } from "@/lib/ini";
 import { Fragment, useState } from "react";
 import { estiloControl } from "../comun";
+import MultiSelect from "@/components/MultiSelect";
 import {
-  FILTRO_INICIATIVAS_VACIO, hayFiltroIniciativas, nombresDeCelda, opcionesPersona, pasaFiltroIniciativas,
+  FILTRO_INICIATIVAS_POR_DEFECTO, GRUPO_APROBADAS, GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_SIN_STATUS, difiereDelPorDefecto,
+  grupoDeEtapa, hayFiltroIniciativas, nombresDeCelda, opcionesPersona, pasaFiltroIniciativas,
   type ColumnaPersonaIni, type FiltroIniciativas, type IniParaFiltro,
 } from "../../dominio/filtro-iniciativas";
 
@@ -36,15 +40,6 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
   const texto = (e: Elemento, c?: Columna) => (c ? textoCelda(c, valorDe(e, c), ctx) : "");
   const todas = porIniIdDesc(elementos, (e) => (k.iniId ? valorDe(e, k.iniId) : null));
 
-  // Filtros: buscar por nombre o IN-ID y elegir PM, Sponsor o CKU por nombre (ver dominio/filtro-iniciativas).
-  const [filtro, setFiltro] = useState<FiltroIniciativas>(FILTRO_INICIATIVAS_VACIO);
-  const personasDe = (e: Elemento, c?: Columna) => (c ? nombresDeCelda(valorDe(e, c), texto(e, c), ctx.nombrePersona) : []);
-  const paraFiltro = new Map<string, IniParaFiltro>(todas.map((e) => [e.id, {
-    nombre: e.nombre, iniId: texto(e, k.iniId), pm: personasDe(e, k.pm), sponsor: personasDe(e, k.sponsor), cku: personasDe(e, k.cku),
-  }]));
-  const resueltas = [...paraFiltro.values()];
-  const filas = hayFiltroIniciativas(filtro) ? todas.filter((e) => pasaFiltroIniciativas(paraFiltro.get(e.id)!, filtro)) : todas;
-
   // La etapa real (New, Meeting 1…): solo para saber si está en Plan Futuro
   const configStatus = k.status ? (tipoColumna("status")!.config.validar(k.status.config) as ConfigStatus) : null;
   const etapa = (e: Elemento) => {
@@ -59,42 +54,56 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
     : []);
 
   // Grupos: «Nueva Iniciativa» (New, Meeting 1 y Meeting 2) primero; luego las demás etapas en el orden del Status; todas las aprobadas
-  // (PM "A", "B", "C") juntas en «Aprobadas»; sin status al final.
+  // (PM "A", "B", "C") juntas en «Aprobadas»; sin status al final. Qué grupo le toca a cada etapa: grupoDeEtapa.
   const clave = (s: string) => s.trim().toLowerCase();
-  const PRIMERAS = ["new", "meeting 1", "meeting 2"];
-  const NUEVA = "nueva-iniciativa";
-  const APROBADAS = "aprobadas";
-  const claveGrupo = (texto: string) => (!texto ? "" : PRIMERAS.includes(clave(texto)) ? NUEVA : claseDeAprobacion(texto) ? APROBADAS : texto);
   const ordenEtapa = (texto: string) => {
     if (!texto) return 10_000;
-    if (PRIMERAS.includes(clave(texto))) return 0;
+    if (grupoDeEtapa(texto) === GRUPO_NUEVA) return 0;
     const j = configStatus?.etiquetas.findIndex((x) => clave(x.texto) === clave(texto)) ?? -1;
     return 100 + (j >= 0 ? j : 5_000);
   };
   const nombreGrupo = (g: string) => {
-    if (!g) return "Sin status";
-    if (g === NUEVA) return "Nueva Iniciativa";
-    if (g === APROBADAS) return "Aprobadas";
+    if (g === GRUPO_SIN_STATUS) return "Sin status";
+    if (g === GRUPO_NUEVA) return "Nueva Iniciativa";
+    if (g === GRUPO_APROBADAS) return "Aprobadas";
+    if (g === GRUPO_PLAN_FUTURO) return "Plan Futuro";
     return clave(g) === "sin valor def" ? "Sin Beneficio Definido" : g;
   };
   /** El color de la etiqueta del Status de esa etapa (el de su pastilla); Aprobadas en verde; sin etiqueta, el de acento. */
   const colorGrupo = (g: string) => {
-    if (g === APROBADAS) return "var(--ok)";
-    const texto = g === NUEVA ? "New" : g;
+    if (g === GRUPO_APROBADAS) return "var(--ok)";
+    const texto = g === GRUPO_NUEVA ? "New" : g === GRUPO_PLAN_FUTURO ? "Plan Futuro" : g;
     return configStatus?.etiquetas.find((x) => clave(x.texto) === clave(texto))?.color || "var(--accent)";
   };
-  const porGrupo = new Map<string, { items: Elemento[]; orden: number }>();
-  for (const e of filas) {
-    const texto = etapa(e)?.texto ?? "";
-    const g = claveGrupo(texto);
-    const previo = porGrupo.get(g);
-    porGrupo.set(g, { items: [...(previo?.items ?? []), e], orden: Math.min(previo?.orden ?? Infinity, ordenEtapa(texto)) });
-  }
-  const grupos = [...porGrupo.entries()].sort((x, y) => x[1].orden - y[1].orden || x[0].localeCompare(y[0], "es")).map(([g, v]) => [
-    g,
-    // Aprobadas: de Clase A a Clase C (a igual clase, las más nuevas primero: el sort es estable)
-    g === APROBADAS ? [...v.items].sort((p, q) => (claseDeAprobacion(etapa(p)?.texto ?? "") ?? "Z").localeCompare(claseDeAprobacion(etapa(q)?.texto ?? "") ?? "Z")) : v.items,
-  ] as const);
+  /** Agrupa por etapa y ordena los grupos (y, en Aprobadas, de Clase A a Clase C). */
+  const agrupar = (lista: Elemento[]) => {
+    const porGrupo = new Map<string, { items: Elemento[]; orden: number }>();
+    for (const e of lista) {
+      const texto = etapa(e)?.texto ?? "";
+      const g = grupoDeEtapa(texto);
+      const previo = porGrupo.get(g);
+      porGrupo.set(g, { items: [...(previo?.items ?? []), e], orden: Math.min(previo?.orden ?? Infinity, ordenEtapa(texto)) });
+    }
+    return [...porGrupo.entries()].sort((x, y) => x[1].orden - y[1].orden || x[0].localeCompare(y[0], "es")).map(([g, v]) => [
+      g,
+      // Aprobadas: de Clase A a Clase C (a igual clase, las más nuevas primero: el sort es estable)
+      g === GRUPO_APROBADAS ? [...v.items].sort((p, q) => (claseDeAprobacion(etapa(p)?.texto ?? "") ?? "Z").localeCompare(claseDeAprobacion(etapa(q)?.texto ?? "") ?? "Z")) : v.items,
+    ] as const);
+  };
+
+  // Filtros: etapa (al entrar, solo Nuevas Iniciativas y Plan Futuro), buscar por nombre o IN-ID y elegir PM, Sponsor o CKU
+  // por nombre (ver dominio/filtro-iniciativas).
+  const [filtro, setFiltro] = useState<FiltroIniciativas>(FILTRO_INICIATIVAS_POR_DEFECTO);
+  const personasDe = (e: Elemento, c?: Columna) => (c ? nombresDeCelda(valorDe(e, c), texto(e, c), ctx.nombrePersona) : []);
+  const paraFiltro = new Map<string, IniParaFiltro>(todas.map((e) => [e.id, {
+    nombre: e.nombre, iniId: texto(e, k.iniId), grupo: grupoDeEtapa(etapa(e)?.texto ?? ""),
+    pm: personasDe(e, k.pm), sponsor: personasDe(e, k.sponsor), cku: personasDe(e, k.cku),
+  }]));
+  const resueltas = [...paraFiltro.values()];
+  const filas = hayFiltroIniciativas(filtro) ? todas.filter((e) => pasaFiltroIniciativas(paraFiltro.get(e.id)!, filtro)) : todas;
+  const grupos = agrupar(filas);
+  // Opciones del filtro «Etapa»: todos los grupos que hay, en el orden de la lista y con cuántas iniciativas tiene cada uno.
+  const opcionesEtapa = agrupar(todas).map(([g, items]) => ({ value: g, label: nombreGrupo(g), count: items.length }));
 
   /** La fecha de la próxima acción: en rojo si ya pasó, en negrita si es hoy. */
   function proxima(e: Elemento) {
@@ -126,7 +135,13 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-end gap-2">
+        {/* Etapa: al entrar, solo Nuevas Iniciativas y Plan Futuro; «Todos» o marcar otras etapas muestra las demás. */}
+        <MultiSelect
+          label="Etapa" options={opcionesEtapa} selected={filtro.etapas}
+          onToggle={(v, marcado) => setFiltro((f) => ({ ...f, etapas: marcado ? [...f.etapas.filter((x) => x !== v), v] : f.etapas.filter((x) => x !== v) }))}
+          onToggleAll={() => setFiltro((f) => ({ ...f, etapas: [] }))}
+        />
         <input
           type="search" placeholder="Buscar por nombre o IN-ID…" value={filtro.busca} aria-label="Buscar iniciativa por nombre o IN-ID"
           onChange={(ev) => setFiltro((f) => ({ ...f, busca: ev.target.value }))}
@@ -135,15 +150,16 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
         {selector("pm", "PM")}
         {selector("sponsor", "Sponsor")}
         {selector("cku", "CKU")}
-        {hayFiltroIniciativas(filtro) && (
-          <button type="button" onClick={() => setFiltro(FILTRO_INICIATIVAS_VACIO)}
-            className="rounded-lg border px-3 py-1.5 text-[0.78rem] text-[var(--text-muted)] transition-colors hover:border-[var(--bad)] hover:text-[var(--bad)]"
+        {difiereDelPorDefecto(filtro) && (
+          <button type="button" onClick={() => setFiltro(FILTRO_INICIATIVAS_POR_DEFECTO)}
+            title="Vuelve a mostrar solo Nuevas Iniciativas y Plan Futuro, sin búsqueda ni personas"
+            className="rounded-lg border px-3 py-1.5 text-[0.78rem] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-light)]"
             style={{ borderColor: "var(--border)" }}>
-            ✕ Quitar filtros
+            ↺ Vista inicial
           </button>
         )}
-        <span className="text-[0.75rem] text-[var(--text-muted)]">
-          {hayFiltroIniciativas(filtro) ? `${filas.length} de ${todas.length} iniciativas` : `${todas.length} iniciativas`} · agrupadas por status · las más nuevas primero
+        <span className="pb-1.5 text-[0.75rem] text-[var(--text-muted)]">
+          {filas.length !== todas.length ? `${filas.length} de ${todas.length} iniciativas` : `${todas.length} iniciativas`} · agrupadas por status · las más nuevas primero
         </span>
       </div>
       {!filas.length ? (
