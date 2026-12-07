@@ -146,12 +146,38 @@ export function mesesConActividades(actividades: ProjSubitem[]): string[] {
   return [...meses].sort();
 }
 
-/** Meses que ofrece el dropdown de /players: los que tienen algo que medir (mesesConActividades) y, SIEMPRE, el mes en
- *  curso — aunque todavía no tenga actividades cerradas (pedido del usuario 2026-12-07: antes el mes en curso no salía
- *  hasta que cerrara alguna actividad con Limit Date en él, y la página abría en «Todos los meses»). */
-export function mesesDelDropdown(actividades: ProjSubitem[], mesEnCurso: string): string[] {
-  const meses = mesesConActividades(actividades);
-  return meses.includes(mesEnCurso) ? meses : [...meses, mesEnCurso].sort();
+// ── PML por mes ─────────────────────────────────────────────────────────
+// Con un mes elegido, un PML cuenta en Cumplimiento y Calidad SOLO en el mes en que se CERRÓ (pedido del usuario
+// 2026-12-07; antes contaba en todos los meses). El cierre es «R Done»: la fecha real de su fase Cierre ROI, la
+// misma que define su veredicto de entrega (ver calcReqOnTime en lib/req.ts). Un PML sin R Done no pertenece a
+// ningún mes (como una actividad sin Limit Date). EVM y Beneficio NO se filtran: siguen con todos los PML.
+
+/** Fecha de cierre de un PML («R Done»), o null si no la tiene. */
+export const fechaCierrePml = (r: ReqItem): Date | null =>
+  r.onTime.phases.find((p) => p.name === "Cierre ROI")?.actual ?? null;
+
+/** PML cerrados en el mes (`mes` null = todos, el mismo arreglo). No modifica el original. */
+export function pmlsDelMes(req: ReqItem[], mes: string | null): ReqItem[] {
+  if (!mes) return req;
+  return req.filter((r) => { const c = fechaCierrePml(r); return !!c && claveMesDe(c) === mes; });
+}
+
+/** Meses en que se cerró algún PML que se mide: con veredicto de entrega (Cumplimiento) o CERRADO (Calidad). */
+export function mesesConPmlCerrados(req: ReqItem[]): string[] {
+  const meses = new Set<string>();
+  for (const r of req) {
+    const c = fechaCierrePml(r);
+    if (c && (r.onTime.verdict !== "n/a" || r.estado === "CERRADO")) meses.add(claveMesDe(c));
+  }
+  return [...meses].sort();
+}
+
+/** Meses que ofrece el dropdown de /players: los que tienen algo que medir — actividades (mesesConActividades) o PML
+ *  cerrados (mesesConPmlCerrados) — y, SIEMPRE, el mes en curso aunque todavía no tenga nada cerrado (pedido del
+ *  usuario 2026-12-07: antes no salía hasta que cerrara algo en él y la página abría en «Todos los meses»). */
+export function mesesDelDropdown(actividades: ProjSubitem[], mesEnCurso: string, pmls: ReqItem[] = []): string[] {
+  const meses = new Set([...mesesConActividades(actividades), ...mesesConPmlCerrados(pmls), mesEnCurso]);
+  return [...meses].sort();
 }
 
 /** Deja en cada item solo las actividades cuyo Limit Date cae en el mes (`mes` null = todas, el mismo

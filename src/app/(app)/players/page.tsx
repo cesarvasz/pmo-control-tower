@@ -11,7 +11,7 @@ import { authedFetch } from "@/lib/api";
 import { calcPmMetrics, confirmacionRoiPorCku, entregablesDelCku, type ConfirmacionRoiPm } from "@/lib/dashboard";
 import { KPI_W_CKU, type DucafastKpi } from "@/lib/kpi";
 import { esRolCku, hasAction } from "@/lib/permissions";
-import { buildBoardMaps, buildCkuScope, ckuDeEmail, CKU_CON_IMPLEMENTACION, claveMesDe, cuentaEnPlayers, etiquetaMesLargo, mesesDelDropdown, PLAYER_CKUS, proyectosDelMes, sameCku, swapPmCku, type CkuScope } from "@/lib/players";
+import { buildBoardMaps, buildCkuScope, ckuDeEmail, CKU_CON_IMPLEMENTACION, claveMesDe, cuentaEnPlayers, etiquetaMesLargo, mesesDelDropdown, pmlsDelMes, PLAYER_CKUS, proyectosDelMes, sameCku, swapPmCku, type CkuScope } from "@/lib/players";
 import { implementacionDelMes, type ResumenImplementacionCku } from "@/lib/implementaciones";
 import type { MetaDucafastMesa2 } from "@/lib/ducafastMesa2";
 import { today } from "@/lib/business";
@@ -19,7 +19,7 @@ import { ErrorBox, Loader } from "@/components/ui";
 import CkuMedicion from "@/components/CkuMedicion";
 import { CkuEncuestasProvider } from "@/components/CkuEntregableEncuesta";
 import PmScoreboard from "@/components/PmScoreboard";
-import type { DashboardData } from "@/types";
+import type { DashboardData, ReqItem } from "@/types";
 
 // Sin Confirmación vía ROI (aún cargando o falló): la de Monday. Referencia estable para no invalidar getRow.
 const SIN_ROI: Record<string, ConfirmacionRoiPm> = {};
@@ -58,21 +58,31 @@ function Players({ data }: { data: DashboardData }) {
   );
 
   // Filtro por mes: Cumplimiento y Calidad (y con ellos el Player) miden solo las actividades de Proyectos
-  // cuyo Limit Date cae en el mes elegido. EVM, NPS, PML e Iniciativas no se filtran; del Beneficio, solo la
-  // Implementación (ver implementacionMes abajo). Los meses
-  // que se ofrecen son los que tienen algo que medir en lo que miden los CKUs visibles y, siempre, el mes en
-  // curso (ver mesesDelDropdown). Al entrar viene seleccionado el mes en curso (undefined = aún sin elegir;
-  // null = «Todos los meses», elegido a mano).
+  // cuyo Limit Date cae en el mes elegido y los PML CERRADOS en ese mes (R Done, ver pmlsDelMes). EVM, NPS e
+  // Iniciativas no se filtran (el EVM sigue con todos los PML); del Beneficio, solo la Implementación (ver
+  // implementacionMes abajo). Los meses que se ofrecen son los que tienen algo que medir en lo que miden los CKUs
+  // visibles y, siempre, el mes en curso (ver mesesDelDropdown). Al entrar viene seleccionado el mes en curso
+  // (undefined = aún sin elegir; null = «Todos los meses», elegido a mano).
   const [mes, setMes] = useState<string | null | undefined>(undefined);
   const mesEnCurso = claveMesDe(today());
   const meses = useMemo(
-    () => mesesDelDropdown([...scopes].flatMap(([cku, s]) => entregablesDelCku(s.proj, cku).flatMap((p) => p.subitems)), mesEnCurso),
+    () => mesesDelDropdown(
+      [...scopes].flatMap(([cku, s]) => entregablesDelCku(s.proj, cku).flatMap((p) => p.subitems)),
+      mesEnCurso,
+      [...scopes].flatMap(([, s]) => s.req),
+    ),
     [scopes, mesEnCurso],
   );
   const elegido = mes === undefined ? mesEnCurso : mes;
   const mesActivo = elegido && meses.includes(elegido) ? elegido : null;   // si el mes elegido ya no se ofrece (tras un refresh), vuelve a «todos»
+  // `req` del scope se queda completo (lo usan el EVM y el Beneficio); los PML del mes van aparte, solo para
+  // Cumplimiento y Calidad (getRow y CkuMedicion).
   const scopesMes = useMemo(
     () => new Map<string, CkuScope>([...scopes].map(([cku, s]) => [cku, { ...s, proj: proyectosDelMes(s.proj, mesActivo) }])),
+    [scopes, mesActivo],
+  );
+  const pmlsMes = useMemo(
+    () => new Map<string, ReqItem[]>([...scopes].map(([cku, s]) => [cku, pmlsDelMes(s.req, mesActivo)])),
     [scopes, mesActivo],
   );
 
@@ -155,8 +165,8 @@ function Players({ data }: { data: DashboardData }) {
     const impl = conImpl ? implementacionMes ?? undefined : undefined;
     // Solo el CKU que lleva Implementación: su Beneficio es lo cumplido ÷ la meta de Implementación y Ducafast Mesa 2.
     const ducafast = conImpl ? ducafastKpi : undefined;
-    return calcPmMetrics(cku, s.ini, s.req, s.proj, s.projBoards, boardHealthMap, calMap, s.npsRecords, ckuDelays, ckuReproceso, KPI_W_CKU, undefined, confirmacionRoiCku ?? SIN_ROI, true, impl, clases, ducafast);
-  }, [scopesMes, boardHealthMap, calMap, ckuDelays, ckuReproceso, confirmacionRoiCku, implementacionMes, clases, ducafastKpi]);
+    return calcPmMetrics(cku, s.ini, s.req, s.proj, s.projBoards, boardHealthMap, calMap, s.npsRecords, ckuDelays, ckuReproceso, KPI_W_CKU, undefined, confirmacionRoiCku ?? SIN_ROI, true, impl, clases, ducafast, pmlsMes.get(cku));
+  }, [scopesMes, pmlsMes, boardHealthMap, calMap, ckuDelays, ckuReproceso, confirmacionRoiCku, implementacionMes, clases, ducafastKpi]);
 
   const subtitle = (cku: string) => {
     const s = scopes.get(cku)!;
@@ -210,7 +220,7 @@ function Players({ data }: { data: DashboardData }) {
             nProj={projBoards.filter((b) => sameCku(b.cku, cku)).length}
           >
             <CkuMedicion
-              scope={scopesMes.get(cku)!}
+              scope={{ ...scopesMes.get(cku)!, req: pmlsMes.get(cku)! }}
               mesLabel={mesActivo ? etiquetaMesLargo(mesActivo) : undefined}
               delays={ckuDelays} delaysOriginal={delays}
               reproceso={ckuReproceso} reprocesoOriginal={reproceso}

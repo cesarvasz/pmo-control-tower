@@ -219,6 +219,10 @@ export type KpiInput = {
   month?: number;
   /** Pesos de los componentes. Por defecto KPI_W (PM / equipo); los CKU usan KPI_W_CKU. */
   weights?: KpiWeights;
+  /** Players por CKU: si Cumplimiento de Entrega o Calidad no tienen nada que medir (p. ej. un mes en el que el
+   *  CKU aún no cerró nada), su peso se reparte en proporción entre los demás componentes en vez de contar como 0
+   *  (pedido del usuario 2026-12-07; como el EVM con una fuente vacía). Los PM no lo usan: ahí cuentan como 0. */
+  repartirSinDato?: boolean;
 };
 export interface KpiComponent {
   key: string;
@@ -228,6 +232,8 @@ export interface KpiComponent {
   real: string;
   meta: string;
   pending?: boolean;
+  /** Sin dato y con su peso repartido entre los demás (ver repartirSinDato): queda con peso 0. */
+  repartido?: boolean;
 }
 export interface KpiResult {
   score: number;          // 0..100
@@ -236,7 +242,7 @@ export interface KpiResult {
   components: KpiComponent[];
 }
 
-export function computeKpi({ evm, nps, benefitAprobado, benefitConfirmado, beneficioCku, entregasPct, reprocesoPct = null, metodologiaPct = null, month, weights = KPI_W }: KpiInput): KpiResult {
+export function computeKpi({ evm, nps, benefitAprobado, benefitConfirmado, beneficioCku, entregasPct, reprocesoPct = null, metodologiaPct = null, month, weights = KPI_W, repartirSinDato = false }: KpiInput): KpiResult {
   const W = weights;
   const b = computeBenefitKpi(benefitAprobado, benefitConfirmado, month, W);
   const benefitComp: KpiComponent = beneficioCku
@@ -272,6 +278,21 @@ export function computeKpi({ evm, nps, benefitAprobado, benefitConfirmado, benef
       real: metodologiaPct != null ? `${Math.round(metodologiaPct)}%` : "—", meta: `${Math.round(KPI_META.metodologia * 100)}%`,
       pending: metodologiaPct == null },
   ].filter((c) => c.weight > 0);
+  if (repartirSinDato) {
+    // Reparto proporcional = cada componente con dato escala su peso por total ÷ (total − sin dato). Se escala el
+    // PESO, no el logro (que es una fracción 0–1), así la suma de aportes sigue siendo el score.
+    const sinDato = (c: KpiComponent) =>
+      (c.key === "entregas" && entregasPct == null) || (c.key === "reproceso" && reprocesoPct == null);
+    const total = components.reduce((s, c) => s + c.weight, 0);
+    const vacio = components.filter(sinDato).reduce((s, c) => s + c.weight, 0);
+    if (vacio > 0 && vacio < total) {
+      const f = total / (total - vacio);
+      for (const c of components) {
+        if (sinDato(c)) Object.assign(c, { weight: 0, logro: 0, pending: true, repartido: true });
+        else c.weight *= f;
+      }
+    }
+  }
   const score = components.reduce((s, c) => s + c.logro * c.weight, 0);
   const achievable = components.filter((c) => !c.pending).reduce((s, c) => s + c.weight, 0);
   const ratio = achievable > 0 ? score / achievable : 0;

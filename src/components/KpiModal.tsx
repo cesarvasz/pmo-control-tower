@@ -18,7 +18,7 @@ export default function KpiModal({ title = "KPI PMO", pct, achievable, pendingWe
               <span className="text-[1.1rem] font-bold text-[var(--text-muted)]"> / 100</span>
             </div>
             <div className="mt-1 text-[0.72rem] font-semibold text-[var(--text-muted)]">
-              máx. {achievable} hoy{pendingWeight > 0 ? ` · faltan ${pendingWeight} por definir` : ""}
+              máx. {Math.round(achievable)} hoy{Math.round(pendingWeight) > 0 ? ` · faltan ${Math.round(pendingWeight)} por definir` : ""}
             </div>
           </div>
           <button
@@ -38,7 +38,9 @@ export default function KpiModal({ title = "KPI PMO", pct, achievable, pendingWe
               <div key={c.key}>
                 <div className="mb-1 flex items-baseline justify-between gap-3">
                   <span className="text-[0.85rem] font-semibold text-[var(--text-primary)]">
-                    {c.label}{c.pending && <span className="ml-1 text-[0.7rem] font-normal text-[var(--text-muted)]">(por definir)</span>}
+                    {c.label}{c.pending && <span className="ml-1 text-[0.7rem] font-normal text-[var(--text-muted)]">
+                      {c.repartido ? "(sin dato: su peso se reparte entre los demás)" : "(por definir)"}
+                    </span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-[0.78rem] text-[var(--text-muted)]">
                     {c.real} <span className="text-[var(--text-disabled)]">/ {c.meta}</span>
@@ -53,7 +55,8 @@ export default function KpiModal({ title = "KPI PMO", pct, achievable, pendingWe
                   </span>
                   <span className="w-20 shrink-0 text-right tabular-nums text-[0.72rem] font-semibold">
                     <span style={{ color: cc }}>{c.pending ? "0" : aporta.toFixed(1)}</span>
-                    <span className="text-[var(--text-disabled)]"> / {c.weight}</span>
+                    {/* Con peso repartido los pesos pueden tener decimales (25 → 41.7). */}
+                    <span className="text-[var(--text-disabled)]"> / {Math.round(c.weight * 10) / 10}</span>
                   </span>
                 </div>
               </div>

@@ -360,3 +360,44 @@ describe("kpiCompColor", () => {
     expect(kpiCompColor(comp(0.5))).toBe("var(--bad)");
   });
 });
+
+// Players por CKU (2026-12-07): en un mes sin nada cerrado, Cumplimiento y Calidad no tienen dato y su peso se
+// reparte en proporción entre los demás componentes en vez de contar como 0.
+describe("computeKpi · repartirSinDato (CKU)", () => {
+  const ckuBase = (o: Partial<Parameters<typeof computeKpi>[0]> = {}) => computeKpi({
+    evm: 1.0, nps: 60, benefitAprobado: 0, benefitConfirmado: 0,
+    beneficioCku: computeBenefitKpiCku(10_000, 10_000),     // 100% → 25 pts
+    entregasPct: null, reprocesoPct: null, weights: KPI_W_CKU, ...o,
+  });
+
+  it("sin repartir (como los PM): Cumplimiento y Calidad sin dato valen 0", () => {
+    expect(ckuBase().score).toBeCloseTo(60, 5);              // EVM 15 + NPS 20 + Beneficio 25
+  });
+
+  it("repartiendo: los 40 pts de Cumplimiento y Calidad pasan a EVM, NPS y Beneficio en proporción", () => {
+    const r = ckuBase({ repartirSinDato: true });
+    expect(r.score).toBeCloseTo(100, 5);                     // todo lo medible al 100%
+    expect(r.achievable).toBeCloseTo(100, 5);
+    const w = Object.fromEntries(r.components.map((c) => [c.key, c.weight]));
+    expect(w.evm).toBeCloseTo(25, 5);                        // 15 × 100/60
+    expect(w.nps).toBeCloseTo(100 / 3, 5);                   // 20 × 100/60
+    expect(w.benefit).toBeCloseTo(125 / 3, 5);               // 25 × 100/60
+    const ent = r.components.find((c) => c.key === "entregas")!;
+    expect(ent).toMatchObject({ weight: 0, pending: true, repartido: true });
+    // La suma de los aportes sigue siendo el score (las columnas de puntos del scoreboard cuadran).
+    expect(r.components.reduce((s, c) => s + c.logro * c.weight, 0)).toBeCloseTo(r.score, 5);
+  });
+
+  it("si solo falta uno, se reparte solo ese", () => {
+    const r = ckuBase({ repartirSinDato: true, entregasPct: 50 });
+    expect(r.components.find((c) => c.key === "reproceso")!.repartido).toBe(true);
+    expect(r.components.find((c) => c.key === "entregas")!.repartido).toBeUndefined();
+    expect(r.components.reduce((s, c) => s + c.weight, 0)).toBeCloseTo(100, 5);
+  });
+
+  it("con Cumplimiento y Calidad con dato no cambia nada", () => {
+    const a = ckuBase({ entregasPct: 80, reprocesoPct: 70 });
+    const b = ckuBase({ entregasPct: 80, reprocesoPct: 70, repartirSinDato: true });
+    expect(b).toEqual(a);
+  });
+});

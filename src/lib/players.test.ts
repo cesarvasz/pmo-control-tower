@@ -125,9 +125,9 @@ describe("ckuDeEmail / esRolCku — un rol CKU ve solo lo suyo", () => {
 });
 
 // ── Filtro por mes ───────────────────────────────────────────────────────
-import { claveMesDe, etiquetaMesLargo, mesesConActividades, mesesDelDropdown, proyectosDelMes } from "@/lib/players";
+import { claveMesDe, etiquetaMesLargo, fechaCierrePml, mesesConActividades, mesesConPmlCerrados, mesesDelDropdown, pmlsDelMes, proyectosDelMes } from "@/lib/players";
 import { buildBoardHealthMap, calcEntregaStatsCku, calcPmMetrics, calcReprocesoStatsPonderado, entregablesDelCku } from "@/lib/dashboard";
-import type { ProjBoard, ProjItem, ProjSubitem } from "@/types";
+import type { ProjBoard, ProjItem, ProjSubitem, ReqItem } from "@/types";
 
 describe("filtro por mes de los Players (por el Limit Date de cada actividad)", () => {
   const f = (d: string) => new Date(`${d}T00:00:00`);
@@ -240,6 +240,58 @@ describe("filtro por mes de los Players (por el Limit Date de cada actividad)", 
       expect(sep.evmPct).toBe(oct.evmPct);
       expect(sep.nps).toEqual(oct.nps);
       expect(sep.benefit).toBe(oct.benefit);
+    });
+  });
+
+  describe("PML: cuentan solo en el mes en que se cerraron (R Done)", () => {
+    /** PML del CKU: `cierre` = R Done (fecha real de la fase Cierre ROI); por defecto entregado a tiempo y CERRADO. */
+    const pml = (id: string, cierre: string | null, extra: Partial<ReqItem> = {}) =>
+      ({ id, name: `PML ${id}`, grupo: "Cerrados", pm: CKU, cku: CKU, estado: "CERRADO",
+        onTime: { verdict: cierre ? "on-time" : "n/a", deliveryPhase: cierre ? "Cierre ROI" : null, slipDays: 0,
+          phases: [{ name: "Desarrollo", actual: f("2026-01-05"), target: null, late: false, slipDays: 0 },
+            ...(cierre ? [{ name: "Cierre ROI", actual: f(cierre), target: f(cierre), late: false, slipDays: 0 }] : [])] },
+        ...extra }) as unknown as ReqItem;
+    const pSep = pml("p1", "2026-09-15");
+    const pOctTarde = pml("p2", "2026-10-20", { onTime: { ...pml("x", "2026-10-20").onTime, verdict: "late" } });
+    const pSinCierre = pml("p3", null);
+    const pmls = [pSep, pOctTarde, pSinCierre];
+
+    it("fechaCierrePml es el R Done (fase Cierre ROI), no otra fase", () => {
+      expect(fechaCierrePml(pSep)).toEqual(f("2026-09-15"));
+      expect(fechaCierrePml(pSinCierre)).toBeNull();
+    });
+
+    it("pmlsDelMes: sin mes, todos (mismo arreglo); con mes, solo los cerrados ese mes; sin R Done, ninguno", () => {
+      expect(pmlsDelMes(pmls, null)).toBe(pmls);
+      expect(pmlsDelMes(pmls, "2026-09").map((r) => r.id)).toEqual(["p1"]);
+      expect(pmlsDelMes(pmls, "2026-10").map((r) => r.id)).toEqual(["p2"]);
+      expect(pmlsDelMes(pmls, "2026-12")).toEqual([]);
+    });
+
+    it("el dropdown ofrece los meses con PML cerrados, aunque no tengan actividades", () => {
+      expect(mesesConPmlCerrados(pmls)).toEqual(["2026-09", "2026-10"]);
+      expect(mesesDelDropdown([], "2026-12", [pOctTarde])).toEqual(["2026-10", "2026-12"]);
+    });
+
+    it("con un mes elegido el PML solo pesa en su mes; EVM y Beneficio siguen con todos los PML", () => {
+      const boards = [{ id: "b1", name: "PM-001 | Demo", pm: CKU }] as ProjBoard[];
+      const bhm = buildBoardHealthMap(proj, boards, {});
+      const row = (mes: string | null) =>
+        calcPmMetrics(CKU, [], pmls, proyectosDelMes(proj, mes), boards, bhm, new Map(), [], {}, {}, undefined, {}, {}, true,
+          undefined, {}, undefined, pmlsDelMes(pmls, mes));
+      // Sep: 2 actividades a tiempo + el PML de sep a tiempo. Oct: 1 de 2 actividades + el PML de oct tarde.
+      expect(row("2026-09").entTotal).toBe(3);
+      expect(row("2026-09").entOn).toBe(3);
+      expect(row("2026-10").entTotal).toBe(3);
+      expect(row("2026-10").entOn).toBe(1);
+      // Sin el filtro (como antes), los 2 PML con veredicto contaban en cualquier mes.
+      const antes = calcPmMetrics(CKU, [], pmls, proyectosDelMes(proj, "2026-09"), boards, bhm, new Map(), [], {}, {}, undefined, {}, {}, true);
+      expect(antes.entTotal).toBe(4);
+      // Diciembre: nada cerrado → sin dato, no 100%.
+      expect(row("2026-12").entPct).toBeNull();
+      expect(row("2026-12").reprocesoPct).toBeNull();
+      expect(row("2026-09").evmPct).toBe(row("2026-12").evmPct);
+      expect(row("2026-09").benefit).toBe(row("2026-12").benefit);
     });
   });
 });

@@ -1523,6 +1523,9 @@ export function calcPmMetrics(
   /** Uso de Ducafast del mes (Mesa 2 del ROI 003), solo para el CKU que lleva Implementación: su Beneficio pasa a ser
    *  lo cumplido ÷ la meta de Implementación y Ducafast (ver computeBenefitKpiCku). undefined = no aplica; null = sin Files. */
   ducafastCku?: DucafastKpi | null,
+  /** PML que entran a Cumplimiento de Entrega y Calidad de Entregas. Por defecto los mismos `req`. Los Players por
+   *  CKU con un mes elegido pasan solo los PML cerrados en ese mes (ver pmlsDelMes); EVM y Beneficio siguen con `req`. */
+  reqEntregas: ReqItem[] = req,
 ) {
   // Nota EVM del PM (ver calcPmEvm). Una fuente sin nada que medir reparte su peso entre las demás.
   const evmRaw = calcPmEvm(pm, ini, req, projBoards, boardHealthMap, calMap, clases);
@@ -1532,7 +1535,7 @@ export function calcPmMetrics(
 
   const pmBoardIdSet = new Set(projBoards.filter((b) => b.pm === pm).map((b) => b.id));
   const entregaArgs = [
-    req.filter((r) => r.pm === pm),
+    reqEntregas.filter((r) => r.pm === pm),
     proj.filter((p) => pmBoardIdSet.has(p.boardId)),
     delays,
     ini.filter((i) => i.pm === pm),
@@ -1553,7 +1556,7 @@ export function calcPmMetrics(
   const benefit = pmValueHard.aprobacionBenefit;
 
   const reprocesoArgs = [
-    req.filter((r) => r.pm === pm),
+    reqEntregas.filter((r) => r.pm === pm),
     proj.filter((p) => pmBoardIdSet.has(p.boardId)),
     reproceso,
     ini.filter((i) => i.pm === pm),
@@ -1564,6 +1567,8 @@ export function calcPmMetrics(
     evm: evmRaw, nps: nps.nps,
     benefitAprobado: pmValueHard.aprobacionBenefit, benefitConfirmado: pmValueHard.confirmacionBenefit,
     entregasPct: entPct, reprocesoPct, metodologiaPct, weights, beneficioCku,
+    // Un CKU sin nada que medir en Cumplimiento o Calidad (un mes sin nada cerrado) reparte su peso (ver repartirSinDato).
+    repartirSinDato: ponderarPorFuente,
   });
   const health = pmHealthStatus(evmRaw);
 
