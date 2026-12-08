@@ -4,7 +4,7 @@
 //    puede cubrirlo un backup (se guarda por día en reunion_diaria.informa).
 //  · Indicadores críticos — los MISMOS números y colores que las tarjetas del Control Tower (ver
 //    lib/controlTower.ts): EVM · PMO, Calidad de Entregas, Cumplimiento de Entrega, NPS, Beneficio
-//    confirmado (ROI) y VPA Actions atrasadas. El Estado dice Cumplido / Incumplió contra la meta.
+//    confirmado (ROI) y VPA Actions atrasadas. El Estado dice Cumplido / Incumplido contra la meta.
 //  · Prioridades (2026-12-03) — cada una se enlaza a un Proyecto o PML: PM = el de ese proyecto; % Avance sale de
 //    los datos si no se escribe; Estado = el que elige quien la agrega (el de la PRIORIDAD, no la salud del
 //    proyecto); Plan de Acción a mano. Debajo del título, los entregables atrasados del proyecto (2026-12-04).
@@ -188,7 +188,7 @@ export interface IndicadorFila {
   actual: string;
   /** El COLOR del Estado (semáforo de la tarjeta del Control Tower); null = sin dato. */
   estado: EstadoIndicador | null;
-  /** El TEXTO del Estado: ¿el actual llega a la meta (según el sentido)? Cumplido / Incumplió; null = sin dato.
+  /** El TEXTO del Estado: ¿el actual llega a la meta (según el sentido)? Cumplido / Incumplido; null = sin dato.
    *  Opcional: las fotos anteriores no lo tienen (ver textoEstado). */
   cumple?: boolean | null;
   detalle: string;
@@ -198,10 +198,10 @@ export interface IndicadorFila {
   restanOtros?: number;
 }
 
-/** «Cumplido» / «Incumplió» (las fotos viejas, sin `cumple`, lo toman del color: verde = cumplido). */
+/** «Cumplido» / «Incumplido» (las fotos viejas, sin `cumple`, lo toman del color: verde = cumplido). */
 export function textoEstado(f: Pick<IndicadorFila, "estado" | "cumple">): string | null {
   const cumple = f.cumple !== undefined ? f.cumple : f.estado === null ? null : f.estado === "en-meta";
-  return cumple === null ? null : cumple ? "Cumplido" : "Incumplió";
+  return cumple === null ? null : cumple ? "Cumplido" : "Incumplido";
 }
 
 /** NPS desde el que la tarjeta se pinta en verde («PMO Gobernanza», ver NPS_RANGES) — y desde el que el

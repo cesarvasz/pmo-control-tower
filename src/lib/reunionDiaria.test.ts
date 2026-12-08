@@ -94,12 +94,12 @@ describe("indicadores", () => {
     expect(filas.find((f) => f.clave === "vpa")).toMatchObject({ actual: "0", estado: "en-meta", cumple: true, sentido: "↓", detalle: "0 en tiempo · 0 hoy" });
   });
 
-  it("Estado: Cumplido / Incumplió contra la meta (el color sigue siendo el del Control Tower); fotos viejas lo toman del color", () => {
+  it("Estado: Cumplido / Incumplido contra la meta (el color sigue siendo el del Control Tower); fotos viejas lo toman del color", () => {
     expect(textoEstado({ estado: "en-meta", cumple: true })).toBe("Cumplido");
-    expect(textoEstado({ estado: "en-riesgo", cumple: false })).toBe("Incumplió");
+    expect(textoEstado({ estado: "en-riesgo", cumple: false })).toBe("Incumplido");
     expect(textoEstado({ estado: null, cumple: null })).toBeNull();
     expect(textoEstado({ estado: "en-meta" })).toBe("Cumplido");
-    expect(textoEstado({ estado: "fuera-de-meta" })).toBe("Incumplió");
+    expect(textoEstado({ estado: "fuera-de-meta" })).toBe("Incumplido");
   });
 
   it("Beneficio confirmado (ROI): meta a la fecha de la tarjeta Pipeline ($250k ÷ 12 × meses completos), su semáforo y la meta en el detalle", () => {
