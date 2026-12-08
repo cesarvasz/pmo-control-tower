@@ -120,8 +120,8 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Prioridades"
         columnas={[
-          { label: "Proyecto / Prioridad", sub: "Entregables atrasados", w: "27%" }, { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" },
-          { label: "% Avance", w: "8%", right: true }, { label: "Estado", w: "10%" }, { label: "PM", w: "12%" },
+          { label: "Proyecto / Prioridad", sub: "Entregables atrasados", w: "27%" }, { label: "PM", w: "12%" },
+          { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" }, { label: "% Avance", w: "8%", right: true }, { label: "Estado", w: "10%" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("prioridad"))}
@@ -136,12 +136,12 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
               {p.enlaceRoto && <Marca color={CRITICAL} title="Sin Proyecto/PML enlazado, o ya no aparece (cerrado, On Hold o borrado): se muestran los datos guardados. Edítala para elegir el proyecto">sin enlace</Marca>}
               <EntregablesAtrasados lista={p.atrasados} />
             </Td>
+            <Td title={p.automatica ? "PM del proyecto/PML enlazado" : undefined}>{p.owner}</Td>
             <Td><TextoLibre texto={p.detalle} /></Td>
             <Td right title={p.automatica ? (p.avanceAuto ? "% de avance del proyecto/PML enlazado" : "% escrito en el formulario") : undefined}>
               {p.avance === null ? "" : `${p.avance}%`}
             </Td>
             <Td><span className="font-semibold" style={{ color: colorEstadoTexto(p.estado) }}>{p.estado}</span></Td>
-            <Td title={p.automatica ? "PM del proyecto/PML enlazado" : undefined}>{p.owner}</Td>
             {edicion && (
               <Acciones
                 ocupado={edicion.ocupado}
