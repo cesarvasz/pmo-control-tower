@@ -47,6 +47,9 @@ export const PAGES: PageDef[] = [
   // Crear y dar seguimiento a las Iniciativas (lista, alta en pop-up, timeline, agendar). Qué ve y edita cada rol adentro lo
   // deciden las reglas del tablero «Iniciativas» (p. ej. PM: editar, solo las suyas). Ver features/tableros/datos/puerta.ts.
   { key: "gestion-iniciativas", label: "Gestión de Iniciativas", href: "/gestion-iniciativas", icon: "💡" },
+  // El catálogo de objetivos estratégicos al que se ligan los proyectos (tablero «Estrategia»). Qué ve y edita cada rol adentro
+  // lo deciden las reglas del tablero. Ver features/tableros/datos/puerta.ts.
+  { key: "estrategia", label: "Estrategia", href: "/estrategia", icon: "🎯" },
   // Las personas (ex Directorio RH de Monday): rol, grupo, horas y su liga con el usuario. Verla: esta página; cambiarla: Admin.
   { key: "directorio", label: "Directorio", href: "/directorio", icon: "👥" },
   { key: "req",         label: "PML",           href: "/req",      icon: "◇" },

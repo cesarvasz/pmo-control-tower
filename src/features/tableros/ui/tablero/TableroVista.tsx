@@ -51,8 +51,8 @@ interface Datos extends TableroCompleto {
 const tdCelda = { padding: 0, borderLeft: "1px solid var(--border-subtle)" } as const;
 const NOMBRE = { id: "nombre", rol: "nombre" };
 
-/** `pagina`: el tablero de Iniciativas como página propia del menú (Gestión de Iniciativas): solo la lista y el pop-up,
- *  sin la barra de Tableros (volver, nombre, vistas, comparar con Monday…). */
+/** `pagina`: un tablero como página propia del menú, sin la barra de Tableros (volver, nombre, categoría, comparar con Monday…):
+ *  Iniciativas (Gestión de Iniciativas) muestra solo la lista y el pop-up; Estrategia, sus vistas normales. */
 export default function TableroVista({ id, onVolver = () => {}, pagina = false }: { id: string; onVolver?(): void; pagina?: boolean }) {
   const url = `/api/tableros/tableros/${id}`;
   const { data, error, recargar, setData } = useCarga<Datos>(url);

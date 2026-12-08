@@ -18,9 +18,18 @@ export async function exigirAccion(request: Request, accion: string): Promise<Ap
 /** Página del menú desde la que se gestionan las Iniciativas (registry.ts). Abre SOLO los tableros de categoría Iniciativas. */
 export const PAGINA_GESTION_INICIATIVAS = "gestion-iniciativas";
 
+/** Página del menú desde la que se gestiona la Estrategia (registry.ts). Abre SOLO los tableros de categoría Estrategia. */
+export const PAGINA_ESTRATEGIA = "estrategia";
+
+/** Página del menú → categoría de tablero que abre. */
+const CATEGORIA_POR_PAGINA: Record<string, string> = {
+  [PAGINA_GESTION_INICIATIVAS]: "iniciativas",
+  [PAGINA_ESTRATEGIA]: "estrategia",
+};
+
 /**
  * Puerta de UN tablero: quien tiene Tableros completo (tableros_ver) entra a cualquiera; quien tiene la página «Gestión de
- * Iniciativas» entra solo a los de categoría Iniciativas. Qué ve y qué edita adentro lo sigue decidiendo el motor de permisos
+ * Iniciativas» entra solo a los de categoría Iniciativas, y quien tiene «Estrategia», solo a los de categoría Estrategia. Qué ve y qué edita adentro lo sigue decidiendo el motor de permisos
  * (reglas por rol del tablero, «solo lo mío»). Lanza "forbidden" si no.
  */
 export async function exigirAccesoTablero(request: Request, tableroId: string): Promise<AppUser> {
@@ -33,11 +42,10 @@ export async function exigirAccesoTablero(request: Request, tableroId: string): 
 export async function puedeEntrarATablero(me: AppUser, tableroId: string): Promise<boolean> {
   if (!me.roleId) return false;
   if (tieneAccionTableros(me.permissions, "tableros_ver")) return true;
-  if (me.permissions.pages?.[PAGINA_GESTION_INICIATIVAS]) {
-    const t = unwrap(await getSupabaseAdmin().from("tableros").select("categoria").eq("id", tableroId).is("archivado_at", null).maybeSingle());
-    return t?.categoria === "iniciativas";
-  }
-  return false;
+  const categorias = Object.entries(CATEGORIA_POR_PAGINA).filter(([pagina]) => me.permissions.pages?.[pagina]).map(([, c]) => c);
+  if (!categorias.length) return false;
+  const t = unwrap(await getSupabaseAdmin().from("tableros").select("categoria").eq("id", tableroId).is("archivado_at", null).maybeSingle());
+  return !!t && categorias.includes(t.categoria);
 }
 
 /** Página del menú del Directorio de personas (registry.ts). */
