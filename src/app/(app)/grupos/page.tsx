@@ -15,7 +15,21 @@ interface Draft {
   pageKeys: string[];
 }
 
-const ICONS = ["🗂", "📊", "📁", "🧭", "🚀", "📈", "🧩", "🏷", "⭐", "🔧"];
+// Se pueden usar cuantos se quieran: el servidor guarda el emoji tal cual. Agrupados por tema para ubicarlos rápido.
+const ICONS = [
+  // Organización
+  "🗂", "📁", "📂", "📋", "📌", "🏷", "🔖", "📚",
+  // Datos y análisis
+  "📊", "📈", "📉", "🧮", "🔍", "🧭", "🎯", "🏆",
+  // Trabajo y proyectos
+  "🚀", "💡", "🧩", "🔧", "⚙", "🛠", "🗓", "⏱",
+  // Personas y comunicación
+  "👥", "🤝", "💬", "📣", "📧", "🔔", "📝", "📑",
+  // Valor y seguridad
+  "💰", "💵", "🏦", "🛡", "🔒", "✅", "⚠", "🚩",
+  // Otros
+  "⭐", "🔥", "🌐", "🏢", "🧪", "🎓", "📦", "🧱",
+];
 
 const emptyDraft = (): Draft => ({ id: null, name: "", icon: "🗂", pageKeys: [] });
 
