@@ -62,6 +62,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set());
   const [plegados, setPlegados] = useState<Set<string>>(new Set());
   const [busca, setBusca] = useState("");
+  /** Elementos marcados con el checkbox de la tabla: lo que se cambia en uno de ellos se aplica a todos. */
+  const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
+  const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
   const [modal, setModal] = useState<"comparar" | "plantilla" | null>(null);
   /** Formulario de alta abierto (categorías con altaConFormulario): grupoId null = el grupo por defecto. */
@@ -184,6 +187,45 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const editableCelda = (e: Elemento, c: Columna) =>
     (c.tipo === "archivo" || esEditable(c.tipo)) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
 
+  /** ¿Se puede eliminar (archivar) este elemento? Los de Monday se eliminan en Monday; las iniciativas, solo un Admin. */
+  const puedeEliminar = (e: Elemento) =>
+    puede(u, "editar_valor", tablero, R, { elemento: e }) && !esDatoDeMonday(tablero, e) && !(esIni && !e.parentId && !u.esAdmin);
+  /** Los elementos marcados que siguen en el tablero. */
+  const marcados = elementos.filter((e) => !e.parentId && seleccion.has(e.id));
+  const sinFase = tablero.categoria === "estrategia"; // la Estrategia no es un proyecto VALOR: sus grupos no tienen Fase
+  const conMarcas = puedeCrear;
+
+  /** Cambio desde una celda de la tabla: si el elemento está marcado (y hay varios marcados), el mismo valor se aplica a todos los marcados. */
+  function cambiarEnTabla(e: Elemento, c: Columna, valor: unknown) {
+    const lote = !e.parentId && marcados.length > 1 && seleccion.has(e.id) ? marcados.filter((x) => editableCelda(x, c)) : [e];
+    if (lote.length <= 1) { cambiarValor(e, c, valor); return; }
+    setAvisoLote(null);
+    void Promise.allSettled(lote.map((x) => guardarValor(x, c, valor))).then((r) => {
+      const fallaron = r.filter((x) => x.status === "rejected").length;
+      if (fallaron) setFallo(`${fallaron} de ${lote.length} elementos no se pudieron cambiar`);
+      else setAvisoLote(`«${c.titulo}» se cambió en ${lote.length} elementos`);
+    });
+  }
+
+  async function eliminar(e: Elemento) {
+    if (!confirm(`¿Eliminar «${e.nombre}»${e.parentId ? "" : " y sus subelementos"}? Dejará de verse en la app; su historial se conserva.`)) return;
+    await op({ op: "elemento.archivar", elementoId: e.id }).catch(() => {});
+    setSeleccion((s) => { const n = new Set(s); n.delete(e.id); return n; });
+  }
+
+  async function eliminarMarcados() {
+    const lista = marcados.filter(puedeEliminar);
+    if (!lista.length) { setFallo("Ninguno de los elementos marcados se puede eliminar"); return; }
+    if (!confirm(`¿Eliminar ${lista.length} elemento${lista.length === 1 ? "" : "s"} con sus subelementos? Dejarán de verse en la app; su historial se conserva.`)) return;
+    setFallo(null); setAvisoLote(null);
+    const r = await Promise.allSettled(lista.map((x) => enviar(url, "POST", { op: "elemento.archivar", elementoId: x.id })));
+    const fallaron = r.filter((x) => x.status === "rejected").length;
+    setSeleccion(new Set());
+    await recargar();
+    if (fallaron) setFallo(`${fallaron} de ${lista.length} no se pudieron eliminar`);
+    else setAvisoLote(`Se eliminaron ${lista.length} elementos`);
+  }
+
   const q = busca.trim().toLowerCase();
   const coincide = (e: Elemento) => !q || e.nombre.toLowerCase().includes(q) || (subsPorPadre.get(e.id) ?? []).some((s) => s.nombre.toLowerCase().includes(q));
   const itemsDe = (g: Grupo) => elementos.filter((e) => !e.parentId && e.grupoId === g.id && coincide(e));
@@ -231,6 +273,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <button type="button" className={botonMini} onClick={() => setPanel(e.id)} title="Ver detalle, bitácora e historial" aria-label="Ver detalle, bitácora e historial">
           {data!.comentarios[e.id] ? <span className="text-[0.72rem]">💬 {data!.comentarios[e.id]}</span> : "↗"}
         </button>
+        {puedeEliminar(e) && (
+          <button type="button" className={botonMini} onClick={() => { void eliminar(e); }} title="Eliminar" aria-label={`Eliminar ${e.nombre}`}>🗑</button>
+        )}
       </div>
     );
   }
@@ -244,7 +289,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
               columna={c} valor={valorDeCelda(calc!, e, c)} personas={personas} elementoId={e.id} entorno={entorno}
               // Fórmula y espejo se calculan solos; los archivos sí se suben (si puede editar).
               editable={editableCelda(e, c)}
-              onCambiar={(v) => cambiarValor(e, c, v)}
+              onCambiar={(v) => cambiarEnTabla(e, c, v)}
             />
           </td>
         ))}
@@ -378,6 +423,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           valorDe={(e, c) => valorDeCelda(calc, e, c)} onAbrir={(id) => setAlta({ grupoId: null, existenteId: id })}
         />
       )}
+      {!VistaElegida && vistaActual === "tabla" && conMarcas && marcados.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[0.82rem]" style={{ borderColor: "var(--accent)", background: "var(--bg-accent-soft)" }}>
+          <span className="font-semibold text-[var(--text-primary)]">{marcados.length} seleccionado{marcados.length === 1 ? "" : "s"}</span>
+          {marcados.length > 1 && <span className="text-[var(--text-muted)]">Lo que cambies en uno de ellos se aplica a todos.</span>}
+          <span className="flex-1" />
+          <Boton onClick={() => { void eliminarMarcados(); }}>Eliminar seleccionados</Boton>
+          <Boton onClick={() => setSeleccion(new Set())}>Quitar selección</Boton>
+        </div>
+      )}
+      {!VistaElegida && vistaActual === "tabla" && avisoLote && <Nota tono="ok">{avisoLote}</Nota>}
       {!VistaElegida && vistaActual === "tabla" && grupos.map((g, gi) => {
         const items = itemsDe(g);
         const plegado = plegados.has(g.id);
@@ -397,7 +452,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
               {formulario && puedeCrear && (
                 <button type="button" className={botonMini} onClick={() => setAlta({ grupoId: g.id })} title={`Nueva ${formulario.sustantivo} en este grupo`} aria-label={`Nueva ${formulario.sustantivo} en ${g.titulo}`}>＋</button>
               )}
-              {puedeEstructura ? (
+              {sinFase ? null : puedeEstructura ? (
                 <select
                   value={g.fase ?? ""} onChange={(e) => hacer({ op: "grupo.editar", grupoId: g.id, fase: e.target.value || null })}
                   aria-label="Fase VALOR" title="Fase VALOR del grupo" {...estiloControl} className={`${estiloControl.className} py-0.5 text-[0.72rem]`}
@@ -423,6 +478,15 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                 <table className="pmo">
                   <thead>
                     <tr>
+                      {conMarcas && (
+                        <th style={{ width: 30, textAlign: "center" }}>
+                          <input
+                            type="checkbox" className="cursor-pointer accent-[var(--accent)]" aria-label={`Seleccionar todos los de ${g.titulo}`}
+                            checked={items.length > 0 && items.every((x) => seleccion.has(x.id))}
+                            onChange={(ev) => setSeleccion((s) => { const n = new Set(s); for (const x of items) { if (ev.target.checked) n.add(x.id); else n.delete(x.id); } return n; })}
+                          />
+                        </th>
+                      )}
                       <th style={{ width: 36 }} />
                       <th style={{ minWidth: 260 }}>Elemento</th>
                       {colsItem.map((c) => <th key={c.id} style={{ minWidth: c.ancho ?? (tipoColumna(c.tipo)?.clave === "timeline" ? 190 : 140) }}>{encabezado(c, colsItem)}</th>)}
@@ -439,7 +503,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                       const abierto = abiertos.has(e.id);
                       return (
                         <Fragment key={e.id}>
-                          <tr>
+                          <tr style={seleccion.has(e.id) ? { background: "var(--bg-accent-soft)" } : undefined}>
+                            {conMarcas && (
+                              <td style={{ padding: "2px 4px", textAlign: "center" }}>
+                                <input
+                                  type="checkbox" className="cursor-pointer accent-[var(--accent)]" aria-label={`Seleccionar ${e.nombre}`}
+                                  checked={seleccion.has(e.id)}
+                                  onChange={() => setSeleccion((s) => alternar(s, e.id))}
+                                />
+                              </td>
+                            )}
                             <td style={{ padding: "2px 4px", textAlign: "center" }}>
                               <button type="button" className={botonMini} onClick={() => setAbiertos((s) => alternar(s, e.id))} aria-label={abierto ? "Ocultar subelementos" : "Ver subelementos"} title="Subelementos">
                                 {abierto ? "▾" : "▸"}{subs.length > 0 && <span className="ml-0.5 text-[0.7rem]">{subs.length}</span>}
@@ -451,6 +524,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                           </tr>
                           {abierto && (
                             <tr>
+                              {conMarcas && <td />}
                               <td />
                               <td colSpan={colsItem.length + 1 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px 8px" }}>
                                 {subelementos(e)}
@@ -462,6 +536,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                     })}
                     {puedeCrear && !formulario && (
                       <tr>
+                        {conMarcas && <td />}
                         <td />
                         <td colSpan={colsItem.length + 1 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px" }}>
                           <NuevoElemento etiqueta="Agregar elemento" onCrear={(nombre) => hacer({ op: "elemento.crear", grupoId: g.id, nombre })} />
