@@ -11,6 +11,7 @@ import {
   ahorroDucafast, ahorroPorTiempos, serieAhorroDucafast, horasAsignadasPorFile, repartoPorTramos,
   etiquetaAlcance, recorridoAlcance, hitosDelAlcance,
   rangoEtapas, interseccionAlcance, totalEnAlcance, indicadorT0, t0Invertidos,
+  conT0, relojAgunsa, beneficioAgunsa, filtroEsAgunsa, EXCEPCION_AGUNSA,
   SIN_MESA, SIN_DATO, FILTROS_VACIOS, ETAPA_KEYS, ALCANCE_UNITARIO,
   type Filtros,
 } from "./tramites";
@@ -1598,5 +1599,105 @@ describe("mesPorDefecto", () => {
   });
   it("null sin meses", () => {
     expect(mesPorDefecto([], hoy)).toBeNull();
+  });
+});
+
+describe("Excepción AGUNSA (T0–T3 antes y después del 7-nov-2026)", () => {
+  const CLI = EXCEPCION_AGUNSA.cliente;
+  // Cada File con su propio Usuario y Analista: así nadie reparte su reloj entre Files.
+  const ag = (file: string, u: string, o: Partial<RoiRow>) => fila({
+    c807_file: file, Cliente: CLI, Usuario: u, Analista: `AN-${u}`, ...o,
+  });
+  // Lunes 2 de nov (antes del corte). Solicitud 08:00, Creado 09:00 (T0 = 1 h) y T1–T3 = 3 h → 4 h → $24.
+  const antes = ag("A1", "U1", {
+    Solicitud: "2026-11-02T08:00:00", Creado: "2026-11-02T09:00:00", DPR: "2026-11-02T10:00:00",
+    Clasificacion_exacta: "2026-11-02T11:00:00", Creacion_Pre_DUCA: "2026-11-02T12:00:00",
+    Revision_Analista: "2026-11-02T13:00:00", Solicitar_firma_def: "2026-11-02T14:00:00",
+  });
+  // Lunes 9 de nov (después). Solicitud = Creado (T0 = 0) y T1–T3 = 3 h → $18; con Ducafast suma sus licencias.
+  const despues = (file: string, u: string, o: Partial<RoiRow> = {}) => ag(file, u, {
+    Solicitud: "2026-11-09T08:00:00", Creado: "2026-11-09T08:00:00", DPR: "2026-11-09T09:00:00",
+    Clasificacion_exacta: "2026-11-09T10:00:00", Creacion_Pre_DUCA: "2026-11-09T11:00:00",
+    Revision_Analista: "2026-11-09T12:00:00", Solicitar_firma_def: "2026-11-09T13:00:00", ...o,
+  });
+  const exps = construirExpedientes([
+    antes, despues("D1", "U2"),
+    despues("D2", "U3", { Docalpha: "Ducafast", Licencias: "2", Costo: "2.2" }),
+  ]);
+  const por = (f: string) => exps.find((e) => e.file === f)!;
+
+  it("filtroEsAgunsa: solo con ese cliente y nada más", () => {
+    expect(filtroEsAgunsa([CLI])).toBe(true);
+    expect(filtroEsAgunsa(["agunsa guatemala, s. a."])).toBe(true);
+    expect(filtroEsAgunsa([])).toBe(false);
+    expect(filtroEsAgunsa([CLI, "OTRO"])).toBe(false);
+    expect(filtroEsAgunsa(["OTRO"])).toBe(false);
+  });
+
+  it("conT0 mueve el arranque a la Solicitud y T1 incluye T0", () => {
+    const c = conT0(por("A1"));
+    expect(c.hitos.creado).toEqual(por("A1").solicitud);
+    expect(c.etapas.t1).toBe((por("A1").etapas.t1 ?? 0) + (por("A1").t0 ?? 0));
+    expect(c.etapas.t1).toBe(7200);
+  });
+
+  it("conT0 deja igual al File sin Solicitud o con la Solicitud invertida", () => {
+    const sin = construirExpedientes([ag("S", "U9", { Solicitud: undefined })])[0];
+    expect(conT0(sin)).toBe(sin);
+    const inv = construirExpedientes([ag("I", "U9", { Solicitud: "2026-11-09T12:00:00", Creado: "2026-11-09T09:00:00" })])[0];
+    expect(inv.t0Invertido).toBe(true);
+    expect(conT0(inv)).toBe(inv);
+  });
+
+  it("costo por File de cada periodo y ahorro = Files de después × (antes − después)", () => {
+    const r = relojAgunsa(exps);
+    const b = beneficioAgunsa(exps, exps, r, 6);
+    expect(b.disponible).toBe(true);
+    expect(b.antes.n).toBe(1);
+    expect(b.antes.porFile).toBeCloseTo(24, 6);          // 4 h × $6
+    expect(b.despues.n).toBe(2);
+    expect(b.despues.conDucafast).toBe(1);
+    expect(b.despues.licencias).toBeCloseTo(2.2, 6);
+    expect(b.despues.porFile).toBeCloseTo((18 + 18 + 2.2) / 2, 6); // 3 h cada uno + licencias del Ducafast
+    expect(b.ahorroPorFile).toBeCloseTo(24 - 19.1, 6);
+    expect(b.ahorro).toBeCloseTo(2 * (24 - 19.1), 6);
+    expect(b.antes.medianaHoras).toBeCloseTo(4, 6);
+    expect(b.despues.medianaHoras).toBeCloseTo(3, 6);
+  });
+
+  it("las licencias solo cuentan si el File pasó por Ducafast", () => {
+    const sinDuca = construirExpedientes([despues("X", "U7", { Licencias: "5", Costo: "5.5" })]);
+    const g = beneficioAgunsa([], sinDuca, relojAgunsa(sinDuca), 6).despues;
+    expect(g.licencias).toBe(0);
+    expect(g.porFile).toBeCloseTo(18, 6);
+  });
+
+  it("sin Files de antes (o de después) no hay con qué comparar", () => {
+    const r = relojAgunsa(exps);
+    expect(beneficioAgunsa([], exps, r, 6)).toMatchObject({ disponible: false, ahorro: 0 });
+    expect(beneficioAgunsa(exps, [por("A1")], r, 6)).toMatchObject({ disponible: false, ahorro: 0 });
+  });
+
+  it("el corte es el 7 de noviembre: ese día ya es «después»", () => {
+    const dia7 = construirExpedientes([despues("S7", "U8", {
+      Solicitud: "2026-11-07T08:00:00", Creado: "2026-11-07T08:00:00",
+    })]);
+    const r = relojAgunsa(dia7);
+    expect(beneficioAgunsa(dia7, [], r, 6).antes.n).toBe(0);
+    expect(beneficioAgunsa([], dia7, r, 6).despues.n).toBe(1);
+  });
+
+  it("un File sin Solicitud se mide desde Creado y se cuenta aparte", () => {
+    const e = construirExpedientes([despues("N", "U6", { Solicitud: undefined })]);
+    const g = beneficioAgunsa([], e, relojAgunsa(e), 6).despues;
+    expect(g.sinSolicitud).toBe(1);
+    expect(g.n).toBe(1);
+  });
+
+  it("no toca a otros clientes: sus Files no se mueven ni entran", () => {
+    const otro = construirExpedientes([fila({ c807_file: "O", Cliente: "OTRO", Solicitud: "2026-11-09T07:00:00", Creado: "2026-11-09T08:00:00" })]);
+    const r = relojAgunsa(otro);
+    expect(r.conT0.size).toBe(0);
+    expect(beneficioAgunsa([], otro, r, 6).despues.n).toBe(0);
   });
 });

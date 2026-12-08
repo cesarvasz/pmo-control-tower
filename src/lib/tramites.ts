@@ -1737,6 +1737,126 @@ export function serieAhorroDucafast(
     }));
 }
 
+// ── Excepción AGUNSA: beneficio por la baja de tiempos desde el 7 de noviembre ──────────────────
+// Para este único cliente el beneficio NO es «con vs. sin Ducafast»: desde el 7-nov-2026 sus Files tardan
+// menos, y el beneficio es lo que se habría pagado por esos Files al costo por File de ANTES de esa fecha,
+// menos lo que de verdad costaron. Solo cuenta T0–T3 (Solicitud → Pre-DUCA); si el File pasó por Ducafast
+// lleva además el costo de sus licencias.
+//
+// El costo por File sale del mismo modelo del reporte (reloj de cada persona repartido entre sus Files, ver
+// horasAsignadasPorFile), con una diferencia: el arranque del File se mueve de Creado a su Solicitud, de modo
+// que el tramo atribuido al Usuario incluye T0. Un File sin Solicitud (o con la Solicitud invertida) se mide
+// desde Creado, es decir, sin T0 — se cuenta aparte en `sinSolicitud`.
+
+export const EXCEPCION_AGUNSA = {
+  cliente: "AGUNSA GUATEMALA, S. A.",
+  /** Primer día «después»: los Files creados desde esta fecha (hora local) son los de la baja. */
+  corte: new Date(2026, 10, 7),
+  alcance: TRAMO_T13,
+};
+
+const esAgunsa = (e: Expediente) => e.clientes.some((c) => norm(c) === norm(EXCEPCION_AGUNSA.cliente));
+
+/** ¿El filtro de Cliente es exactamente AGUNSA? Solo entonces aplica la excepción. */
+export const filtroEsAgunsa = (clientes: string[]): boolean =>
+  clientes.length === 1 && norm(clientes[0]) === norm(EXCEPCION_AGUNSA.cliente);
+
+/** El File medido desde su Solicitud (T0 + T1…): igual que `e`, con Creado = Solicitud y T1 recalculada. */
+export function conT0(e: Expediente): Expediente {
+  const creado = e.hitos.creado;
+  if (!e.solicitud || !creado || e.t0Invertido || e.solicitud.getTime() >= creado.getTime()) return e;
+  const dpr = e.hitos.dpr;
+  return {
+    ...e,
+    hitos: { ...e.hitos, creado: e.solicitud },
+    etapas: dpr && dpr.getTime() >= e.solicitud.getTime() ? { ...e.etapas, t1: segundosHabiles(e.solicitud, dpr) } : e.etapas,
+  };
+}
+
+export interface RelojAgunsa {
+  /** Horas repartidas a cada File de AGUNSA (T0–T3), con la llave del File original. */
+  horas: Map<Expediente, number>;
+  /** El File de AGUNSA ya movido a su Solicitud. */
+  conT0: Map<Expediente, Expediente>;
+}
+
+/**
+ * El reloj de T0–T3 repartido entre los Files de AGUNSA. `todos` es el origen ENTERO: igual que en
+ * ahorroDucafast, las personas que atienden AGUNSA llevan a la vez Files de otros clientes y eso diluye
+ * las horas de cada uno; el filtro solo elige cuáles se suman.
+ */
+export function relojAgunsa(todos: Expediente[]): RelojAgunsa {
+  const clon = new Map<Expediente, Expediente>();
+  const universo = todos.map((e) => {
+    if (!esAgunsa(e)) return e;
+    const c = conT0(e);
+    clon.set(e, c);
+    return c;
+  });
+  const reparto = horasAsignadasPorFile(universo, EXCEPCION_AGUNSA.alcance);
+  const horas = new Map<Expediente, number>();
+  for (const [orig, c] of clon) { const h = reparto.get(c); if (h) horas.set(orig, h); }
+  return { horas, conT0: clon };
+}
+
+export interface GrupoAgunsa {
+  /** Files con tiempo medido en T0–T3: la base de su costo por File. */
+  n: number;
+  /** De ellos, los que pasaron por Ducafast (llevan su costo de licencias). */
+  conDucafast: number;
+  /** Files sin Solicitud medible: se midieron desde Creado, sin T0. */
+  sinSolicitud: number;
+  horas: number;
+  licencias: number;
+  /** (horas × tarifa + licencias) ÷ n. */
+  porFile: number;
+  /** Mediana de horas hábiles de T0–T3 por File. */
+  medianaHoras: number | null;
+}
+
+export interface BeneficioAgunsa {
+  antes: GrupoAgunsa;
+  despues: GrupoAgunsa;
+  /** costo por File antes − después. */
+  ahorroPorFile: number;
+  /** Files de después × ahorroPorFile: lo que se ahorró si hubieran costado lo de antes del corte. */
+  ahorro: number;
+  /** false si falta alguno de los dos periodos: no hay con qué comparar. */
+  disponible: boolean;
+}
+
+function grupoAgunsa(exps: Expediente[], tarifa: number, reloj: RelojAgunsa): GrupoAgunsa {
+  const base = exps.filter((e) => esAgunsa(e) && segundosMedidos(reloj.conT0.get(e) ?? e, EXCEPCION_AGUNSA.alcance) > 0);
+  let horas = 0, licencias = 0, conDucafast = 0, sinSolicitud = 0;
+  const tiempos: number[] = [];
+  for (const e of base) {
+    horas += reloj.horas.get(e) ?? 0;
+    if (e.ducafast) { licencias += e.costoLicencias; conDucafast++; }
+    if (!e.solicitud || e.t0Invertido) sinSolicitud++; // sin T0 medible: se midió desde Creado
+    tiempos.push(segundosMedidos(reloj.conT0.get(e) ?? e, EXCEPCION_AGUNSA.alcance) / 3600);
+  }
+  return {
+    n: base.length, conDucafast, sinSolicitud, horas, licencias,
+    porFile: base.length > 0 ? (horas * tarifa + licencias) / base.length : 0,
+    medianaHoras: mediana(tiempos),
+  };
+}
+
+/**
+ * Beneficio de AGUNSA: `antes` son sus Files creados antes del 7-nov-2026 y `despues` los creados desde ese día
+ * (ya con los filtros del reporte; `antes` normalmente sin el filtro de meses, que es su referencia fija).
+ */
+export function beneficioAgunsa(
+  antes: Expediente[], despues: Expediente[], reloj: RelojAgunsa, tarifa = TARIFA_HORA_DEFECTO,
+): BeneficioAgunsa {
+  const corte = EXCEPCION_AGUNSA.corte.getTime();
+  const a = grupoAgunsa(antes.filter((e) => e.creado && e.creado.getTime() < corte), tarifa, reloj);
+  const d = grupoAgunsa(despues.filter((e) => e.creado && e.creado.getTime() >= corte), tarifa, reloj);
+  const disponible = a.n > 0 && d.n > 0;
+  const ahorroPorFile = a.porFile - d.porFile;
+  return { antes: a, despues: d, ahorroPorFile, ahorro: disponible ? d.n * ahorroPorFile : 0, disponible };
+}
+
 function intervalosPorPersonaFiltrado(
   exps: Expediente[], incluirBots: boolean, alcance: EtapaKey[] = ETAPA_KEYS,
 ): Map<string, Intervalo[]> {

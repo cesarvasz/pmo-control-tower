@@ -26,7 +26,7 @@ import {
   construirExpedientes, opcionesDeFiltro, filtrarExpedientes, hayFiltros,
   calcularIndicadores, composicionCiclo,
   costoTiempo, costoUnitario, costoPorPersona, ventanaDe, ahorroDucafast, ahorroPorTiempos, serieAhorroDucafast,
-  horasAsignadasPorFile, repartoPorTramos, ETAPA_KEYS,
+  horasAsignadasPorFile, repartoPorTramos, ETAPA_KEYS, filtroEsAgunsa, relojAgunsa, beneficioAgunsa,
   proyectarAnio, TARIFA_HORA_DEFECTO,
   exportarCSV,
   rangoEtapas, etiquetaAlcance, recorridoAlcance, etiquetaMes, mesPorDefecto,
@@ -206,6 +206,16 @@ export default function ReporteTramites({ rows, clonacion }: {
       ? { estado: "ok", contrafactual: costoClonacionPorOrigen(registrosClon, tarifa).contrafactual }
       : { estado: clonacion.error ? "error" : "cargando" },
     [registrosClon, tarifa, clonacion.error],
+  );
+  // Excepción AGUNSA: con el filtro de Cliente en ese único cliente, su beneficio es la baja del costo por File
+  // desde el 7 de nov (T0–T3) — ver beneficioAgunsa en lib/tramites.ts. «Antes» ignora el filtro de meses: es la referencia fija.
+  const esAgunsa = filtroEsAgunsa(f.clientes);
+  const relojAg = useMemo(() => (esAgunsa ? relojAgunsa(todos) : null), [esAgunsa, todos]);
+  const beneficioAg = useMemo(
+    () => (relojAg
+      ? beneficioAgunsa(filtrarExpedientes(todos, { ...f, meses: [], ...(esCku ? { ducafast: "todos" as const } : {}) }), expsBeneficio, relojAg, tarifa)
+      : null),
+    [relojAg, todos, f, esCku, expsBeneficio, tarifa],
   );
   // Mismo ahorro, mes a mes (o día a día con un solo mes elegido) — la línea
   // de tiempo bajo "Costo por File".
@@ -403,7 +413,7 @@ export default function ReporteTramites({ rows, clonacion }: {
       <TimelineMeses meses={mesesTimeline} seleccion={f.meses} onChange={(v) => set({ meses: v })} />
 
       {/* ── Resumen de una pantalla: Files y costo con / sin Ducafast y beneficio ── */}
-      <ResumenDucafast periodo={periodoLabel} filesCon={filesCon} filesSin={filesSin} ahorro={ahorro} tarifa={tarifa} />
+      <ResumenDucafast periodo={periodoLabel} filesCon={filesCon} filesSin={filesSin} ahorro={ahorro} tarifa={tarifa} agunsa={beneficioAg} />
 
       {f.metrica === "promedio" && (
         <div className="mb-4 rounded-lg border px-4 py-2.5 text-[0.78rem]"
