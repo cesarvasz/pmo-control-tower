@@ -8,13 +8,13 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { InformeReunion } from "@/lib/reunionDiaria";
 import { ajustarAUnaPagina } from "@/lib/reunionImpresion";
-import InformeReunionHoja from "./InformeReunionHoja";
+import InformeReunionHoja, { type ReunionPrevia } from "./InformeReunionHoja";
 
-export default function HojaImpresionReunion({ informe, pie }: { informe: InformeReunion; pie?: string }) {
+export default function HojaImpresionReunion({ informe, pie, previo }: { informe: InformeReunion; pie?: string; previo?: ReunionPrevia | null }) {
   const contenido = useRef<HTMLDivElement>(null);
   const ajustar = () => { if (contenido.current) ajustarAUnaPagina(contenido.current); };
 
-  useLayoutEffect(ajustar, [informe, pie]);
+  useLayoutEffect(ajustar, [informe, pie, previo]);
   // Las tipografías pueden llegar después del primer dibujo y cambiar los saltos de línea.
   useEffect(() => {
     let vivo = true;
@@ -26,7 +26,7 @@ export default function HojaImpresionReunion({ informe, pie }: { informe: Inform
     <div className="reunion-print-sheet" aria-hidden>
       <div className="reunion-print-pagina">
         <div ref={contenido} className="reunion-print-contenido">
-          <InformeReunionHoja informe={informe} pie={pie} />
+          <InformeReunionHoja informe={informe} pie={pie} previo={previo} />
         </div>
       </div>
     </div>

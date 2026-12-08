@@ -28,7 +28,7 @@ import { INK } from "@/lib/reportTheme";
 import type { DashboardData } from "@/types";
 import { ErrorBox, Loader } from "@/components/ui";
 import Modal from "@/components/Modal";
-import InformeReunionHoja from "@/components/reunion/InformeReunionHoja";
+import InformeReunionHoja, { type ReunionPrevia } from "@/components/reunion/InformeReunionHoja";
 import FilaReunionModal from "@/components/reunion/FilaReunionModal";
 import PlanAtascoModal from "@/components/reunion/PlanAtascoModal";
 import HojaImpresionReunion from "@/components/reunion/HojaImpresionReunion";
@@ -179,6 +179,25 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   const piePagina = srv && (!enVivo || verFoto) && srv.dia?.cerradaAt
     ? `Reunión cerrada a las ${horaDe(srv.dia.cerradaAt)}${srv.dia.cerradaPor ? ` por ${srv.dia.cerradaPor}` : ""}.` : undefined;
   const editable = !!srv?.puedeEditar && enVivo && !verFoto;
+
+  // ── Tendencia de los indicadores: contra la última reunión CERRADA anterior al día que se ve ──
+  const fechaPrevia = useMemo(
+    () => cerradas.filter((c) => c.cerradaAt && c.fecha < fecha).map((c) => c.fecha).sort().pop() ?? null,
+    [cerradas, fecha],
+  );
+  const [previoCargado, setPrevioCargado] = useState<ReunionPrevia | null>(null);
+  useEffect(() => {
+    if (!fechaPrevia) return;
+    let vivo = true;
+    pedirDia(fechaPrevia)
+      .then((e) => {
+        const inf = e.dia?.informe;
+        if (vivo) setPrevioCargado(inf ? { fecha: fechaPrevia, valores: Object.fromEntries(inf.indicadores.map((i) => [i.clave, i.actual])) } : null);
+      })
+      .catch(() => { if (vivo) setPrevioCargado(null); });
+    return () => { vivo = false; };
+  }, [fechaPrevia]);
+  const previo = previoCargado && previoCargado.fecha === fechaPrevia ? previoCargado : null;
 
   const opciones = useMemo(() => opcionesDeEnlace(data), [data]);
   const proyectos = useMemo(() => [...new Set(data.projBoards.map((b) => splitBoardName(b.name).code || splitBoardName(b.name).name))].sort(), [data]);
@@ -337,7 +356,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
         ) : (
           <InformeReunionHoja
             informe={mostrado}
-            pie={piePagina}
+            pie={piePagina} previo={previo}
             edicion={editable ? {
               ocupado,
               informa: (
@@ -376,7 +395,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
           />
         )}
       </div>
-      {mostrado && srv && <HojaImpresionReunion informe={mostrado} pie={piePagina} />}
+      {mostrado && srv && <HojaImpresionReunion informe={mostrado} pie={piePagina} previo={previo} />}
 
       {enVivo && srv && !srv.puedeEditar && (
         <div className="mt-3 text-center text-[0.75rem] text-[var(--text-muted)] print:hidden">

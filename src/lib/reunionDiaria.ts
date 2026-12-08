@@ -204,6 +204,33 @@ export function textoEstado(f: Pick<IndicadorFila, "estado" | "cumple">): string
   return cumple === null ? null : cumple ? "Cumplido" : "Incumplido";
 }
 
+/** El número que trae un texto de indicador («85%», «$12,345», «-5», «3»); null si no hay dato («—»). */
+export function valorDeTexto(t: string): number | null {
+  const limpio = t.replace(/[^0-9.\-]/g, "");
+  if (!/\d/.test(limpio)) return null;
+  const n = Number(limpio);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** El indicador contra su valor en la reunión cerrada anterior. */
+export interface Tendencia {
+  dir: "sube" | "baja" | "igual";
+  /** ¿El cambio es para bien? Según el sentido del indicador (en VPA atrasadas, bajar es bueno). null si no cambió. */
+  favorable: boolean | null;
+  /** El valor de la reunión anterior, tal como se mostró. */
+  previo: string;
+}
+
+/** Tendencia de un indicador; null si no hay valor previo o alguno de los dos no es un número. */
+export function tendenciaDe(f: Pick<IndicadorFila, "actual" | "sentido">, previo: string | undefined): Tendencia | null {
+  if (previo === undefined) return null;
+  const a = valorDeTexto(f.actual), p = valorDeTexto(previo);
+  if (a === null || p === null) return null;
+  if (a === p) return { dir: "igual", favorable: null, previo };
+  const sube = a > p;
+  return { dir: sube ? "sube" : "baja", favorable: sube === (f.sentido === "↑"), previo };
+}
+
 /** NPS desde el que la tarjeta se pinta en verde («PMO Gobernanza», ver NPS_RANGES) — y desde el que el
  *  componente NPS del KPI da el 100 %. */
 export const NPS_META = 50;

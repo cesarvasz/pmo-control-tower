@@ -3,7 +3,7 @@ import type { DashboardData, ProjBoard, ReqItem } from "@/types";
 import {
   armarInforme, ATASCO_SIN_MOTIVO, atascosAutomaticos, avanceDePml, boardDeAtascoAuto, diasDeLaSemana, diasDesde, esInformeValido, estadoNps,
   idAtascoAuto, indicadoresCriticos, itemVisibleEl, normalizarDatos, normalizarPlanAtasco, principalDe, quienInforma, resolverPrioridades,
-  textoEstado, tieneDatoPrincipal, validarDatos, type ReunionItem,
+  tendenciaDe, textoEstado, tieneDatoPrincipal, validarDatos, valorDeTexto, type ReunionItem,
 } from "./reunionDiaria";
 import { businessDays } from "./business";
 import type { DelayRadarRow } from "./portfolioSummary";
@@ -255,5 +255,34 @@ describe("informe", () => {
       atascos: [], ayuda: [], cerradosRecientes: [], generadoAt: HOY.toISOString(),
     };
     expect(esInformeValido(vieja, "2026-11-25")).toBe(true);
+  });
+});
+
+describe("Tendencia de los indicadores contra la reunión anterior", () => {
+  it("valorDeTexto lee los formatos de la hoja", () => {
+    expect(valorDeTexto("85%")).toBe(85);
+    expect(valorDeTexto("85.5%")).toBe(85.5);
+    expect(valorDeTexto("$12,345")).toBe(12345);
+    expect(valorDeTexto("-5")).toBe(-5);
+    expect(valorDeTexto("3")).toBe(3);
+    expect(valorDeTexto("—")).toBeNull();
+    expect(valorDeTexto("")).toBeNull();
+  });
+
+  it("sube / baja / igual, y si el cambio es para bien según el sentido", () => {
+    expect(tendenciaDe({ actual: "90%", sentido: "↑" }, "85%")).toEqual({ dir: "sube", favorable: true, previo: "85%" });
+    expect(tendenciaDe({ actual: "80%", sentido: "↑" }, "85%")).toEqual({ dir: "baja", favorable: false, previo: "85%" });
+    expect(tendenciaDe({ actual: "85%", sentido: "↑" }, "85%")).toEqual({ dir: "igual", favorable: null, previo: "85%" });
+  });
+
+  it("en un indicador donde menos es mejor (VPA atrasadas), bajar es favorable y subir no", () => {
+    expect(tendenciaDe({ actual: "2", sentido: "↓" }, "5")).toMatchObject({ dir: "baja", favorable: true });
+    expect(tendenciaDe({ actual: "6", sentido: "↓" }, "5")).toMatchObject({ dir: "sube", favorable: false });
+  });
+
+  it("sin valor previo o sin dato en alguno de los dos, no hay tendencia", () => {
+    expect(tendenciaDe({ actual: "90%", sentido: "↑" }, undefined)).toBeNull();
+    expect(tendenciaDe({ actual: "—", sentido: "↑" }, "85%")).toBeNull();
+    expect(tendenciaDe({ actual: "90%", sentido: "↑" }, "—")).toBeNull();
   });
 });

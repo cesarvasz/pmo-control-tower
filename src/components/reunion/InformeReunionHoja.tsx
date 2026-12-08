@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CRITICAL, GOOD, INK, INK_MUTED, INK_SEC, WARNING } from "@/lib/reportTheme";
 import {
   ATASCO_SIN_MOTIVO, fmtDiaMesAnio, textoEstado,
-  type AtascoFila, type EstadoIndicador, type IndicadorFila, type InformeReunion, type PrioridadFila, type TipoItem,
+  tendenciaDe, type AtascoFila, type ClaveIndicador, type EstadoIndicador, type IndicadorFila, type InformeReunion, type PrioridadFila, type Tendencia, type TipoItem,
 } from "@/lib/reunionDiaria";
 import { FUENTE_EVM_LABEL, HEALTH_CFG } from "@/lib/health";
 import { parseYMD } from "@/lib/business";
@@ -48,7 +48,12 @@ export interface EdicionInforme {
   ocupado: boolean;
 }
 
-export default function InformeReunionHoja({ informe, edicion, pie }: { informe: InformeReunion; edicion?: EdicionInforme; pie?: string }) {
+/** La reunión cerrada anterior: con qué se compara la Tendencia de cada indicador. */
+export interface ReunionPrevia { fecha: string; valores: Partial<Record<ClaveIndicador, string>> }
+
+export default function InformeReunionHoja({ informe, edicion, pie, previo }: {
+  informe: InformeReunion; edicion?: EdicionInforme; pie?: string; previo?: ReunionPrevia | null;
+}) {
   const fecha = parseYMD(informe.fecha);
   const generado = new Date(informe.generadoAt);
   return (
@@ -88,7 +93,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
       <Tabla
         titulo="Indicadores críticos PMO"
         columnas={[
-          { label: "Indicador", w: "22%" }, { label: "Sentido", w: "7%", center: true }, { label: "Meta", w: "9%", right: true },
+          { label: "Indicador", w: "22%" }, { label: "Tendencia", w: "8%", center: true }, { label: "Meta", w: "9%", right: true },
           { label: "Actual", w: "9%", right: true }, { label: "Estado", w: "13%" }, { label: "Detalle" },
         ]}
       >
@@ -97,7 +102,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
           return (
             <tr key={f.clave}>
               <Td>{f.nombre}</Td>
-              <Td center><Sentido s={f.sentido} /></Td>
+              <Td center><TendenciaMarca t={tendenciaDe(f, previo?.valores[f.clave])} f={f} previo={previo ?? null} /></Td>
               <Td right>{f.meta}</Td>
               <Td right><b>{f.actual}</b></Td>
               <Td nowrap>
@@ -246,14 +251,32 @@ function ProyectoAtasco({ a }: { a: AtascoFila }) {
 }
 
 /** Sentido del indicador como flecha gráfica: hacia arriba = mientras más, mejor; hacia abajo = mientras menos, mejor. */
-function Sentido({ s }: { s: "↑" | "↓" }) {
-  const arriba = s === "↑";
+/**
+ * Tendencia del indicador contra la reunión cerrada anterior: flecha hacia arriba si subió, hacia abajo si bajó, círculo
+ * amarillo si quedó igual. El color dice si el cambio es bueno: verde / rojo según el sentido del indicador (en las VPA
+ * Actions atrasadas, bajar es bueno y sale verde). Sin reunión anterior o sin dato, un guion.
+ */
+function TendenciaMarca({ t, f, previo }: { t: Tendencia | null; f: Pick<IndicadorFila, "actual">; previo: ReunionPrevia | null }) {
+  if (!t) {
+    return <span style={{ color: INK_MUTED }} title={previo ? "Sin dato para comparar con la reunión anterior" : "Aún no hay una reunión cerrada anterior con la que comparar"}>—</span>;
+  }
+  const cuando = previo ? ` · reunión del ${fmtDiaMesAnio(parseYMD(previo.fecha))}` : "";
+  if (t.dir === "igual") {
+    return (
+      <span title={`Igual que antes (${t.previo})${cuando}`} aria-label="Igual que la reunión anterior"
+        className="inline-flex items-center justify-center align-middle" style={{ width: 22, height: 22 }}>
+        <span aria-hidden style={{ width: 13, height: 13, borderRadius: "50%", background: "#f7cf3d", border: "1px solid #e0b420", boxSizing: "border-box", display: "block" }} />
+      </span>
+    );
+  }
+  const color = t.favorable ? GOOD : CRITICAL;
+  const sube = t.dir === "sube";
   return (
-    <span title={arriba ? "Mayor es mejor" : "Menor es mejor"} aria-label={arriba ? "Mayor es mejor" : "Menor es mejor"}
+    <span title={`${sube ? "Subió" : "Bajó"}: ${t.previo} → ${f.actual}${cuando}`} aria-label={sube ? "Subió" : "Bajó"}
       className="inline-flex items-center justify-center rounded-full align-middle"
-      style={{ width: 22, height: 22, background: "#e8f0fb", color: AZUL, border: `1px solid ${AZUL}33` }}>
-      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden style={{ transform: arriba ? undefined : "rotate(180deg)" }}>
-        <path d="M8 1.5 14 8.2H10V14.5H6V8.2H2Z" fill="currentColor" />
+      style={{ width: 22, height: 22, background: `${color}1f`, color, border: `1.5px solid ${color}` }}>
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden style={{ transform: sube ? undefined : "rotate(180deg)" }}>
+        <path d="M8 2 13.5 8.5H9.7V14H6.3V8.5H2.5Z" fill="currentColor" />
       </svg>
     </span>
   );
