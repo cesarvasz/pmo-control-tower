@@ -10,7 +10,8 @@
 //  · Cada fila escrita a mano se «Completa» (sale de la lista desde hoy; los días anteriores la siguen mostrando)
 //    o se «Elimina» (se borra del todo). La sección «Completados» se quitó el 2026-12-03.
 //  · Atascos automáticos: no se completan ni se eliminan (salen solos); con «Editar» se escribe su Plan de Acción.
-// Imprimir / PDF: la hoja sale en A4 horizontal (globals.css, @page reunion-diaria), sin los controles.
+// Imprimir / PDF: como el Status Card, se monta una copia estática A4 vertical fuera de pantalla (HojaImpresionReunion) que es
+// la única que se imprime, en UNA sola página (se reduce sola si hace falta: lib/reunionImpresion.ts), sin los controles.
 // Toda la lógica está en lib/reunionDiaria.ts; lo que se escribe se guarda vía /api/reunion-diaria.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +31,7 @@ import Modal from "@/components/Modal";
 import InformeReunionHoja from "@/components/reunion/InformeReunionHoja";
 import FilaReunionModal from "@/components/reunion/FilaReunionModal";
 import PlanAtascoModal from "@/components/reunion/PlanAtascoModal";
+import HojaImpresionReunion from "@/components/reunion/HojaImpresionReunion";
 
 interface Cerrada { fecha: string; cerradaAt: string | null; cerradaPor: string | null }
 interface EstadoServidor {
@@ -101,6 +103,12 @@ function tomarRoi(): Promise<number> {
 const horaDe = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit" }) : "");
 
 function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; refresh: () => Promise<void>; cargandoDatos: boolean }) {
+  // Activa las reglas de impresión (globals.css) solo con esta página montada.
+  useEffect(() => {
+    document.documentElement.classList.add("print-reunion");
+    return () => document.documentElement.classList.remove("print-reunion");
+  }, []);
+
   const [hoy] = useState(() => today());
   const hoyStr = ymd(hoy);
   const [fecha, setFecha] = useState(hoyStr);
@@ -168,6 +176,8 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
     ? { ...base, informa: informaHoy.nombre, informaCubreA: informaHoy.cubreA, buenasNoticias: bn } : null;
   const foto = srv?.dia?.informe ?? null;
   const mostrado = enVivo && !verFoto ? informeVivo : foto;
+  const piePagina = srv && (!enVivo || verFoto) && srv.dia?.cerradaAt
+    ? `Reunión cerrada a las ${horaDe(srv.dia.cerradaAt)}${srv.dia.cerradaPor ? ` por ${srv.dia.cerradaPor}` : ""}.` : undefined;
   const editable = !!srv?.puedeEditar && enVivo && !verFoto;
 
   const opciones = useMemo(() => opcionesDeEnlace(data), [data]);
@@ -316,6 +326,8 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
         </div>
       )}
 
+      {/* La hoja de pantalla no se imprime: lo que sale en el PDF es la copia A4 de HojaImpresionReunion. */}
+      <div className="print:hidden">
       {cargaErr ? <ErrorBox msg={cargaErr} />
         : !srv ? <Loader />
         : !mostrado ? (
@@ -325,7 +337,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
         ) : (
           <InformeReunionHoja
             informe={mostrado}
-            pie={!enVivo || verFoto ? (srv.dia?.cerradaAt ? `Reunión cerrada a las ${horaDe(srv.dia.cerradaAt)}${srv.dia.cerradaPor ? ` por ${srv.dia.cerradaPor}` : ""}.` : undefined) : undefined}
+            pie={piePagina}
             edicion={editable ? {
               ocupado,
               informa: (
@@ -363,6 +375,8 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
             } : undefined}
           />
         )}
+      </div>
+      {mostrado && srv && <HojaImpresionReunion informe={mostrado} pie={piePagina} />}
 
       {enVivo && srv && !srv.puedeEditar && (
         <div className="mt-3 text-center text-[0.75rem] text-[var(--text-muted)] print:hidden">

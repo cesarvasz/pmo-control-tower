@@ -408,15 +408,30 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
   }
 }
 
-/* ── Reunión Diaria (/reunion-diaria): la hoja del informe se imprime en A4
-   horizontal con margen chico; puede ocupar más de una hoja. Cada tabla
-   procura no partirse y ninguna fila se corta a la mitad. La barra de
-   controles y los botones de edición llevan print:hidden. */
-@page reunion-diaria { size: A4 landscape; margin: 9mm; }
+/* ── Impresión de la Reunión Diaria (/reunion-diaria): mismo método que el Status
+   Card. La página monta una copia estática A4 VERTICAL (210×297 mm) fuera de
+   pantalla (.reunion-print-sheet, HojaImpresionReunion) y al imprimir queda
+   como única visible, con @page A4 vertical sin margen (el margen de 8 mm es
+   interno). El contenido se ajusta solo a una página (lib/reunionImpresion.ts:
+   scale + ancho compensado). La hoja de la pantalla lleva print:hidden. Se
+   activa con la clase print-reunion que la página pone en <html> mientras
+   está montada. */
+.reunion-print-sheet { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+.reunion-print-pagina { width: 210mm; height: 297mm; padding: 8mm; box-sizing: border-box; overflow: hidden; background: #fff; }
+.reunion-print-contenido { width: 194mm; transform-origin: top left; }
+/* La hoja del informe, sin su aspecto de tarjeta, con la letra de impresión. */
+.reunion-print-sheet .reunion-hoja {
+  max-width: none; width: 100%; margin: 0; padding: 0; border-radius: 0; box-shadow: none; font-size: 11px !important;
+}
+.reunion-print-sheet .reunion-hoja tr { break-inside: avoid; }
+@page reunion-print { size: A4 portrait; margin: 0; }
 @media print {
-  .reunion-hoja { page: reunion-diaria; font-size: 11px !important; }
-  .reunion-hoja tr { break-inside: avoid; }
-  .reunion-hoja .reunion-bloque { break-inside: avoid-page; }
+  html.print-reunion,
+  html.print-reunion body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  html.print-reunion .reunion-print-sheet {
+    position: static !important; left: auto !important; top: auto !important; display: block !important;
+  }
+  html.print-reunion .reunion-print-pagina { page: reunion-print; break-inside: avoid; }
 }
 
 /* ── Pestaña "Clonación de Files" (ROI): tipografía más grande para lectura

@@ -89,7 +89,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
         titulo="Indicadores críticos PMO"
         columnas={[
           { label: "Indicador", w: "22%" }, { label: "Sentido", w: "7%", center: true }, { label: "Meta", w: "9%", right: true },
-          { label: "Actual", w: "9%", right: true }, { label: "Estado", w: "11%" }, { label: "Detalle" },
+          { label: "Actual", w: "9%", right: true }, { label: "Estado", w: "13%" }, { label: "Detalle" },
         ]}
       >
         {informe.indicadores.map((f) => {
@@ -100,7 +100,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
               <Td center><Sentido s={f.sentido} /></Td>
               <Td right>{f.meta}</Td>
               <Td right><b>{f.actual}</b></Td>
-              <Td>
+              <Td nowrap>
                 {f.estado && txt ? (
                   <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: COLOR_ESTADO[f.estado] }}>
                     <span aria-hidden style={{ fontSize: 13 }}>●</span>{txt}
@@ -121,7 +121,7 @@ export default function InformeReunionHoja({ informe, edicion, pie }: { informe:
         titulo="Prioridades"
         columnas={[
           { label: "Proyecto / Prioridad", sub: "Entregables atrasados", w: "27%" }, { label: "PM", w: "12%" },
-          { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" }, { label: "% Avance", w: "8%", right: true }, { label: "Estado", w: "10%" },
+          { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" }, { label: "% Avance", w: "8%", right: true }, { label: "Estado", w: "12%" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("prioridad"))}
@@ -384,10 +384,10 @@ function Tabla({ titulo, columnas, children, conAcciones, onAgregar, textoAgrega
   );
 }
 
-function Td({ children, center, right, muted, title }: { children?: ReactNode; center?: boolean; right?: boolean; muted?: boolean; title?: string }) {
+function Td({ children, center, right, muted, title, nowrap }: { children?: ReactNode; center?: boolean; right?: boolean; muted?: boolean; title?: string; nowrap?: boolean }) {
   return (
     <td className="px-2 py-1.5 align-top" title={title}
-      style={{ border: `1px solid ${LINEA}`, textAlign: center ? "center" : right ? "right" : "left", color: muted ? INK_SEC : undefined, overflowWrap: "anywhere" }}>
+      style={{ border: `1px solid ${LINEA}`, textAlign: center ? "center" : right ? "right" : "left", color: muted ? INK_SEC : undefined, overflowWrap: "anywhere", whiteSpace: nowrap ? "nowrap" : undefined }}>
       {children}
     </td>
   );
