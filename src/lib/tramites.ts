@@ -1737,8 +1737,8 @@ export function serieAhorroDucafast(
     }));
 }
 
-// ── Excepción AGUNSA: beneficio por la baja de tiempos desde el 7 de noviembre ──────────────────
-// Para este único cliente el beneficio NO es «con vs. sin Ducafast»: desde el 7-nov-2026 sus Files tardan
+// ── Excepción AGUNSA: beneficio por la baja de tiempos desde el 7 de diciembre ──────────────────
+// Para este único cliente el beneficio NO es «con vs. sin Ducafast»: desde el 7-dic-2026 sus Files tardan
 // menos, y el beneficio es lo que se habría pagado por esos Files al costo por File de ANTES de esa fecha,
 // menos lo que de verdad costaron. Solo cuenta T0–T3 (Solicitud → Pre-DUCA); si el File pasó por Ducafast
 // lleva además el costo de sus licencias.
@@ -1751,7 +1751,7 @@ export function serieAhorroDucafast(
 export const EXCEPCION_AGUNSA = {
   cliente: "AGUNSA GUATEMALA, S. A.",
   /** Primer día «después»: los Files creados desde esta fecha (hora local) son los de la baja. */
-  corte: new Date(2026, 10, 7),
+  corte: new Date(2026, 11, 7),
   alcance: TRAMO_T13,
 };
 
@@ -1843,7 +1843,7 @@ function grupoAgunsa(exps: Expediente[], tarifa: number, reloj: RelojAgunsa): Gr
 }
 
 /**
- * Beneficio de AGUNSA: `antes` son sus Files creados antes del 7-nov-2026 y `despues` los creados desde ese día
+ * Beneficio de AGUNSA: `antes` son sus Files creados antes del 7-dic-2026 y `despues` los creados desde ese día
  * (ya con los filtros del reporte; `antes` normalmente sin el filtro de meses, que es su referencia fija).
  */
 export function beneficioAgunsa(

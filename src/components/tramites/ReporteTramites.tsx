@@ -208,7 +208,7 @@ export default function ReporteTramites({ rows, clonacion }: {
     [registrosClon, tarifa, clonacion.error],
   );
   // Excepción AGUNSA: con el filtro de Cliente en ese único cliente, su beneficio es la baja del costo por File
-  // desde el 7 de nov (T0–T3) — ver beneficioAgunsa en lib/tramites.ts. «Antes» ignora el filtro de meses: es la referencia fija.
+  // desde el 7 de dic (T0–T3) — ver beneficioAgunsa en lib/tramites.ts. «Antes» ignora el filtro de meses: es la referencia fija.
   const esAgunsa = filtroEsAgunsa(f.clientes);
   const relojAg = useMemo(() => (esAgunsa ? relojAgunsa(todos) : null), [esAgunsa, todos]);
   const beneficioAg = useMemo(

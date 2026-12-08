@@ -84,7 +84,7 @@ function TileGrupo({ titulo, color, files, total, medidos, porFile, tarifa }: {
 const horasTxt = (h: number | null) => (h == null ? "—" : `${h.toLocaleString("es-GT", { maximumFractionDigits: 1 })} h`);
 const colorDe = (n: number, disponible = true) => (!disponible ? "var(--text-muted)" : n >= 0 ? "var(--ok)" : "var(--bad)");
 
-/** Excepción AGUNSA: costo por File de T0–T3 antes y desde el 7 de noviembre, y lo que se ahorró. */
+/** Excepción AGUNSA: costo por File de T0–T3 antes y desde el 7 de diciembre, y lo que se ahorró. */
 function DetalleAgunsa({ b, tarifa }: { b: BeneficioAgunsa; tarifa: number }) {
   const { antes, despues } = b;
   const fila = (etiqueta: string, a: React.ReactNode, d: React.ReactNode, dif?: React.ReactNode) => (
@@ -98,15 +98,15 @@ function DetalleAgunsa({ b, tarifa }: { b: BeneficioAgunsa; tarifa: number }) {
   return (
     <div>
       <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-        AGUNSA GUATEMALA · tiempos T0–T3 · antes vs. desde el 7 de nov 2026
+        AGUNSA GUATEMALA · tiempos T0–T3 · antes vs. desde el 7 de dic 2026
       </div>
       <div className="table-wrap">
         <table className="pmo">
           <thead>
             <tr>
               <th></th>
-              <th style={{ textAlign: "right", color: COLOR_SIN }}>Antes del 7 nov</th>
-              <th style={{ textAlign: "right", color: COLOR_CON }}>Desde el 7 nov</th>
+              <th style={{ textAlign: "right", color: COLOR_SIN }}>Antes del 7 dic</th>
+              <th style={{ textAlign: "right", color: COLOR_CON }}>Desde el 7 dic</th>
               <th style={{ textAlign: "right" }}>Diferencia</th>
             </tr>
           </thead>
@@ -131,8 +131,8 @@ function DetalleAgunsa({ b, tarifa }: { b: BeneficioAgunsa; tarifa: number }) {
       </div>
       <p className="mt-2 text-[0.74rem] leading-relaxed text-[var(--text-muted)]">
         {b.disponible
-          ? <>Beneficio = Files desde el 7 nov × (costo por File antes − costo por File desde el 7 nov) = {num(despues.n)} × {usd(b.ahorroPorFile)}: lo que se habría pagado por esos Files al costo de antes, menos lo que costaron. </>
-          : <>Faltan Files antes o desde el 7 de nov (con tiempo medido) para comparar. </>}
+          ? <>Beneficio = Files desde el 7 dic × (costo por File antes − costo por File desde el 7 dic) = {num(despues.n)} × {usd(b.ahorroPorFile)}: lo que se habría pagado por esos Files al costo de antes, menos lo que costaron. </>
+          : <>Faltan Files antes o desde el 7 de dic (con tiempo medido) para comparar. </>}
         Cuenta solo T0 (Solicitud → Creado), T1, T2 y T3, con horas × ${tarifa}/h; los Files con Ducafast suman el costo de sus licencias.
         El periodo «antes» no responde al filtro de meses.
         {(antes.sinSolicitud > 0 || despues.sinSolicitud > 0) && <> Files sin Solicitud medible (se midieron desde Creado, sin T0): {num(antes.sinSolicitud)} antes y {num(despues.sinSolicitud)} después.</>}
@@ -152,7 +152,7 @@ export default function ResumenDucafast({ periodo, filesCon, filesSin, ahorro, t
   filesSin: number;
   ahorro: AhorroDucafast;
   tarifa: number;
-  /** Excepción AGUNSA (filtro de Cliente = AGUNSA): su beneficio es la baja de costo por File desde el 7 de nov. */
+  /** Excepción AGUNSA (filtro de Cliente = AGUNSA): su beneficio es la baja de costo por File desde el 7 de dic. */
   agunsa?: BeneficioAgunsa | null;
 }) {
   const [detalle, setDetalle] = useState(false);
@@ -183,14 +183,14 @@ export default function ResumenDucafast({ periodo, filesCon, filesSin, ahorro, t
         <TileGrupo titulo="Sin Ducafast" color={COLOR_SIN} files={filesSin} total={total}
           medidos={ahorro.filesSinDucafast} porFile={ahorro.costoPorFileSinDucafast} tarifa={tarifa} />
         <Tile onClick={() => setDetalle((v) => !v)} activo={detalle}
-          tip={agunsa ? (agunsa.disponible ? `AGUNSA: ${num(agunsa.despues.n)} Files desde el 7 nov × (${usd(agunsa.antes.porFile)} − ${usd(agunsa.despues.porFile)}) = ${usd(agunsa.ahorro)}` : undefined) : ahorro.disponible ? `${num(ahorro.filesConDucafast)} Files con Ducafast × (${usd(ahorro.costoPorFileSinDucafast)} − ${usd(ahorro.costoPorFileConDucafast)}) = ${usd(ahorro.ahorro)}` : undefined}>
+          tip={agunsa ? (agunsa.disponible ? `AGUNSA: ${num(agunsa.despues.n)} Files desde el 7 dic × (${usd(agunsa.antes.porFile)} − ${usd(agunsa.despues.porFile)}) = ${usd(agunsa.ahorro)}` : undefined) : ahorro.disponible ? `${num(ahorro.filesConDucafast)} Files con Ducafast × (${usd(ahorro.costoPorFileSinDucafast)} − ${usd(ahorro.costoPorFileConDucafast)}) = ${usd(ahorro.ahorro)}` : undefined}>
           <Etiqueta>
             Beneficio Ducafast
             <span className="ml-auto normal-case tracking-normal text-[var(--accent-light)]">{detalle ? "▴" : "▾"}</span>
           </Etiqueta>
           {agunsa ? (<>
             <Grande color={colorDe(agunsa.ahorro, agunsa.disponible)}>{agunsa.disponible ? usdCorto(agunsa.ahorro) : "—"}</Grande>
-            <Sub>{agunsa.disponible ? `${usd(agunsa.ahorroPorFile)} menos por File que antes del 7 nov` : "Faltan Files antes o desde el 7 nov para comparar"}</Sub>
+            <Sub>{agunsa.disponible ? `${usd(agunsa.ahorroPorFile)} menos por File que antes del 7 dic` : "Faltan Files antes o desde el 7 dic para comparar"}</Sub>
           </>) : (<>
             <Grande color={!ahorro.disponible ? "var(--text-muted)" : ahorro.ahorro >= 0 ? "var(--ok)" : "var(--bad)"}>
               {ahorro.disponible ? usdCorto(ahorro.ahorro) : "—"}

@@ -1602,7 +1602,7 @@ describe("mesPorDefecto", () => {
   });
 });
 
-describe("Excepción AGUNSA (T0–T3 antes y después del 7-nov-2026)", () => {
+describe("Excepción AGUNSA (T0–T3 antes y después del 7-dic-2026)", () => {
   const CLI = EXCEPCION_AGUNSA.cliente;
   // Cada File con su propio Usuario y Analista: así nadie reparte su reloj entre Files.
   const ag = (file: string, u: string, o: Partial<RoiRow>) => fila({
@@ -1616,9 +1616,9 @@ describe("Excepción AGUNSA (T0–T3 antes y después del 7-nov-2026)", () => {
   });
   // Lunes 9 de nov (después). Solicitud = Creado (T0 = 0) y T1–T3 = 3 h → $18; con Ducafast suma sus licencias.
   const despues = (file: string, u: string, o: Partial<RoiRow> = {}) => ag(file, u, {
-    Solicitud: "2026-11-09T08:00:00", Creado: "2026-11-09T08:00:00", DPR: "2026-11-09T09:00:00",
-    Clasificacion_exacta: "2026-11-09T10:00:00", Creacion_Pre_DUCA: "2026-11-09T11:00:00",
-    Revision_Analista: "2026-11-09T12:00:00", Solicitar_firma_def: "2026-11-09T13:00:00", ...o,
+    Solicitud: "2026-12-14T08:00:00", Creado: "2026-12-14T08:00:00", DPR: "2026-12-14T09:00:00",
+    Clasificacion_exacta: "2026-12-14T10:00:00", Creacion_Pre_DUCA: "2026-12-14T11:00:00",
+    Revision_Analista: "2026-12-14T12:00:00", Solicitar_firma_def: "2026-12-14T13:00:00", ...o,
   });
   const exps = construirExpedientes([
     antes, despues("D1", "U2"),
@@ -1644,7 +1644,7 @@ describe("Excepción AGUNSA (T0–T3 antes y después del 7-nov-2026)", () => {
   it("conT0 deja igual al File sin Solicitud o con la Solicitud invertida", () => {
     const sin = construirExpedientes([ag("S", "U9", { Solicitud: undefined })])[0];
     expect(conT0(sin)).toBe(sin);
-    const inv = construirExpedientes([ag("I", "U9", { Solicitud: "2026-11-09T12:00:00", Creado: "2026-11-09T09:00:00" })])[0];
+    const inv = construirExpedientes([ag("I", "U9", { Solicitud: "2026-12-14T12:00:00", Creado: "2026-12-14T09:00:00" })])[0];
     expect(inv.t0Invertido).toBe(true);
     expect(conT0(inv)).toBe(inv);
   });
@@ -1678,9 +1678,9 @@ describe("Excepción AGUNSA (T0–T3 antes y después del 7-nov-2026)", () => {
     expect(beneficioAgunsa(exps, [por("A1")], r, 6)).toMatchObject({ disponible: false, ahorro: 0 });
   });
 
-  it("el corte es el 7 de noviembre: ese día ya es «después»", () => {
+  it("el corte es el 7 de diciembre: ese día ya es «después»", () => {
     const dia7 = construirExpedientes([despues("S7", "U8", {
-      Solicitud: "2026-11-07T08:00:00", Creado: "2026-11-07T08:00:00",
+      Solicitud: "2026-12-07T08:00:00", Creado: "2026-12-07T08:00:00",
     })]);
     const r = relojAgunsa(dia7);
     expect(beneficioAgunsa(dia7, [], r, 6).antes.n).toBe(0);
@@ -1695,7 +1695,7 @@ describe("Excepción AGUNSA (T0–T3 antes y después del 7-nov-2026)", () => {
   });
 
   it("no toca a otros clientes: sus Files no se mueven ni entran", () => {
-    const otro = construirExpedientes([fila({ c807_file: "O", Cliente: "OTRO", Solicitud: "2026-11-09T07:00:00", Creado: "2026-11-09T08:00:00" })]);
+    const otro = construirExpedientes([fila({ c807_file: "O", Cliente: "OTRO", Solicitud: "2026-12-14T07:00:00", Creado: "2026-12-14T08:00:00" })]);
     const r = relojAgunsa(otro);
     expect(r.conT0.size).toBe(0);
     expect(beneficioAgunsa([], otro, r, 6).despues.n).toBe(0);
