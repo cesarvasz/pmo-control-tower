@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { nombreDeRotacion, diaDeBuenasNoticias, listaDeSemanas, nombreVisibleHoy } from "@/lib/buenasNoticias";
+import {
+  BACKUPS_REUNION_DIARIA, NOMBRES_BUENAS_NOTICIAS, nombreDeRotacion, diaDeBuenasNoticias, listaDeSemanas, nombreVisibleHoy,
+} from "@/lib/buenasNoticias";
 
 const d = (y: number, m: number, dd: number) => new Date(y, m - 1, dd);
 
@@ -12,6 +14,16 @@ describe("rotación de buenas noticias", () => {
   it("lunes con asueto: pasa al martes", () => {
     expect(diaDeBuenasNoticias(d(2026, 11, 2)).getDate()).toBe(2);   // 1-nov es domingo; el lunes 2 es normal
     expect(diaDeBuenasNoticias(d(2026, 6, 29))).toEqual(d(2026, 6, 30)); // Día del Ejército, lunes
+  });
+});
+
+describe("backups de la Reunión Diaria", () => {
+  it("JC Rodas es opción de backup pero no entra en la rotación", () => {
+    expect(BACKUPS_REUNION_DIARIA).toContain("JC Rodas");
+    expect(NOMBRES_BUENAS_NOTICIAS as readonly string[]).not.toContain("JC Rodas");
+    // la rotación sigue de a 4: nunca le toca la semana
+    const semanas = Array.from({ length: 12 }, (_, i) => nombreDeRotacion(d(2026, 11, 16 + 7 * i)));
+    expect(semanas).not.toContain("JC Rodas");
   });
 });
 

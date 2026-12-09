@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/context/DataContext";
 import { authedFetch } from "@/lib/api";
 import { fmtDateWithWeekday, mondayOfWeek, parseYMD, today, ymd } from "@/lib/business";
-import { asignacionDeSemana, NOMBRES_BUENAS_NOTICIAS } from "@/lib/buenasNoticias";
+import { asignacionDeSemana, BACKUPS_REUNION_DIARIA } from "@/lib/buenasNoticias";
 import {
   armarInforme, boardDeAtascoAuto, diasDeLaSemana, fmtDiaMesAnio, opcionesDeEnlace, principalDe, quienInforma,
   type AtascoFila, type DatosPorTipo, type InformeReunion, type PlanesAtasco, type ReunionDia, type ReunionItem, type TipoItem,
@@ -469,7 +469,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
                       aria-label={`Quién informa el ${fmtDateWithWeekday(dd.dia)}`}
                     >
                       <option value={titular}>{titular} (le toca)</option>
-                      {NOMBRES_BUENAS_NOTICIAS.filter((n) => n !== titular).map((n) => <option key={n} value={n}>{n} · backup</option>)}
+                      {BACKUPS_REUNION_DIARIA.filter((n) => n !== titular).map((n) => <option key={n} value={n}>{n} · backup</option>)}
                     </select>
                   )}
                 </div>

@@ -7,6 +7,10 @@ import { mondayOfWeek, ymd } from "@/lib/business";
 
 export const NOMBRES_BUENAS_NOTICIAS = ["Cesar Vasquez", "Daniela Alvarez", "David Guzman", "Luis Aguilar"] as const;
 
+/** A quién se puede elegir como backup de «Quien lo informa» en la Reunión Diaria: los de la rotación y, además, JC Rodas, que NO
+ *  está en la rotación (nunca le toca la semana; solo cubre un día si se le elige). La rotación sigue siendo NOMBRES_BUENAS_NOTICIAS. */
+export const BACKUPS_REUNION_DIARIA = [...NOMBRES_BUENAS_NOTICIAS, "JC Rodas"] as const;
+
 /** Lunes de la primera asignación (índice 0 de la rotación). */
 const ANCLA = new Date(2026, 10, 16);
 /** Semanas que lista el popup: la actual y las 8 siguientes. */
