@@ -937,6 +937,7 @@ export type Database = {
           actualizado_at: string
           archivada_at: string | null
           categoria: string
+          clase: string | null
           creado_at: string
           creado_por: string | null
           definicion: Json
@@ -950,6 +951,7 @@ export type Database = {
           actualizado_at?: string
           archivada_at?: string | null
           categoria?: string
+          clase?: string | null
           creado_at?: string
           creado_por?: string | null
           definicion?: Json
@@ -963,6 +965,7 @@ export type Database = {
           actualizado_at?: string
           archivada_at?: string | null
           categoria?: string
+          clase?: string | null
           creado_at?: string
           creado_por?: string | null
           definicion?: Json
@@ -1602,6 +1605,7 @@ export type Database = {
           creado_at: string
           creado_por: string | null
           descripcion: string | null
+          desde_iniciativa: string | null
           id: string
           monday_board_id: string | null
           nombre: string
@@ -1616,6 +1620,7 @@ export type Database = {
           creado_at?: string
           creado_por?: string | null
           descripcion?: string | null
+          desde_iniciativa?: string | null
           id?: string
           monday_board_id?: string | null
           nombre: string
@@ -1630,6 +1635,7 @@ export type Database = {
           creado_at?: string
           creado_por?: string | null
           descripcion?: string | null
+          desde_iniciativa?: string | null
           id?: string
           monday_board_id?: string | null
           nombre?: string

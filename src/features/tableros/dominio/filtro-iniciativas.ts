@@ -3,11 +3,11 @@
 // antes cada iniciativa a textos (IniParaFiltro) con los valores de sus columnas, y aquí solo se decide si pasa. La
 // búsqueda no distingue mayúsculas ni tildes (ver contieneTexto).
 
-import { claseDeAprobacion } from "@/lib/ini";
+import { esStatusAprobada } from "@/lib/ini";
 import { contieneTexto } from "./personas";
 
 // ── Grupos de la lista (por etapa del Status) ────────────────────────────────
-// «Nueva Iniciativa» junta New, Meeting 1 y Meeting 2; «Aprobadas», todas las PM "A"/"B"/"C"; «Plan Futuro» tiene clave
+// «Nueva Iniciativa» junta New, Meeting 1 y Meeting 2; «Aprobadas», todas las aprobadas (PM "A"/"B"/"C" y las que aún no tienen Clase); «Plan Futuro» tiene clave
 // propia (para el filtro por defecto); las demás etapas son un grupo cada una, con su texto como clave; sin status = GRUPO_SIN_STATUS.
 
 export const GRUPO_NUEVA = "nueva-iniciativa";
@@ -21,7 +21,7 @@ const clave = (s: string) => s.trim().toLowerCase();
 export function grupoDeEtapa(etapa: string): string {
   if (!etapa.trim()) return GRUPO_SIN_STATUS;
   if (PRIMERAS.includes(clave(etapa))) return GRUPO_NUEVA;
-  if (claseDeAprobacion(etapa)) return GRUPO_APROBADAS;
+  if (esStatusAprobada(etapa)) return GRUPO_APROBADAS;
   if (clave(etapa) === "plan futuro") return GRUPO_PLAN_FUTURO;
   return etapa;
 }

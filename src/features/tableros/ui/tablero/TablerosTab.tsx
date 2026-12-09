@@ -16,11 +16,21 @@ import type { PlantillaResumen } from "../../datos/plantillas";
 const URL_API = "/api/tableros/tableros";
 const fmtFecha = (iso: string) => new Date(iso).toLocaleDateString("es-GT", { day: "2-digit", month: "short", year: "numeric" });
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** El tablero que pide la URL (?abrir=<id>), si hay uno válido. En el servidor no hay URL: null (la pestaña se pinta después de cargar la sesión, en el cliente). */
+function idDeEnlace(): string | null {
+  if (typeof window === "undefined") return null;
+  const id = new URLSearchParams(window.location.search).get("abrir");
+  return id && UUID_RE.test(id) ? id : null;
+}
+
 export default function TablerosTab() {
   const { me } = useMe();
   const puedeCrear = tieneAccionTableros(me?.permissions, "tableros_crear");
   const { data, error, recargar } = useCarga<{ tableros: TableroResumen[] }>(URL_API);
-  const [abierto, setAbierto] = useState<string | null>(null);
+  // Un enlace /tableros?abrir=<id> (p. ej. desde «Datos faltantes» de Aprobadas) abre ese tablero directo.
+  const [abierto, setAbierto] = useState<string | null>(() => idDeEnlace());
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState("");
   const [codigo, setCodigo] = useState("");

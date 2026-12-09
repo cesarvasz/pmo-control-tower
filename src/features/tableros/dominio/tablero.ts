@@ -21,6 +21,8 @@ export interface Tablero {
   mondayBoardId: string | null;
   /** Convivencia con Monday (Fase 5): cada hora se trae lo de Monday y sus datos no se editan aquí. */
   sincronizaMonday?: boolean;
+  /** Ini ID (IN-161) de la Iniciativa aprobada de la que nació este proyecto; null si no nació de una. Solo estos proyectos nacidos en la app cuentan en las métricas. */
+  desdeIniciativa?: string | null;
   actualizadoAt: string;
 }
 

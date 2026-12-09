@@ -1,16 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { buscarEtiqueta, cierreAutomaticoEspera, fechaValida, momentoDeAccion, planCambiarFechaPlanFuturo, planCompletar, recordatorioPlanFuturo, siguientesDe, statusDeSiguiente } from "./acciones-iniciativa";
+import { buscarEtiqueta, cierreAutomaticoEspera, fechaValida, momentoDeAccion, planCambiarFechaPlanFuturo, planClasificar, planCompletar, recordatorioPlanFuturo, siguientesDe, statusDeSiguiente } from "./acciones-iniciativa";
 
 describe("statusDeSiguiente", () => {
   it("a qué etapa (Status) pasa cada siguiente acción", () => {
     expect(statusDeSiguiente("Meeting 2")).toBe("Meeting 1");
     expect(statusDeSiguiente("Plan Futuro")).toBe("Plan Futuro");
     expect(statusDeSiguiente("Sin Beneficio Definido")).toBe("Sin Valor Def");
-    expect(statusDeSiguiente("Aprobada", "B")).toBe('PM "B"');
+    expect(statusDeSiguiente("Aprobada")).toBe("Aprobada");
   });
 
-  it("Aprobada sin Clase no tiene etapa", () => {
-    expect(statusDeSiguiente("Aprobada")).toBeNull();
+  it("Aprobada ya no lleva Clase: queda «Aprobada» hasta que un Admin la asigne", () => {
+    expect(statusDeSiguiente("Aprobada")).toBe("Aprobada");
+  });
+});
+
+describe("planClasificar (pestaña Aprobadas)", () => {
+  it("una aprobada sin Clase pasa a PM \"X\"", () => {
+    expect(planClasificar({ statusActual: "Aprobada", clase: "B" })).toEqual({ ok: true, statusTexto: 'PM "B"', clase: "B" });
+    expect(planClasificar({ statusActual: "aprobada ", clase: "A" })).toMatchObject({ ok: true, statusTexto: 'PM "A"' });
+  });
+  it("también se corrige la Clase de una ya clasificada", () => {
+    expect(planClasificar({ statusActual: 'PM "A"', clase: "C" })).toEqual({ ok: true, statusTexto: 'PM "C"', clase: "C" });
+  });
+  it("solo si está aprobada, y con una Clase válida", () => {
+    expect(planClasificar({ statusActual: "Meeting 1", clase: "A" })).toMatchObject({ ok: false, error: expect.stringMatching(/aprobada/) });
+    expect(planClasificar({ statusActual: null, clase: "A" })).toMatchObject({ ok: false });
+    expect(planClasificar({ statusActual: "Aprobada", clase: "Z" })).toMatchObject({ ok: false, error: expect.stringMatching(/Clase/) });
+    expect(planClasificar({ statusActual: "Aprobada", clase: undefined })).toMatchObject({ ok: false });
   });
 });
 
@@ -45,17 +61,14 @@ describe("planCompletar · Meeting 1", () => {
   const m1 = { accion: "Meeting 1" };
 
   it("New + una siguiente acción: dice a qué etapa pasa", () => {
-    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Meeting 2" })).toEqual({ ok: true, accion: "Meeting 1", statusTexto: "Meeting 1", siguiente: "Meeting 2", clase: null, fecha: null });
-    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Aprobada", clase: "C" })).toEqual({ ok: true, accion: "Meeting 1", statusTexto: 'PM "C"', siguiente: "Aprobada", clase: "C", fecha: null });
+    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Meeting 2" })).toEqual({ ok: true, accion: "Meeting 1", statusTexto: "Meeting 1", siguiente: "Meeting 2", fecha: null });
+    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Aprobada" })).toEqual({ ok: true, accion: "Meeting 1", statusTexto: "Aprobada", siguiente: "Aprobada", fecha: null });
   });
 
-  it("la Clase solo cuenta para Aprobada", () => {
-    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Sin Beneficio Definido", clase: "A" })).toMatchObject({ ok: true, clase: null });
-  });
-
-  it("Aprobada exige la Clase", () => {
-    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Aprobada" })).toMatchObject({ ok: false, error: expect.stringMatching(/Clase/) });
-    expect(planCompletar({ ...m1, statusActual: "New", siguiente: "Aprobada", clase: "Z" })).toMatchObject({ ok: false });
+  it("Aprobada ya no pide la Clase (la asigna un Admin después); si llega una, se ignora", () => {
+    const conClase = { ...m1, statusActual: "New", siguiente: "Aprobada", clase: "C" } as Parameters<typeof planCompletar>[0];
+    expect(planCompletar(conClase)).toMatchObject({ ok: true, statusTexto: "Aprobada" });
+    expect(planCompletar(conClase)).not.toHaveProperty("clase");
   });
 
   it("solo si la Meeting 1 sigue pendiente (status New)", () => {
@@ -72,21 +85,17 @@ describe("planCompletar · Meeting 2", () => {
   const m2 = { accion: "Meeting 2", statusActual: "Meeting 1" };
 
   it("estando en «Meeting 1» (falta la M2): pasa a la etapa de lo que se elija", () => {
-    expect(planCompletar({ ...m2, siguiente: "Plan Futuro", fecha: "2027-01-15" })).toEqual({ ok: true, accion: "Meeting 2", statusTexto: "Plan Futuro", siguiente: "Plan Futuro", clase: null, fecha: "2027-01-15" });
+    expect(planCompletar({ ...m2, siguiente: "Plan Futuro", fecha: "2027-01-15" })).toEqual({ ok: true, accion: "Meeting 2", statusTexto: "Plan Futuro", siguiente: "Plan Futuro", fecha: "2027-01-15" });
     expect(planCompletar({ ...m2, siguiente: "Sin Beneficio Definido" })).toMatchObject({ ok: true, statusTexto: "Sin Valor Def" });
-    expect(planCompletar({ ...m2, siguiente: "Aprobada", clase: "A" })).toMatchObject({ ok: true, statusTexto: 'PM "A"', clase: "A" });
+    expect(planCompletar({ ...m2, siguiente: "Aprobada" })).toMatchObject({ ok: true, statusTexto: "Aprobada" });
   });
 
   it("no se ofrece la Meeting 2 otra vez", () => {
     expect(planCompletar({ ...m2, siguiente: "Meeting 2" })).toMatchObject({ ok: false, error: expect.stringMatching(/siguiente acción/) });
   });
 
-  it("Aprobada sigue pidiendo la Clase", () => {
-    expect(planCompletar({ ...m2, siguiente: "Aprobada" })).toMatchObject({ ok: false, error: expect.stringMatching(/Clase/) });
-  });
-
   it("también desde la etapa heredada «Meeting 2» (se hizo en Monday, falta elegir la siguiente acción)", () => {
-    expect(planCompletar({ ...m2, statusActual: "Meeting 2", siguiente: "Aprobada", clase: "B" })).toMatchObject({ ok: true, statusTexto: 'PM "B"' });
+    expect(planCompletar({ ...m2, statusActual: "Meeting 2", siguiente: "Aprobada" })).toMatchObject({ ok: true, statusTexto: "Aprobada" });
     expect(planCompletar({ ...m2, statusActual: "meeting 2", siguiente: "Sin Beneficio Definido" })).toMatchObject({ ok: true, statusTexto: "Sin Valor Def" });
     // La Meeting 1 no se completa desde «Meeting 2»
     expect(planCompletar({ accion: "Meeting 1", statusActual: "Meeting 2", siguiente: "Plan Futuro", fecha: "2027-01-15" })).toMatchObject({ ok: false });
@@ -145,13 +154,9 @@ describe("fechaValida", () => {
 describe("planCompletar · Plan Futuro", () => {
   const pf = { accion: "Plan Futuro", statusActual: "Plan Futuro" };
 
-  it("Sin Beneficio Definido → «Sin Valor Def»; Aprobada con Clase → PM \"X\"", () => {
-    expect(planCompletar({ ...pf, siguiente: "Sin Beneficio Definido" })).toEqual({ ok: true, accion: "Plan Futuro", statusTexto: "Sin Valor Def", siguiente: "Sin Beneficio Definido", clase: null, fecha: null });
-    expect(planCompletar({ ...pf, siguiente: "Aprobada", clase: "C" })).toMatchObject({ ok: true, statusTexto: 'PM "C"', clase: "C" });
-  });
-
-  it("Aprobada sigue pidiendo la Clase", () => {
-    expect(planCompletar({ ...pf, siguiente: "Aprobada" })).toMatchObject({ ok: false, error: expect.stringMatching(/Clase/) });
+  it("Sin Beneficio Definido → «Sin Valor Def»; Aprobada → «Aprobada» (sin Clase)", () => {
+    expect(planCompletar({ ...pf, siguiente: "Sin Beneficio Definido" })).toEqual({ ok: true, accion: "Plan Futuro", statusTexto: "Sin Valor Def", siguiente: "Sin Beneficio Definido", fecha: null });
+    expect(planCompletar({ ...pf, siguiente: "Aprobada" })).toMatchObject({ ok: true, statusTexto: "Aprobada" });
   });
 
   it("no se ofrece volver a las reuniones ni al Plan Futuro", () => {
@@ -160,7 +165,7 @@ describe("planCompletar · Plan Futuro", () => {
   });
 
   it("solo si sigue en Plan Futuro", () => {
-    expect(planCompletar({ ...pf, statusActual: "Meeting 1", siguiente: "Aprobada", clase: "A" })).toMatchObject({ ok: false, error: expect.stringMatching(/Plan Futuro ya no está pendiente/) });
+    expect(planCompletar({ ...pf, statusActual: "Meeting 1", siguiente: "Aprobada" })).toMatchObject({ ok: false, error: expect.stringMatching(/Plan Futuro ya no está pendiente/) });
     expect(planCompletar({ ...pf, statusActual: 'PM "A"', siguiente: "Sin Beneficio Definido" })).toMatchObject({ ok: false });
   });
 });
@@ -169,12 +174,11 @@ describe("planCompletar · Sin Beneficio Definido: Completar o Aprobada", () => 
   const sb = { accion: "Sin Beneficio Definido", statusActual: "Sin Valor Def" };
 
   it("«Completar» la cierra sin aprobar: el Status no cambia y no hay más acciones", () => {
-    expect(planCompletar({ ...sb, siguiente: "Completar" })).toEqual({ ok: true, accion: "Sin Beneficio Definido", statusTexto: null, siguiente: null, clase: null, fecha: null });
+    expect(planCompletar({ ...sb, siguiente: "Completar" })).toEqual({ ok: true, accion: "Sin Beneficio Definido", statusTexto: null, siguiente: null, fecha: null });
   });
 
-  it("Aprobada pide la Clase y pasa a PM «X»", () => {
-    expect(planCompletar({ ...sb, siguiente: "Aprobada", clase: "A" })).toMatchObject({ ok: true, statusTexto: 'PM "A"', siguiente: "Aprobada", clase: "A" });
-    expect(planCompletar({ ...sb, siguiente: "Aprobada" })).toMatchObject({ ok: false, error: expect.stringMatching(/Clase/) });
+  it("Aprobada pasa a «Aprobada» (sin Clase)", () => {
+    expect(planCompletar({ ...sb, siguiente: "Aprobada" })).toMatchObject({ ok: true, statusTexto: "Aprobada", siguiente: "Aprobada" });
   });
 
   it("no se ofrece nada más (ni reuniones ni Plan Futuro)", () => {

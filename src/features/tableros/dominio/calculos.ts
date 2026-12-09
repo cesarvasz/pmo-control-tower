@@ -9,6 +9,8 @@ import type { ConfigDropdown } from "./tipos-columna/dropdown";
 import type { ConfigFormula } from "./tipos-columna/formula";
 import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
+import { alertasDe } from "./alertas";
+import { timeline, type Rango } from "./tipos-columna/timeline";
 import { campoDeClaveEspejo } from "./directorio-campos";
 import { analizar, ErrorFormula, evaluar, hoyLocal, referencias, type Nodo, type ValorF } from "./formulas";
 import type { Columna, Elemento, Nivel, TableroCompleto } from "./tablero";
@@ -94,6 +96,13 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
 
   const nivelDe = (e: Elemento): Nivel => (e.parentId ? "sub" : "item");
   const valores = new Map<string, Record<string, unknown>>();
+  const elementoPorId = new Map(t.elementos.map((x) => [x.id, x]));
+  /** La columna de un rol en un nivel (la primera viva). */
+  const colDeRol = (nivel: Nivel, rol: string) => t.columnas.find((c) => c.nivel === nivel && c.rol === rol);
+  const planDe = (x: Elemento | undefined, nivel: Nivel): Rango | null => {
+    const c = colDeRol(nivel, "plan");
+    return x && c ? timeline.valor.validar(x.valores[c.id], {}) : null;
+  };
 
   for (const e of t.elementos) {
     const cols = t.columnas.filter((c) => c.nivel === nivelDe(e));
@@ -113,6 +122,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         else if (c.tipo === "espejo") v = calcularEspejo(c);
         else if (c.tipo === "archivo") v = (archivosPor.get(`${e.id}:${c.id}`) ?? []).map((a) => a.id);
         else if (c.tipo === "app") v = ctx.valoresApp?.[e.id]?.[c.id] ?? null;
+        else if (c.tipo === "alertas") v = calcularAlertas();
       } finally { enCurso.delete(c.id); }
       const tipo = tipoColumna(c.tipo)!;
       const ok = v === null || v === undefined ? null : tipo.valor.validar(v, tipo.config.validar(c.config));
@@ -149,6 +159,23 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         errores.set(c.id, err instanceof Error ? err.message : "Error en la fórmula");
         return null;
       }
+    };
+
+    /** Las alertas del elemento (dominio/alertas.ts): CPM del subelemento fuera del padre y fecha límite vencida con status que no avanza. */
+    const calcularAlertas = (): string[] => {
+      const nivel = nivelDe(e);
+      const plan = planDe(e, nivel);
+      const colFecha = colDeRol(nivel, "fecha_limite");
+      const colStatus = colDeRol(nivel, "status");
+      const limite = colFecha ? valor(colFecha) : null;
+      const idStatus = colStatus ? valor(colStatus) : null;
+      const etiqueta = colStatus && typeof idStatus === "string" ? etiquetaStatus(tipoColumna("status")!.config.validar(colStatus.config) as ConfigStatus, idStatus) : undefined;
+      return alertasDe({
+        esSub: nivel === "sub", plan,
+        planPadre: e.parentId ? planDe(elementoPorId.get(e.parentId), "item") : null,
+        fechaLimite: (typeof limite === "string" && limite) || plan?.hasta || null,
+        status: etiqueta?.texto ?? null, hoy,
+      });
     };
 
     const nombresLigados = (c: Columna, ids: string[]): string[] => {

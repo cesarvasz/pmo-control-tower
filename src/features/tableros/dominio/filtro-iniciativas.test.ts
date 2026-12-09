@@ -64,6 +64,7 @@ describe("filtro por etapa (al entrar: Nuevas Iniciativas y Plan Futuro)", () =>
     expect(grupoDeEtapa("Plan Futuro")).toBe(GRUPO_PLAN_FUTURO);
     expect(grupoDeEtapa("plan futuro")).toBe(GRUPO_PLAN_FUTURO);
     expect(grupoDeEtapa("PM \"A\"")).toBe(GRUPO_APROBADAS);
+    expect(grupoDeEtapa("Aprobada")).toBe(GRUPO_APROBADAS);
     expect(grupoDeEtapa("Sin Valor Def")).toBe("Sin Valor Def");
     expect(grupoDeEtapa("")).toBe(GRUPO_SIN_STATUS);
   });

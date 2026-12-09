@@ -1,14 +1,15 @@
 "use client";
 
 // «✓ Completar» una acción del timeline (la Meeting 1 o la Meeting 2): muestra la fecha y hora que se van a anotar, pide elegir la
-// SIGUIENTE acción (y la Clase si es Aprobada) y confirma. Es un panel dentro del pop-up (no otra ventana encima).
+// SIGUIENTE acción y confirma. Aprobarla ya NO pide la Clase (2026-12-09): solo se confirma que se quiere aprobar; la Clase la asigna
+// un Admin después en Calidad y Cumplimiento → Aprobadas. Es un panel dentro del pop-up (no otra ventana encima).
 
 import { useState } from "react";
 import { Boton, Nota } from "../comun";
 import { controlPanel, estiloControlPanel, etiquetaPanel, foco, PanelAccion } from "./estilo";
 import {
-  CLASES_APROBADA, fechaValida, recordatorioPlanFuturo, siguientesDe,
-  OPCION_COMPLETAR, type AccionCompletable, type ClaseAprobada, type OpcionCompletar,
+  fechaValida, recordatorioPlanFuturo, siguientesDe,
+  OPCION_COMPLETAR, type AccionCompletable, type OpcionCompletar,
 } from "../../dominio/acciones-iniciativa";
 import { ESPERA_INTERVALO_DIAS, ESPERA_MAX_CORREOS } from "@/lib/ini";
 
@@ -25,12 +26,11 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
   /** La acción que se completa: de ella depende qué siguientes acciones se ofrecen (tras la Meeting 2 ya no está la Meeting 2). */
   accion: AccionCompletable;
   /** Rechaza con el mensaje si no se pudo guardar. */
-  onConfirmar(d: { siguiente: OpcionCompletar; clase?: ClaseAprobada; fecha?: string }): Promise<void>;
+  onConfirmar(d: { siguiente: OpcionCompletar; fecha?: string }): Promise<void>;
   onCancelar(): void;
 }) {
   const [ahora] = useState(() => new Date());
   const [siguiente, setSiguiente] = useState<OpcionCompletar | null>(null);
-  const [clase, setClase] = useState<ClaseAprobada | null>(null);
   const [fecha, setFecha] = useState("");
   // Plan Futuro: la fecha en que se retoma tiene que ser posterior a hoy (hora de Guatemala)
   const manana = diaGT(new Date(ahora.getTime() + 24 * 3600_000));
@@ -39,13 +39,13 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const listo = !!siguiente && (siguiente !== "Aprobada" || !!clase) && (siguiente !== "Plan Futuro" || fechaOk);
+  const listo = !!siguiente && (siguiente !== "Plan Futuro" || fechaOk);
 
   async function confirmar() {
     if (!siguiente || !listo || enviando) return;
     setEnviando(true); setError(null);
     try {
-      await onConfirmar({ siguiente, ...(siguiente === "Aprobada" && clase ? { clase } : {}), ...(siguiente === "Plan Futuro" ? { fecha } : {}) });
+      await onConfirmar({ siguiente, ...(siguiente === "Plan Futuro" ? { fecha } : {}) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo completar");
       setEnviando(false);
@@ -68,7 +68,7 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
           {siguientesDe(accion).map((a) => (
             <button
               key={a} type="button" role="radio" aria-checked={siguiente === a} disabled={enviando}
-              onClick={() => { setSiguiente(a); if (a !== "Aprobada") setClase(null); if (a !== "Plan Futuro") setFecha(""); }} className={chip} style={opcion(siguiente === a)}
+              onClick={() => { setSiguiente(a); if (a !== "Plan Futuro") setFecha(""); }} className={chip} style={opcion(siguiente === a)}
             >
               {a}
             </button>
@@ -77,15 +77,11 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
       </div>
 
       {siguiente === "Aprobada" && (
-        <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Clase con la que se aprueba">
-          <span className={etiquetaPanel}>¿Con qué Clase se aprueba? <span className="text-[var(--bad)]">*</span></span>
-          <div className="flex flex-wrap gap-2">
-            {CLASES_APROBADA.map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={clase === c} disabled={enviando} onClick={() => setClase(c)} className={chip} style={opcion(clase === c)}>
-                Clase {c}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-col gap-1">
+          <span className={etiquetaPanel}>¿Quieres aprobar esta iniciativa?</span>
+          <p className="text-[0.78rem] text-[var(--text-muted)]">
+            Queda <strong className="text-[var(--text-secondary)]">Aprobada</strong> y entra a Calidad y Cumplimiento → Aprobadas, donde un Admin le asigna la Clase (A, B o C).
+          </p>
         </div>
       )}
 
@@ -124,11 +120,11 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3" style={{ borderColor: "var(--border-subtle)" }}>
         {!listo && (
           <span className="mr-auto text-[0.75rem] text-[var(--text-muted)]">
-            {!siguiente ? "Elige la siguiente acción para poder completarla." : siguiente === "Plan Futuro" ? "Elige la fecha en que se retoma (posterior a hoy)." : "Elige la Clase para poder completarla."}
+            {!siguiente ? "Elige la siguiente acción para poder completarla." : "Elige la fecha en que se retoma (posterior a hoy)."}
           </span>
         )}
         <Boton type="button" onClick={onCancelar} disabled={enviando}>Cancelar</Boton>
-        <Boton primario onClick={() => void confirmar()} disabled={!listo || enviando}>{enviando ? "Completando…" : "✓ Completar"}</Boton>
+        <Boton primario onClick={() => void confirmar()} disabled={!listo || enviando}>{enviando ? (siguiente === "Aprobada" ? "Aprobando…" : "Completando…") : siguiente === "Aprobada" ? "✓ Sí, aprobar" : "✓ Completar"}</Boton>
       </div>
     </PanelAccion>
   );

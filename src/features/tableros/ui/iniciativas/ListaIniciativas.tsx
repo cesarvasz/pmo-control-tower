@@ -87,7 +87,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
     return [...porGrupo.entries()].sort((x, y) => x[1].orden - y[1].orden || x[0].localeCompare(y[0], "es")).map(([g, v]) => [
       g,
       // Aprobadas: de Clase A a Clase C (a igual clase, las más nuevas primero: el sort es estable)
-      g === GRUPO_APROBADAS ? [...v.items].sort((p, q) => (claseDeAprobacion(etapa(p)?.texto ?? "") ?? "Z").localeCompare(claseDeAprobacion(etapa(q)?.texto ?? "") ?? "Z")) : v.items,
+      g === GRUPO_APROBADAS ? [...v.items].sort((p, q) => (claseDeAprobacion(etapa(p)?.texto ?? "") ?? "0").localeCompare(claseDeAprobacion(etapa(q)?.texto ?? "") ?? "0")) : v.items,
     ] as const);
   };
 

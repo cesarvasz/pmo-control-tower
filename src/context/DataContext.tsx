@@ -76,6 +76,9 @@ interface DataContextValue {
   /** Asigna (optimista) la Clase A/B/C de un Proyecto (id de board) o PML (id del item). La
    *  persistencia la hace el caller vía POST /api/clasificacion (ver ClasificacionTab). */
   setClase: (id: string, clase: ClaseAsignable, by?: string) => void;
+  /** Asigna (optimista) la Clase de una Iniciativa APROBADA (pestaña Aprobadas): su Status pasa a PM "A"/"B"/"C". La persistencia la hace
+   *  el caller vía POST /api/iniciativas/clase. */
+  setClaseIni: (iniId: string, clase: ClaseAsignable) => void;
   /** Quita (local) las respuestas de una encuesta NPS de CKU que se eliminó, sin volver a pedir todo el dashboard. */
   quitarEncuestaCku: (token: string) => void;
   /** Marca (local) una respuesta de una encuesta NPS de CKU como invalidada o la devuelve a las métricas. */
@@ -263,6 +266,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setData((prev) => (prev ? { ...prev, clases: { ...prev.clases, [id]: { clase, by, at: new Date().toISOString() } } } : prev));
   }, []);
 
+  const setClaseIni = useCallback((iniId: string, clase: ClaseAsignable) => {
+    setData((prev) => (prev ? { ...prev, ini: prev.ini.map((i) => (i.id === iniId ? { ...i, clase, status: `PM "${clase}"` } : i)) } : prev));
+  }, []);
+
   // Encuestas NPS de CKU (/encuestas): eliminar una o invalidar una respuesta solo toca sus NpsRecord; evita el refetch
   // completo (que tapa la pantalla con el loader mientras vuelve a leer Monday).
   const quitarEncuestaCku = useCallback((token: string) => {
@@ -290,7 +297,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [user, puedeCargar, refresh]);
 
   return (
-    <DataContext.Provider value={{ data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution, setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, quitarEncuestaCku, marcarRespuestaCku }}>
+    <DataContext.Provider value={{ data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution, setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku }}>
       {children}
     </DataContext.Provider>
   );

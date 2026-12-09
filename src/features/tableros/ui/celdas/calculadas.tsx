@@ -20,6 +20,32 @@ export function CeldaFormula({ valor, config, columna, entorno }: PropsCelda<num
   );
 }
 
+/** «Alertas»: sin avisos, vacía; con avisos, un ⚠ (con cuántos son) que al pulsarlo abre un cuadro chico que los explica. Se puede pulsar aunque no se pueda editar. */
+export function CeldaAlertas({ valor, columna }: PropsCelda<string[]>) {
+  const [ancla, setAncla] = useState<DOMRect | null>(null);
+  if (!valor?.length) return <span className="block min-h-[30px]" />;
+  return (
+    <div>
+      <button
+        type="button" onClick={(e) => setAncla(anclaDe(e))} aria-label={valor.length === 1 ? "Ver la alerta" : `Ver las ${valor.length} alertas`} title={valor.join(" · ")}
+        className="block min-h-[30px] w-full whitespace-nowrap rounded px-0 py-1 text-[0.82rem] font-semibold hover:bg-[var(--bg-hover)]" style={{ color: "var(--warn)", textAlign: "center" }}
+      >
+        ⚠{valor.length > 1 ? ` ${valor.length}` : ""}
+      </button>
+      {ancla && (
+        <Popover ancla={ancla} onCerrar={() => setAncla(null)} ancho={300}>
+          <div className="mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{columna.titulo}</div>
+          <ul className="flex flex-col gap-1.5">
+            {valor.map((a, i) => (
+              <li key={i} className="flex gap-1.5 text-[0.8rem] text-[var(--text-primary)]"><span style={{ color: "var(--warn)" }}>⚠</span><span>{a}</span></li>
+            ))}
+          </ul>
+        </Popover>
+      )}
+    </div>
+  );
+}
+
 export function CeldaEspejo({ valor }: PropsCelda<string | number>) {
   return <span className={claseCelda} title={valor === null ? undefined : String(valor)}>{valor === null ? vacio : String(valor)}</span>;
 }

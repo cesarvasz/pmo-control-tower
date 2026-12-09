@@ -25,10 +25,18 @@ export function claseDeAprobacion(status: string): "A" | "B" | "C" | null {
   const m = /^PM\s*["“”']?\s*([ABC])\s*["“”']?$/i.exec((status ?? "").trim());
   return m ? (m[1].toUpperCase() as "A" | "B" | "C") : null;
 }
-export const INI_SEC_ORDER = ["New", "Meeting 1", 'PM "A"', 'PM "B"', 'PM "C"', "Sin Valor Def"];
+/** Status de una Iniciativa APROBADA que todavía no tiene Clase (2026-12-09): al aprobarla ya no se pregunta la Clase; un Admin la asigna
+ *  en Calidad y Cumplimiento → Aprobadas, y entonces el Status pasa a PM "A", "B" o "C". */
+export const STATUS_APROBADA = "Aprobada";
+export const esAprobadaSinClase = (status: string): boolean => (status ?? "").trim().toLowerCase() === STATUS_APROBADA.toLowerCase();
+/** ¿El status es de una iniciativa aprobada (con Clase o todavía sin ella)? */
+export const esStatusAprobada = (status: string): boolean => claseDeAprobacion(status) !== null || esAprobadaSinClase(status);
+
+export const INI_SEC_ORDER = ["New", "Meeting 1", STATUS_APROBADA, 'PM "A"', 'PM "B"', 'PM "C"', "Sin Valor Def"];
 export const INI_SEC_LABEL: Record<string, string> = {
   New: "Meeting 1",
   "Meeting 1": "Meeting 2",
+  [STATUS_APROBADA]: "Aprobada · por clasificar",
   'PM "A"': "Aprobada · Clase A",
   'PM "B"': "Aprobada · Clase B",
   'PM "C"': "Aprobada · Clase C",
@@ -73,6 +81,13 @@ export function iniProcess(items: MondayItem[], resolveName: (v: string) => stri
           id: id_ini, name: item.name, grupo, pm, status, benefit,
           estado: "APROBADA", dias: null, limite: null, deadline: null,
           creacion: parseCreation(creRaw), meet1, meet2, clase: claseAprobada,
+        };
+      }
+      if (esAprobadaSinClase(status)) {
+        return {
+          id: id_ini, name: item.name, grupo, pm, status, benefit,
+          estado: "APROBADA", dias: null, limite: null, deadline: null,
+          creacion: parseCreation(creRaw), meet1, meet2,
         };
       }
       if (status === "Sin Valor Def") {

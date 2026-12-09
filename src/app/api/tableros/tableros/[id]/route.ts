@@ -1,7 +1,7 @@
 // src/app/api/tableros/tableros/[id]/route.ts
 // Un tablero. Pasa por la puerta de Tableros (o, si es de Iniciativas, la de la página «Gestión de Iniciativas»); cada
 // operación revisa además su permiso con el motor (por tablero, columna y elemento).
-//  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, acceso }
+//  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, pasosEntregable, acceso }
 //  POST { op, ...datos } → ejecuta una operación del registro (features/tableros/datos/operaciones.ts)
 
 import { NextResponse } from "next/server";
@@ -9,6 +9,7 @@ import { exigirAccesoTablero } from "@/features/tableros/datos/puerta";
 import { accesoDe, leerExtras, leerTablero, leerTableroFila, listarPersonasCorto } from "@/features/tableros/datos/tableros";
 import { ejecutarOperacion } from "@/features/tableros/datos/operaciones";
 import { listarCamposDirectorio } from "@/features/tableros/datos/personas";
+import { pasosDelTablero } from "@/features/tableros/datos/plantillas";
 import { valoresApp } from "@/features/tableros/datos/calculadas-app";
 import { ErrorTablero, respuestaDeError } from "@/features/tableros/datos/errores";
 import { puede } from "@/features/tableros/dominio/permisos";
@@ -32,7 +33,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!completo) throw new ErrorTablero(404, "Tablero no encontrado");
     // Las columnas «Calculada por la app» las arma el servidor con las reglas de las métricas.
     const calculadas = await valoresApp(completo, new Map(personas.map((p) => [p.id, p])));
-    return NextResponse.json({ ...completo, ...(await leerExtras(completo, acceso)), personas, camposDirectorio, valoresApp: calculadas, acceso });
+    // Los pasos que lleva un «Entregable» de desarrollo (solo en tableros nacidos de una plantilla).
+    const pasosEntregable = await pasosDelTablero(completo.tablero);
+    return NextResponse.json({ ...completo, ...(await leerExtras(completo, acceso)), personas, camposDirectorio, valoresApp: calculadas, pasosEntregable, acceso });
   } catch (err) {
     return respuestaDeError(err);
   }

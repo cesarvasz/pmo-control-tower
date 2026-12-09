@@ -6,6 +6,7 @@
 // El servidor la "materializa" (datos/materializar.ts) asignando ids nuevos. Lógica PURA.
 
 import { tipoColumna } from "./tipos-columna";
+import { limpiarPasos } from "./pasos-entregable";
 import { FASES_VALOR, porOrden, type FaseValor, type Nivel, type TableroCompleto } from "./tablero";
 
 export interface GrupoDef {
@@ -43,6 +44,9 @@ export interface DefinicionTablero {
   grupos: GrupoDef[];
   columnas: ColumnaDef[];
   elementos: ElementoDef[];
+  /** Los pasos (subelementos) que lleva un «Entregable» de desarrollo al crearlo. Sin esta clave rige la lista base (dominio/pasos-entregable.ts);
+   *  una lista vacía = sin pasos. */
+  pasosEntregable?: string[];
 }
 
 /** Tipos cuyos valores tiene sentido copiar a una plantilla (no personas, fechas ni avances). */
@@ -123,7 +127,8 @@ export function validarDefinicion(v: unknown): DefinicionTablero {
       mondayItemId: typeof e.mondayItemId === "string" ? e.mondayItemId : null,
     });
   }
-  return { version: 1, grupos, columnas, elementos };
+  const pasos = limpiarPasos(o.pasosEntregable);
+  return { version: 1, grupos, columnas, elementos, ...(pasos ? { pasosEntregable: pasos } : {}) };
 }
 
 /** Resumen corto de una definición (para listar plantillas). */

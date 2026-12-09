@@ -74,6 +74,7 @@ describe("faltantes", () => {
 describe("statusIni (On Track / Off Track y, fuera del embudo, lo que es)", () => {
   it("aprobada: «Aprobada · Clase X», con comillas rectas o tipográficas y sin importar la salud", () => {
     expect(statusIni(null, 'PM "A"')).toBe("Aprobada · Clase A");
+    expect(statusIni("Off track", "Aprobada")).toBe("Aprobada · por clasificar");
     expect(statusIni("Off track", "PM “B”")).toBe("Aprobada · Clase B");
     expect(statusIni("On track", 'PM "C"')).toBe("Aprobada · Clase C");
   });
@@ -229,6 +230,13 @@ describe("timeline (pasosIniciativa)", () => {
     expect(p[2]).toMatchObject({ fecha: "24 nov 2026 · 15:42", detalle: "completada" });
   });
 
+  it("Aprobada sin Clase: la flecha dice que falta la Clase y quién la asigna", () => {
+    const p = pasosIniciativa({ ...base, status: "Aprobada" });
+    expect(p.map((x) => `${x.accion}:${x.estado}`)).toEqual(["Creado:hecho", "Meeting 1:hecho", "Aprobada:siguiente"]);
+    expect(p[2]).toMatchObject({ detalle: "falta la Clase", nota: expect.stringMatching(/Admin/) });
+    expect(p[2].completable).toBeFalsy();
+  });
+
   it("de la Meeting 1 directo a Aprobada (sin Meeting 2): no aparece la Meeting 2", () => {
     expect(pasosIniciativa({ ...base, status: 'PM "A"' }).map((p) => p.accion)).toEqual(["Creado", "Meeting 1", "Aprobada"]);
   });
@@ -277,6 +285,6 @@ describe("estaAgendada", () => {
 describe("pideDatosCompletos", () => {
   it("se piden en el embudo y en Plan Futuro; no a las aprobadas, en espera ni en Cambio estrategia", () => {
     for (const s of ["New", "Meeting 1", "Meeting 2", "Plan Futuro", null, ""]) expect(pideDatosCompletos(s)).toBe(true);
-    for (const s of ['PM "A"', "PM “B”", 'PM "C"', "Sin Valor Def", "Cambio estrategia", "cambio Estrategia"]) expect(pideDatosCompletos(s)).toBe(false);
+    for (const s of ['PM "A"', "PM “B”", 'PM "C"', "Aprobada", "Sin Valor Def", "Cambio estrategia", "cambio Estrategia"]) expect(pideDatosCompletos(s)).toBe(false);
   });
 });

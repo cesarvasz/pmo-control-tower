@@ -1,0 +1,158 @@
+// SOLO SERVIDOR. Actualizar un tablero a la versión más reciente de su plantilla (opcional): agrega lo que la plantilla tiene y el tablero no.
+// Qué cuenta como «lo que falta» y cómo se empareja está en dominio/actualizar-desde-plantilla.ts. Aquí se lee el tablero, se calcula el plan
+// y se aplica. Es IDEMPOTENTE: si se corta a la mitad, volver a pulsar el botón agrega lo que faltó.
+
+import { randomUUID } from "node:crypto";
+import { enTrozos, getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
+import type { Json, TablesInsert } from "@/types/supabase";
+import { planActualizacion, resumenPlan, type Destino, type PlanActualizacion, type ResumenPlan } from "../dominio/actualizar-desde-plantilla";
+import { conColumnasPorDefecto } from "../dominio/columnas-heredadas";
+import { validarDefinicion, type DefinicionTablero } from "../dominio/definicion";
+import type { Tablero } from "../dominio/tablero";
+import { ErrorTablero } from "./errores";
+import { configConIds, valoresConIds } from "./materializar";
+
+export interface RevisionPlantilla {
+  plantilla: { id: string; nombre: string; version: number };
+  resumen: ResumenPlan;
+}
+
+async function leerPlantilla(tablero: Tablero): Promise<{ plantilla: RevisionPlantilla["plantilla"]; definicion: DefinicionTablero }> {
+  if (!tablero.plantillaId) throw new ErrorTablero(409, "Este tablero no se creó desde una plantilla.");
+  if (tablero.sincronizaMonday) throw new ErrorTablero(409, "Este tablero se sincroniza con Monday: su estructura viene de allá.");
+  const p = unwrap(await getSupabaseAdmin().from("plantillas").select("id, nombre, version, definicion").eq("id", tablero.plantillaId).is("archivada_at", null).maybeSingle());
+  if (!p) throw new ErrorTablero(404, "La plantilla de la que nació este tablero ya no existe (se archivó).");
+  return { plantilla: { id: p.id, nombre: p.nombre, version: p.version }, definicion: conColumnasPorDefecto(validarDefinicion(p.definicion)) };
+}
+
+async function calcular(tablero: Tablero) {
+  const db = getSupabaseAdmin();
+  const { plantilla, definicion } = await leerPlantilla(tablero);
+  const [grupos, columnas, elementos] = await Promise.all([
+    db.from("tablero_grupos").select("id, titulo, orden, archivado_at").eq("tablero_id", tablero.id),
+    db.from("tablero_columnas").select("id, nivel, titulo, tipo, rol, orden, config, archivada_at").eq("tablero_id", tablero.id),
+    selectAll<{ id: string; grupo_id: string | null; parent_id: string | null; nombre: string; orden: number; archivado_at: string | null; valores: Json }>((d, h) => db
+      .from("elementos").select("id, grupo_id, parent_id, nombre, orden, archivado_at, valores").eq("tablero_id", tablero.id).order("id").range(d, h)),
+  ]);
+  const g = unwrap(grupos) ?? [];
+  const c = unwrap(columnas) ?? [];
+  // Cuántos elementos (también archivados) usan cada etiqueta de un Status o una Lista: una etiqueta en uso nunca se quita.
+  const uso: Record<string, Record<string, number>> = {};
+  for (const col of c.filter((x) => (x.tipo === "status" || x.tipo === "dropdown") && !x.archivada_at)) {
+    const cuenta: Record<string, number> = {};
+    for (const e of elementos) {
+      const v = (e.valores as Record<string, unknown> | null)?.[col.id];
+      for (const id of Array.isArray(v) ? v : [v]) if (typeof id === "string") cuenta[id] = (cuenta[id] ?? 0) + 1;
+    }
+    uso[col.id] = cuenta;
+  }
+  const plan = planActualizacion(definicion, {
+    uso,
+    grupos: g.map((x) => ({ id: x.id, titulo: x.titulo, archivado: !!x.archivado_at })),
+    columnas: c.map((x) => ({ id: x.id, nivel: x.nivel === "sub" ? "sub" : "item", titulo: x.titulo, tipo: x.tipo, rol: x.rol, archivada: !!x.archivada_at, config: x.config, orden: x.orden })),
+    elementos: elementos.map((x) => ({ id: x.id, grupoId: x.grupo_id, parentId: x.parent_id, nombre: x.nombre, archivado: !!x.archivado_at })),
+  });
+  return { plantilla, definicion, plan, filas: { grupos: g, columnas: c, elementos } };
+}
+
+/** Las etiquetas duplicadas que se fusionaron con otra: los elementos que tenían la repetida pasan a la que queda (el valor guardado es el id). */
+async function pasarValoresDeEtiquetas(
+  tableroId: string, cambios: PlanActualizacion["etiquetas"], elementos: { id: string; valores: Json }[],
+): Promise<void> {
+  const conRemapa = cambios.filter((x) => Object.keys(x.remapa).length);
+  if (!conRemapa.length) return;
+  const db = getSupabaseAdmin();
+  for (const e of elementos) {
+    const valores = { ...((e.valores as Record<string, unknown> | null) ?? {}) };
+    let cambio = false;
+    for (const x of conRemapa) {
+      const v = valores[x.columnaId];
+      if (typeof v === "string" && x.remapa[v]) { valores[x.columnaId] = x.remapa[v]; cambio = true; }
+      else if (Array.isArray(v) && v.some((id) => typeof id === "string" && x.remapa[id])) {
+        valores[x.columnaId] = [...new Set(v.map((id) => (typeof id === "string" && x.remapa[id]) || id))];
+        cambio = true;
+      }
+    }
+    if (cambio) unwrap(await db.from("elementos").update({ valores: valores as Json }).eq("id", e.id).eq("tablero_id", tableroId));
+  }
+}
+
+/** Qué le falta al tablero respecto a su plantilla, sin cambiar nada. */
+export async function revisarActualizacion(tablero: Tablero): Promise<RevisionPlantilla> {
+  const { plantilla, plan } = await calcular(tablero);
+  return { plantilla, resumen: resumenPlan(plan) };
+}
+
+/** Agrega al tablero lo que le falta de su plantilla. Devuelve lo que se agregó. */
+export async function aplicarActualizacion(tablero: Tablero, me: { uid: string | null }): Promise<RevisionPlantilla & { plan: PlanActualizacion }> {
+  if (!me.uid) throw new ErrorTablero(403, "Para actualizar el tablero hace falta una cuenta de la app");
+  const db = getSupabaseAdmin();
+  const { plantilla, definicion, plan, filas } = await calcular(tablero);
+  const resumen = resumenPlan(plan);
+  if (plan.vacio) return { plantilla, resumen, plan };
+  const ahora = new Date().toISOString();
+
+  // Grupos nuevos, al final.
+  const grupoNuevo = new Map<string, string>(); // clave de plantilla → id nuevo
+  if (plan.grupos.length) {
+    const orden0 = Math.max(-1, ...filas.grupos.map((x) => x.orden)) + 1;
+    for (const g of plan.grupos) grupoNuevo.set(g.clave, randomUUID());
+    unwrap(await db.from("tablero_grupos").insert(plan.grupos.map((g, i) => ({
+      id: grupoNuevo.get(g.clave)!, tablero_id: tablero.id, titulo: g.titulo, color: g.color, fase: g.fase, orden: orden0 + i,
+    }))));
+  }
+
+  // Columnas: las nuevas al final de su nivel; las fórmulas y espejos apuntan a las columnas del tablero (las que ya estaban o las nuevas).
+  const columnaId = new Map<string, string>(plan.columnaExistente);
+  for (const c of plan.columnas) columnaId.set(c.clave, randomUUID());
+  if (plan.columnas.length) {
+    const orden = { item: Math.max(-1, ...filas.columnas.filter((x) => x.nivel !== "sub").map((x) => x.orden)) + 1, sub: Math.max(-1, ...filas.columnas.filter((x) => x.nivel === "sub").map((x) => x.orden)) + 1 };
+    unwrap(await db.from("tablero_columnas").insert(plan.columnas.map((c) => ({
+      id: columnaId.get(c.clave)!, tablero_id: tablero.id, nivel: c.nivel, titulo: c.titulo, tipo: c.tipo, rol: c.rol,
+      config: configConIds(c.tipo, c.config, columnaId) as Json, orden: orden[c.nivel]++, oculta: c.oculta, ancho: c.ancho,
+    }))));
+  }
+  for (const r of plan.roles) unwrap(await db.from("tablero_columnas").update({ rol: r.rol }).eq("id", r.columnaId));
+  // Etiquetas nuevas de los Status y las Listas que ya existían (la config completa: las de siempre + las nuevas) y el orden de la plantilla.
+  // «Alertas» se queda al final de su nivel: las columnas nuevas entran antes que ella.
+  for (const nivel of ["item", "sub"] as const) {
+    const alertas = filas.columnas.filter((x) => x.tipo === "alertas" && (x.nivel === "sub" ? "sub" : "item") === nivel && !x.archivada_at);
+    const nuevas = plan.columnas.some((c) => c.nivel === nivel);
+    if (!alertas.length || !nuevas) continue;
+    const ultimo = Math.max(...filas.columnas.filter((x) => (x.nivel === "sub" ? "sub" : "item") === nivel).map((x) => x.orden)) + plan.columnas.filter((c) => c.nivel === nivel).length;
+    for (const [i, a] of alertas.entries()) unwrap(await db.from("tablero_columnas").update({ orden: ultimo + 1 + i }).eq("id", a.id));
+  }
+  for (const x of plan.etiquetas) unwrap(await db.from("tablero_columnas").update({ config: x.config as Json }).eq("id", x.columnaId));
+  await pasarValoresDeEtiquetas(tablero.id, plan.etiquetas, filas.elementos);
+  for (const o of plan.orden) unwrap(await db.from("tablero_columnas").update({ orden: o.orden }).eq("id", o.columnaId));
+
+  // Elementos: items primero (los subelementos cuelgan de ellos), al final de su grupo o de su item.
+  if (plan.elementos.length) {
+    const columnasPorClave = new Map(definicion.columnas.map((c) => [c.clave, c]));
+    const elementoNuevo = new Map(plan.elementos.map((e) => [e.def.clave, randomUUID()]));
+    const siguiente = new Map<string, number>(); // grupo o item → siguiente orden
+    for (const x of filas.elementos) {
+      const k = x.parent_id ?? `g:${x.grupo_id}`;
+      siguiente.set(k, Math.max(siguiente.get(k) ?? 0, x.orden + 1));
+    }
+    const idDe = (d: Destino | null, nuevos: Map<string, string>): string | null => (!d ? null : "id" in d ? d.id : nuevos.get(d.clave) ?? null);
+    const filasNuevas: TablesInsert<"elementos">[] = plan.elementos.map((e) => {
+      const grupoId = idDe(e.grupo, grupoNuevo);
+      const padreId = idDe(e.padre, elementoNuevo);
+      const k = padreId ?? `g:${grupoId}`;
+      const orden = siguiente.get(k) ?? 0;
+      siguiente.set(k, orden + 1);
+      return {
+        id: elementoNuevo.get(e.def.clave)!, tablero_id: tablero.id, grupo_id: padreId ? null : grupoId, parent_id: padreId,
+        nombre: e.def.nombre, orden, valores: valoresConIds(e.def.valores, padreId ? "sub" : "item", columnasPorClave, columnaId) as Json,
+        creado_por: me.uid, creado_at: ahora, actualizado_at: ahora,
+      };
+    });
+    for (const lote of enTrozos(filasNuevas.filter((f) => !f.parent_id), 500)) unwrap(await db.from("elementos").insert(lote));
+    for (const lote of enTrozos(filasNuevas.filter((f) => f.parent_id), 500)) unwrap(await db.from("elementos").insert(lote));
+  }
+
+  unwrap(await db.rpc("tablero_recalcular_responsables", { p_tablero: tablero.id }));
+  unwrap(await db.from("tableros").update({ actualizado_at: ahora }).eq("id", tablero.id));
+  return { plantilla, resumen, plan };
+}

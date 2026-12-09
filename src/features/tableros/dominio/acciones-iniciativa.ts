@@ -4,7 +4,7 @@
 // Lógica PURA: la usan el servidor (operación «iniciativa.completar») y el pop-up.
 
 import { addBusinessDays, parseYMD, ymd } from "@/lib/business";
-import { claseDeAprobacion, ESPERA_MAX_CORREOS } from "@/lib/ini";
+import { claseDeAprobacion, ESPERA_MAX_CORREOS, STATUS_APROBADA } from "@/lib/ini";
 import { claveNombre } from "./personas";
 
 /** Las acciones que se completan con el botón. */
@@ -48,15 +48,25 @@ export function estaPendiente(accion: AccionCompletable, statusActual: string | 
   return st === claveNombre(ETAPA_PENDIENTE[accion]) || (accion === "Meeting 2" && st === claveNombre(ETAPA_MEETING2_HECHA));
 }
 
-/** El texto de la etiqueta de Status a la que pasa la iniciativa. «Aprobada» necesita la Clase (el Status real es PM "A"/"B"/"C").
+/** El texto de la etiqueta de Status a la que pasa la iniciativa. «Aprobada» (desde 2026-12-09) ya NO pide la Clase: queda en el Status
+ *  «Aprobada» y un Admin le asigna la Clase en Calidad y Cumplimiento → Aprobadas (ahí el Status pasa a PM "A"/"B"/"C", ver planClasificar).
  *  «Meeting 2» → «Meeting 1»: el status lleva el nombre de la última reunión hecha (ya hubo M1, falta M2). */
-export function statusDeSiguiente(siguiente: SiguienteAccion, clase?: ClaseAprobada | null): string | null {
+export function statusDeSiguiente(siguiente: SiguienteAccion): string {
   switch (siguiente) {
     case "Meeting 2": return "Meeting 1";
     case "Plan Futuro": return "Plan Futuro";
     case "Sin Beneficio Definido": return "Sin Valor Def";
-    case "Aprobada": return clase ? `PM "${clase}"` : null;
+    case "Aprobada": return STATUS_APROBADA;
   }
+}
+
+/** Asignar la Clase a una iniciativa ya aprobada (pestaña «Aprobadas»): solo estando aprobada (sin Clase, o con ella para corregirla).
+ *  Devuelve el texto del Status al que pasa: PM "A", PM "B" o PM "C". */
+export function planClasificar(d: { statusActual: string | null; clase: unknown }): { ok: true; statusTexto: string; clase: ClaseAprobada } | { ok: false; error: string } {
+  const estado = d.statusActual ?? "";
+  if (claveNombre(estado) !== claveNombre(STATUS_APROBADA) && !claseDeAprobacion(estado)) return { ok: false, error: "Solo se asigna Clase a una iniciativa aprobada" };
+  if (!esClaseAprobada(d.clase)) return { ok: false, error: "Elige la Clase (A, B o C)" };
+  return { ok: true, statusTexto: `PM "${d.clase}"`, clase: d.clase };
 }
 
 /** Busca la etiqueta de un Status por su texto (sin importar mayúsculas, acentos ni el tipo de comillas de PM "A"). */
@@ -68,12 +78,12 @@ export function buscarEtiqueta<T extends { texto: string }>(etiquetas: T[], text
 
 export type PlanCompletar =
   /** `statusTexto` y `siguiente` son null cuando solo se cierra Sin Beneficio Definido («Completar»): el Status no cambia. */
-  | { ok: true; accion: AccionCompletable; statusTexto: string | null; siguiente: SiguienteAccion | null; clase: ClaseAprobada | null; fecha: string | null }
+  | { ok: true; accion: AccionCompletable; statusTexto: string | null; siguiente: SiguienteAccion | null; fecha: string | null }
   | { ok: false; error: string };
 
 /** Valida «completar la acción» y dice a qué etapa pasa. Solo se completa estando pendiente (Meeting 1: en New; Meeting 2: en «Meeting 1»; Plan Futuro: en «Plan Futuro»). */
 export function planCompletar(d: {
-  accion: unknown; statusActual: string | null; siguiente: unknown; clase?: unknown;
+  accion: unknown; statusActual: string | null; siguiente: unknown;
   /** Plan Futuro: la fecha en que se retoma (YYYY-MM-DD). */
   fecha?: unknown;
   /** Hoy en Guatemala (YYYY-MM-DD): la fecha para retomar tiene que ser posterior. */
@@ -83,10 +93,8 @@ export function planCompletar(d: {
   if (!estaPendiente(d.accion, d.statusActual)) return { ok: false, error: `${d.accion} ya no está pendiente en esta iniciativa` };
   if (!(siguientesDe(d.accion) as readonly unknown[]).includes(d.siguiente)) return { ok: false, error: "Elige la siguiente acción" };
   // Sin Beneficio Definido + «Completar»: se cierra sin aprobar; el Status se queda como está y no hay más acciones
-  if (d.siguiente === OPCION_COMPLETAR) return { ok: true, accion: d.accion, statusTexto: null, siguiente: null, clase: null, fecha: null };
+  if (d.siguiente === OPCION_COMPLETAR) return { ok: true, accion: d.accion, statusTexto: null, siguiente: null, fecha: null };
   if (!esSiguienteAccion(d.siguiente)) return { ok: false, error: "Elige la siguiente acción" };
-  const clase = d.siguiente === "Aprobada" ? (esClaseAprobada(d.clase) ? d.clase : null) : null;
-  if (d.siguiente === "Aprobada" && !clase) return { ok: false, error: "Elige la Clase con la que se aprueba (A, B o C)" };
   // Plan Futuro: pide la fecha en que se retoma (y de ella salen los recordatorios)
   let fecha: string | null = null;
   if (d.siguiente === "Plan Futuro") {
@@ -94,8 +102,7 @@ export function planCompletar(d: {
     if (!fecha) return { ok: false, error: "Elige la fecha en que se va a retomar" };
     if (d.hoy && fecha <= d.hoy) return { ok: false, error: "La fecha para retomar tiene que ser posterior a hoy" };
   }
-  const statusTexto = statusDeSiguiente(d.siguiente, clase);
-  return statusTexto ? { ok: true, accion: d.accion, statusTexto, siguiente: d.siguiente, clase, fecha } : { ok: false, error: "Siguiente acción inválida" };
+  return { ok: true, accion: d.accion, statusTexto: statusDeSiguiente(d.siguiente), siguiente: d.siguiente, fecha };
 }
 
 /** Cambiar la fecha en que se retoma una iniciativa en Plan Futuro (botón «Cambiar fecha» del timeline). Por ahora SOLO estando en la

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { claseDeAprobacion, nextOrLatest, iniItemStatus, INI_ACTIVE_STS, iniProcess, porDefinirStatus, porDefinirDias, calcIniPMHealth, esperaReminderInfo, buildReminderMap } from "./ini";
+import { claseDeAprobacion, esAprobadaSinClase, esStatusAprobada, nextOrLatest, iniItemStatus, INI_ACTIVE_STS, iniProcess, porDefinirStatus, porDefinirDias, calcIniPMHealth, esperaReminderInfo, buildReminderMap } from "./ini";
 import { today, addBusinessDays } from "./business";
 import { buildNameResolver } from "./proj";
 import type { IniItem, CalMap, MondayColumnValue, MondayItem } from "@/types";
@@ -180,6 +180,22 @@ describe("aprobación por clase: PM A / B / C", () => {
     const [b] = iniProcess([mkIni("Ini B", [col(INI_COL_ID.status, 'PM "B"'), col(INI_COL_ID.id, "PMO-2"), col(INI_COL_ID.pm, "Ana")])]);
     expect(b).toMatchObject({ estado: "APROBADA", clase: "B", dias: null, deadline: null, id: "PMO-2" });
     expect(iniProcess([mkIni("Vieja", [col(INI_COL_ID.status, "REQ Aprobado")])])).toEqual([]);
+  });
+});
+
+describe("Aprobada sin Clase (2026-12-09)", () => {
+  it("«Aprobada» es una aprobación sin Clase; PM \"X\" sigue dando la suya", () => {
+    expect(esAprobadaSinClase("Aprobada")).toBe(true);
+    expect(esAprobadaSinClase("  aprobada ")).toBe(true);
+    for (const st of ["PM Aprobado", "Aprobada · Clase A", "New", 'PM "A"', ""]) expect(esAprobadaSinClase(st)).toBe(false);
+    expect(claseDeAprobacion("Aprobada")).toBeNull();
+    for (const st of ["Aprobada", 'PM "A"', "PM “C”"]) expect(esStatusAprobada(st)).toBe(true);
+    for (const st of ["New", "Plan Futuro", "Sin Valor Def", ""]) expect(esStatusAprobada(st)).toBe(false);
+  });
+  it("iniProcess la marca APROBADA sin clase y sin cálculo de plazos", () => {
+    const [r] = iniProcess([mkIni("Ini", [col(INI_COL_ID.status, "Aprobada"), col(INI_COL_ID.id, "PMO-7"), col(INI_COL_ID.pm, "Ana")])]);
+    expect(r).toMatchObject({ estado: "APROBADA", id: "PMO-7", dias: null, deadline: null });
+    expect(r.clase).toBeUndefined();
   });
 });
 

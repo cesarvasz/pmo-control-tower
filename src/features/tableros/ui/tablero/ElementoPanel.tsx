@@ -42,7 +42,8 @@ export function Historial({ tableroId, elementoId, columnas, personas, nombreEle
     if (c.campo === "nombre") return `Nombre: «${c.antes ?? ""}» → «${c.despues ?? ""}»`;
     if (c.campo === "movido") return `Lo movió de «${c.antes ?? "—"}» a «${c.despues ?? "—"}»`;
     if (c.campo === "accion") {
-      const d = (c.despues ?? {}) as { accion?: string; siguiente?: string; clase?: string; fecha?: string; resultado?: string };
+      const d = (c.despues ?? {}) as { accion?: string; siguiente?: string; clase?: string; fecha?: string; resultado?: string; plantilla?: string };
+      if (d.accion === "Clasificar") return `Le asignó la Clase ${d.clase ?? "—"}${d.plantilla ? ` con la plantilla «${d.plantilla}»` : ""} (Calidad y Cumplimiento → Aprobadas)`;
       if (d.resultado === "sin-aprobar") return `Completó «${d.accion ?? "—"}» sin aprobar · sin más acciones (se pausan los recordatorios)`;
       const detalle = d.clase ? ` (Clase ${d.clase})` : d.fecha ? ` (se retoma el ${d.fecha.split("-").reverse().join("/")})` : "";
       return `Completó «${d.accion ?? "—"}» · siguiente acción: ${d.siguiente ?? "—"}${detalle}`;

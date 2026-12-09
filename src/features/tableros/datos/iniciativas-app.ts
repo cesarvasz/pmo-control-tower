@@ -11,6 +11,8 @@ import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
 import { leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
 
 const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] };
+/** El acceso con que el servidor actúa por alguien que ya pasó su propia puerta (p. ej. la acción «edit_clasificacion»). */
+export const ACCESO_SISTEMA_INICIATIVAS = ACCESO_SISTEMA;
 
 /** Id del tablero oficial de Iniciativas: el ligado al board de Monday de Iniciativas (si hubiera más, el primero). null = no hay. */
 export async function tableroDeIniciativas(): Promise<string | null> {

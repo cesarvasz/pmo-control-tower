@@ -6,6 +6,7 @@ import type { TipoColumna } from "./tipo";
 import { formula } from "./formula";
 import { espejo } from "./espejo";
 import { app } from "./app";
+import { alertas } from "./alertas";
 import { relacion } from "./relacion";
 import { archivo } from "./archivo";
 import { autonumero } from "./autonumero";
@@ -20,7 +21,7 @@ import { persona } from "./persona";
 import { checkbox } from "./checkbox";
 
 export const TIPOS_COLUMNA = [
-  texto, numero, fecha, timeline, status, dropdown, persona, checkbox, formula, espejo, relacion, archivo, autonumero, creacion, app,
+  texto, numero, fecha, timeline, status, dropdown, persona, checkbox, formula, espejo, relacion, archivo, autonumero, creacion, app, alertas,
 ] as TipoColumna[];
 
 export const esCalculado = (tipo: string) => !!tipoColumna(tipo)?.calculado;

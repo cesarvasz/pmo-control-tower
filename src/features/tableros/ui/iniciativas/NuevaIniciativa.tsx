@@ -24,7 +24,7 @@ import AgendarReunion, { type ReunionAgendada } from "./AgendarReunion";
 import RespuestasReunion, { type RespuestasDeReunion } from "./RespuestasReunion";
 import { foco } from "./estilo";
 import { authedFetch } from "@/lib/api";
-import { DIAS_CIERRE_ESPERA, esAccionCompletable, momentoDeAccion, type AccionCompletable, type CambioHistorial, type ClaseAprobada, type OpcionCompletar } from "../../dominio/acciones-iniciativa";
+import { DIAS_CIERRE_ESPERA, esAccionCompletable, momentoDeAccion, type AccionCompletable, type CambioHistorial, type OpcionCompletar } from "../../dominio/acciones-iniciativa";
 import { Campo } from "../tablero/FormularioAlta";
 import Bitacora, { CajaComentario, publicarComentario } from "../tablero/Bitacora";
 import { textoCelda, type Columna } from "../../dominio/tablero";
@@ -94,7 +94,7 @@ export default function NuevaIniciativa({
   /** Cambia el nombre de la iniciativa ya creada; rechaza si no se guardó. */
   onRenombrar(elementoId: string, nombre: string): Promise<void>;
   /** Completa la acción amarilla eligiendo la siguiente (o, en Sin Beneficio Definido, «Completar» o Aprobada); rechaza con el motivo si no se pudo. */
-  onCompletar(elementoId: string, d: { accion: AccionCompletable; siguiente: OpcionCompletar; clase?: ClaseAprobada; fecha?: string }): Promise<void>;
+  onCompletar(elementoId: string, d: { accion: AccionCompletable; siguiente: OpcionCompletar; fecha?: string }): Promise<void>;
   /** Cambia la fecha en que se retoma una iniciativa en Plan Futuro (YYYY-MM-DD); rechaza con el motivo si no se pudo. */
   onCambiarPlanFuturo(elementoId: string, fecha: string): Promise<void>;
   /** Elimina (archiva) la iniciativa; solo un Admin. Rechaza con el motivo si no se pudo. */
@@ -285,7 +285,7 @@ export default function NuevaIniciativa({
     }
   }
 
-  async function completar(accion: AccionCompletable, d: { siguiente: OpcionCompletar; clase?: ClaseAprobada; fecha?: string }) {
+  async function completar(accion: AccionCompletable, d: { siguiente: OpcionCompletar; fecha?: string }) {
     if (!id) return;
     await onCompletar(id, { accion, ...d });
     setCompletando(false);

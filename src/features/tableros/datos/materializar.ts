@@ -8,7 +8,7 @@ import type { AppUser } from "@/lib/permissions";
 import type { Json, TablesInsert } from "@/types/supabase";
 import { tipoColumna } from "../dominio/tipos-columna";
 import { categoriaValida, limpiarTexto, MAX_NOMBRE } from "../dominio/tablero";
-import type { DefinicionTablero } from "../dominio/definicion";
+import type { ColumnaDef, DefinicionTablero } from "../dominio/definicion";
 
 export interface DatosTableroNuevo {
   nombre: unknown;
@@ -16,12 +16,41 @@ export interface DatosTableroNuevo {
   categoria?: unknown;
   plantillaId?: string | null;
   mondayBoardId?: string | null;
+  /** Ini ID de la iniciativa aprobada de la que nace el proyecto (lo deja entrar a las métricas aunque no venga de Monday). */
+  desdeIniciativa?: string | null;
   /** Al volver a importar: los mismos ids de antes (por clave), para que lo que apunta a este
    *  tablero desde otros (relaciones, espejos, permisos) siga funcionando. */
   idsFijos?: { tableroId: string; columnas: Map<string, string>; elementos: Map<string, string> };
 }
 
-export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosTableroNuevo, me: AppUser): Promise<string> {
+/** Fórmulas y espejos apuntan a otras columnas por su clave: pasan a los ids de `columnaId` (clave → id). */
+export function configConIds(tipo: string, config: unknown, columnaId: Map<string, string>): unknown {
+  const cfg = { ...(tipoColumna(tipo)?.config.validar(config) as Record<string, unknown> ?? {}) };
+  if (tipo === "formula" && typeof cfg.expresion === "string") {
+    cfg.expresion = cfg.expresion.replace(/\{([^}#]+)(#[^}]*)?\}/g, (m: string, ref: string, parte = "") =>
+      (columnaId.has(ref) ? `{${columnaId.get(ref)}${parte}}` : m));
+  }
+  if (tipo === "espejo" && typeof cfg.columna === "string") cfg.columna = columnaId.get(cfg.columna) ?? "";
+  return cfg;
+}
+
+/** Valores de un elemento: clave de columna → id, solo las columnas de su nivel y validados otra vez con el registro de tipos. */
+export function valoresConIds(
+  valoresPorClave: Record<string, unknown>, nivel: "item" | "sub", columnasPorClave: Map<string, ColumnaDef>, columnaId: Map<string, string>,
+): Record<string, unknown> {
+  const valores: Record<string, unknown> = {};
+  for (const [clave, v] of Object.entries(valoresPorClave)) {
+    const c = columnasPorClave.get(clave);
+    const id = columnaId.get(clave);
+    if (!c || !id || c.nivel !== nivel) continue;
+    const tipo = tipoColumna(c.tipo);
+    const ok = tipo?.valor.validar(v, tipo.config.validar(c.config));
+    if (ok !== null && ok !== undefined) valores[id] = ok;
+  }
+  return valores;
+}
+
+export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosTableroNuevo, me: Pick<AppUser, "uid">): Promise<string> {
   const nombre = limpiarTexto(datos.nombre, MAX_NOMBRE);
   if (!nombre) throw new Error("tablero-sin-nombre");
   const db = getSupabaseAdmin();
@@ -31,11 +60,10 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
   const grupoId = new Map(def.grupos.map((g) => [g.clave, randomUUID()]));
   const columnaId = new Map(def.columnas.map((c) => [c.clave, datos.idsFijos?.columnas.get(c.clave) ?? randomUUID()]));
   const elementoId = new Map(def.elementos.map((e) => [e.clave, datos.idsFijos?.elementos.get(e.clave) ?? randomUUID()]));
-  const nivelDe = new Map(def.columnas.map((c) => [c.clave, c.nivel]));
 
   unwrap(await db.from("tableros").insert({
     id: tableroId, nombre, codigo: limpiarTexto(datos.codigo, 30), categoria: categoriaValida(datos.categoria),
-    plantilla_id: datos.plantillaId ?? null, monday_board_id: datos.mondayBoardId ?? null, creado_por: me.uid,
+    plantilla_id: datos.plantillaId ?? null, monday_board_id: datos.mondayBoardId ?? null, desde_iniciativa: datos.desdeIniciativa ?? null, creado_por: me.uid,
     // Lo importado de Monday se sincroniza con Monday hasta el corte (Fase 7).
     sincroniza_monday: !!datos.mondayBoardId,
   }));
@@ -46,22 +74,11 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
       monday_group_id: g.mondayGrupo ?? null,
     }))));
 
-    // Fórmulas y espejos apuntan a otras columnas por su clave: pasan a los ids nuevos.
-    const conIds = (tipo: string, config: unknown): unknown => {
-      const cfg = { ...(tipoColumna(tipo)?.config.validar(config) as Record<string, unknown> ?? {}) };
-      if (tipo === "formula" && typeof cfg.expresion === "string") {
-        cfg.expresion = cfg.expresion.replace(/\{([^}#]+)(#[^}]*)?\}/g, (m: string, ref: string, parte = "") =>
-          (columnaId.has(ref) ? `{${columnaId.get(ref)}${parte}}` : m));
-      }
-      if (tipo === "espejo" && typeof cfg.columna === "string") cfg.columna = columnaId.get(cfg.columna) ?? "";
-      return cfg;
-    };
-
     const ordenPorNivel = { item: 0, sub: 0 };
     if (def.columnas.length) {
       unwrap(await db.from("tablero_columnas").insert(def.columnas.map((c) => ({
         id: columnaId.get(c.clave)!, tablero_id: tableroId, nivel: c.nivel, titulo: c.titulo, tipo: c.tipo, rol: c.rol,
-        config: conIds(c.tipo, c.config) as Json, orden: ordenPorNivel[c.nivel]++,
+        config: configConIds(c.tipo, c.config, columnaId) as Json, orden: ordenPorNivel[c.nivel]++,
         oculta: c.oculta, ancho: c.ancho, monday_column_id: c.mondayColumnId ?? null,
       }))));
     }
@@ -71,14 +88,7 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
     const ordenHermanos = new Map<string, number>();
     const filas: TablesInsert<"elementos">[] = def.elementos.map((e) => {
       const nivel = e.padre ? "sub" : "item";
-      const valores: Record<string, unknown> = {};
-      for (const [clave, v] of Object.entries(e.valores)) {
-        const c = columnasPorClave.get(clave);
-        if (!c || nivelDe.get(clave) !== nivel) continue;
-        const tipo = tipoColumna(c.tipo);
-        const ok = tipo?.valor.validar(v, tipo.config.validar(c.config));
-        if (ok !== null && ok !== undefined) valores[columnaId.get(clave)!] = ok;
-      }
+      const valores = valoresConIds(e.valores, nivel, columnasPorClave, columnaId);
       const hermanos = e.padre ?? `g:${e.grupo}`;
       const orden = ordenHermanos.get(hermanos) ?? 0;
       ordenHermanos.set(hermanos, orden + 1);

@@ -16,16 +16,19 @@ import { urlConNombreDeDescarga } from "../dominio/descarga";
 import { evaluar, reglaQueAplica, type ColumnaRef, type ElementoRef, type Operacion } from "../dominio/permisos";
 import {
   COLORES_GRUPO, errorColumna, FASES_VALOR, limpiarTexto, MAX_NOMBRE, MAX_TITULO, normalizarColumnaNueva, siguienteOrden,
-  validarValor, valoresIniciales, vecino, categoriaValida, esDatoDeMonday, MENSAJE_DATO_DE_MONDAY, type Columna, type Elemento, type Tablero,
+  validarValor, valoresIniciales, vecino, categoriaValida, esDatoDeMonday, textoCelda, MENSAJE_DATO_DE_MONDAY, type Columna, type Elemento, type Tablero,
 } from "../dominio/tablero";
 import { tieneAccionTableros } from "../dominio/acciones";
-import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planCompletar } from "../dominio/acciones-iniciativa";
+import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
 import { aColumna, aElemento, aGrupo, aTablero, leerTablero, type Acceso } from "./tableros";
 import { ErrorTablero } from "./errores";
-import { guardarComoPlantilla } from "./plantillas";
+import { claseDePlantilla, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
+import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantilla";
+import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
+import { saveClase } from "@/lib/store";
 
 /** Quién hace el cambio: un usuario de la app, o alguien sin cuenta (uid null) por quien actúa el sistema — p. ej. un CKU que
  *  da de alta una iniciativa desde el bot de Google Chat. Lo que queda a su nombre (historial, bitácora) lleva su correo. */
@@ -191,6 +194,74 @@ async function archivoFila(ctx: Ctx, archivoId: string) {
   return r;
 }
 
+/** Crea un elemento (item en un grupo, o subelemento de un item) con todas las reglas: permisos, «solo lo mío», valores del formulario, ID automático. */
+async function crearElemento(ctx: Ctx, d: Datos): Promise<{ id: string }> {
+  exigir(ctx, "editar_valor");
+  const nombre = limpiarTexto(d.nombre, MAX_NOMBRE) ?? "";
+  let grupoId: string | null = null;
+  let parentId: string | null = null;
+  if (typeof d.parentId === "string") {
+    const padre = await elemento(ctx, id(d, "parentId"));
+    if (padre.parentId) throw new ErrorTablero(400, "Un subelemento no puede tener subelementos");
+    exigir(ctx, "editar_valor", { elemento: padre });
+    parentId = padre.id;
+  } else {
+    grupoId = id(d, "grupoId");
+    if (!(await grupos(ctx)).some((g) => g.id === grupoId)) throw new ErrorTablero(404, "El grupo ya no existe");
+  }
+  const nivel = parentId ? "sub" : "item";
+  const hermanos = unwrap(await (parentId
+    ? db().from("elementos").select("orden").eq("parent_id", parentId)
+    : db().from("elementos").select("orden").eq("grupo_id", grupoId!).is("parent_id", null))) ?? [];
+  // Con "solo lo mío", quien lo crea queda de responsable (si no, dejaría de verlo).
+  const regla = reglaQueAplica(ctx.acceso.usuario, ctx.tablero, ctx.acceso.reglas);
+  const cols = await columnas(ctx);
+  const soloLoMio = !!regla?.soloLoMio && !ctx.acceso.usuario.esAdmin;
+  const valores: Record<string, unknown> = soloLoMio ? valoresIniciales(cols, nivel, ctx.acceso.usuario.personaId) : {};
+  const colResp = cols.find((x) => x.nivel === nivel && x.rol === "responsable");
+  // Los valores que trae el formulario de alta: cada uno validado y con el permiso de SU columna.
+  const delFormulario = nivel === "item" && d.valores && typeof d.valores === "object" && !Array.isArray(d.valores) ? (d.valores as Record<string, unknown>) : {};
+  for (const [columnaId, bruto] of Object.entries(delFormulario)) {
+    const c = cols.find((x) => x.id === columnaId && x.nivel === nivel);
+    if (!c) throw new ErrorTablero(400, "Una de las columnas ya no existe");
+    if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
+    exigir(ctx, "editar_valor", { columna: c });
+    const v = validarValor(c, bruto);
+    if (v === undefined) throw new ErrorTablero(400, "Tipo de columna desconocido");
+    if (v !== null) valores[c.id] = v;
+  }
+  // Con «solo lo mío», quien lo crea sigue de responsable aunque el formulario ponga a otra persona (si no, dejaría de verlo).
+  const personaId = ctx.acceso.usuario.personaId;
+  if (soloLoMio && personaId && colResp) {
+    const elegidos = Array.isArray(valores[colResp.id]) ? (valores[colResp.id] as string[]) : [];
+    valores[colResp.id] = validarValor(colResp, [personaId, ...elegidos.filter((x) => x !== personaId)]) ?? [personaId];
+  }
+  // Columnas que llena la app: ID automático (siguiente número) y fecha de creación.
+  for (const c of cols.filter((x) => x.nivel === nivel)) {
+    if (c.tipo === "creacion") valores[c.id] = marcaCreacion();
+    if (c.tipo === "autonumero") {
+      // Un solo contador para las columnas con el mismo prefijo (el «ID» de items y de subelementos de un
+      // proyecto, ver dominio/id-elemento.ts): un hito y un entregable nunca comparten número.
+      const validar = (x: { config: unknown }) => tipoColumna("autonumero")!.config.validar(x.config) as ConfigAutonumero;
+      const config = validar(c);
+      const hermanas = cols.filter((x) => x.tipo === "autonumero" && validar(x).prefijo === config.prefijo).map((x) => x.id);
+      const usados = await selectAll<{ valores: Json }>((desde, hasta) =>
+        db().from("elementos").select("valores").eq("tablero_id", ctx.tablero.id).order("id").range(desde, hasta));
+      valores[c.id] = siguienteAutonumero(config,
+        usados.flatMap((u) => hermanas.map((h) => (u.valores as Record<string, unknown> | null)?.[h])));
+    }
+  }
+  // Responsables = lo que dice la columna con rol «responsable» (la columna es uuid[]: no cualquier valor sirve).
+  const resp = colResp ? valores[colResp.id] : undefined;
+  const responsables = Array.isArray(resp) ? (resp as unknown[]).filter((x): x is string => typeof x === "string") : [];
+  const nuevo = unwrap(await db().from("elementos").insert({
+    tablero_id: ctx.tablero.id, grupo_id: grupoId, parent_id: parentId, nombre, orden: siguienteOrden(hermanos),
+    valores: valores as Json, responsables, creado_por: ctx.me.uid,
+  }).select("id").single())!;
+  await historial(ctx, nuevo.id, "creado", null, { nombre });
+  return { id: nuevo.id };
+}
+
 // ── Operaciones ──────────────────────────────────────────────────────────────
 
 const OPERACIONES: OperacionDef[] = [
@@ -231,6 +302,29 @@ const OPERACIONES: OperacionDef[] = [
       const completo = await leerTablero(ctx.tablero.id, ctx.acceso);
       if (!completo) throw new ErrorTablero(404, "Tablero no encontrado");
       return { id: await guardarComoPlantilla(completo, d, { uid: ctx.me.uid }) };
+    },
+  },
+
+  // Actualizar a la plantilla más reciente (opcional): solo AGREGA lo que la plantilla tiene y el tablero no; no borra ni cambia nada de lo que hay.
+  {
+    clave: "tablero.plantilla_revisar",
+    async ejecutar(ctx) {
+      exigir(ctx, "editar_estructura");
+      return await revisarActualizacion(ctx.tablero);
+    },
+  },
+  {
+    clave: "tablero.plantilla_actualizar",
+    async ejecutar(ctx) {
+      exigir(ctx, "editar_estructura");
+      const r = await aplicarActualizacion(ctx.tablero, ctx.me);
+      if (!r.resumen.vacio) {
+        await historial(ctx, null, "plantilla_actualizada", null, {
+          plantilla: r.plantilla.nombre, version: r.plantilla.version, grupos: r.resumen.grupos, columnas: r.resumen.columnas.map((c) => c.titulo),
+          roles: r.resumen.roles.map((x) => x.titulo), items: r.resumen.items, subelementos: r.resumen.subelementos,
+        });
+      }
+      return { plantilla: r.plantilla, resumen: r.resumen };
     },
   },
 
@@ -375,70 +469,51 @@ const OPERACIONES: OperacionDef[] = [
   {
     clave: "elemento.crear",
     async ejecutar(ctx, d) {
+      return await crearElemento(ctx, d);
+    },
+  },
+  // «Agregar entregable» (solo en tableros creados desde una plantilla): un item que pide el nombre y, si es de DESARROLLO, lleva de una vez los
+  // pasos de la plantilla como subelementos (dominio/pasos-entregable.ts). Después se reordenan y se les agregan otros como a cualquier subelemento.
+  {
+    clave: "entregable.crear",
+    async ejecutar(ctx, d) {
       exigir(ctx, "editar_valor");
-      const nombre = limpiarTexto(d.nombre, MAX_NOMBRE) ?? "";
-      let grupoId: string | null = null;
-      let parentId: string | null = null;
-      if (typeof d.parentId === "string") {
-        const padre = await elemento(ctx, id(d, "parentId"));
-        if (padre.parentId) throw new ErrorTablero(400, "Un subelemento no puede tener subelementos");
-        exigir(ctx, "editar_valor", { elemento: padre });
-        parentId = padre.id;
-      } else {
-        grupoId = id(d, "grupoId");
-        if (!(await grupos(ctx)).some((g) => g.id === grupoId)) throw new ErrorTablero(404, "El grupo ya no existe");
+      if (!ctx.tablero.plantillaId) throw new ErrorTablero(409, "«Entregable» solo está en los tableros creados desde una plantilla.");
+      const nombre = limpiarTexto(d.nombre, MAX_NOMBRE);
+      if (!nombre) throw new ErrorTablero(400, "El entregable necesita un nombre");
+      const desarrollo = d.desarrollo === true;
+      const pasos = desarrollo ? await pasosDelTablero(ctx.tablero) : [];
+      const item = await crearElemento(ctx, { nombre, grupoId: d.grupoId });
+      try {
+        for (const paso of pasos) await crearElemento(ctx, { nombre: paso, parentId: item.id }); // de uno en uno: el ID automático sube en orden
+      } catch (e) {
+        // No dejar un entregable a medias: se archiva y se avisa del error.
+        await archivarElemento(ctx, await elemento(ctx, item.id)).catch(() => {});
+        throw e;
       }
-      const nivel = parentId ? "sub" : "item";
-      const hermanos = unwrap(await (parentId
-        ? db().from("elementos").select("orden").eq("parent_id", parentId)
-        : db().from("elementos").select("orden").eq("grupo_id", grupoId!).is("parent_id", null))) ?? [];
-      // Con "solo lo mío", quien lo crea queda de responsable (si no, dejaría de verlo).
-      const regla = reglaQueAplica(ctx.acceso.usuario, ctx.tablero, ctx.acceso.reglas);
-      const cols = await columnas(ctx);
-      const soloLoMio = !!regla?.soloLoMio && !ctx.acceso.usuario.esAdmin;
-      const valores: Record<string, unknown> = soloLoMio ? valoresIniciales(cols, nivel, ctx.acceso.usuario.personaId) : {};
-      const colResp = cols.find((x) => x.nivel === nivel && x.rol === "responsable");
-      // Los valores que trae el formulario de alta: cada uno validado y con el permiso de SU columna.
-      const delFormulario = nivel === "item" && d.valores && typeof d.valores === "object" && !Array.isArray(d.valores) ? (d.valores as Record<string, unknown>) : {};
-      for (const [columnaId, bruto] of Object.entries(delFormulario)) {
-        const c = cols.find((x) => x.id === columnaId && x.nivel === nivel);
-        if (!c) throw new ErrorTablero(400, "Una de las columnas ya no existe");
-        if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
-        exigir(ctx, "editar_valor", { columna: c });
-        const v = validarValor(c, bruto);
-        if (v === undefined) throw new ErrorTablero(400, "Tipo de columna desconocido");
-        if (v !== null) valores[c.id] = v;
-      }
-      // Con «solo lo mío», quien lo crea sigue de responsable aunque el formulario ponga a otra persona (si no, dejaría de verlo).
-      const personaId = ctx.acceso.usuario.personaId;
-      if (soloLoMio && personaId && colResp) {
-        const elegidos = Array.isArray(valores[colResp.id]) ? (valores[colResp.id] as string[]) : [];
-        valores[colResp.id] = validarValor(colResp, [personaId, ...elegidos.filter((x) => x !== personaId)]) ?? [personaId];
-      }
-      // Columnas que llena la app: ID automático (siguiente número) y fecha de creación.
-      for (const c of cols.filter((x) => x.nivel === nivel)) {
-        if (c.tipo === "creacion") valores[c.id] = marcaCreacion();
-        if (c.tipo === "autonumero") {
-          // Un solo contador para las columnas con el mismo prefijo (el «ID» de items y de subelementos de un
-          // proyecto, ver dominio/id-elemento.ts): un hito y un entregable nunca comparten número.
-          const validar = (x: { config: unknown }) => tipoColumna("autonumero")!.config.validar(x.config) as ConfigAutonumero;
-          const config = validar(c);
-          const hermanas = cols.filter((x) => x.tipo === "autonumero" && validar(x).prefijo === config.prefijo).map((x) => x.id);
-          const usados = await selectAll<{ valores: Json }>((desde, hasta) =>
-            db().from("elementos").select("valores").eq("tablero_id", ctx.tablero.id).order("id").range(desde, hasta));
-          valores[c.id] = siguienteAutonumero(config,
-            usados.flatMap((u) => hermanas.map((h) => (u.valores as Record<string, unknown> | null)?.[h])));
-        }
-      }
-      // Responsables = lo que dice la columna con rol «responsable» (la columna es uuid[]: no cualquier valor sirve).
-      const resp = colResp ? valores[colResp.id] : undefined;
-      const responsables = Array.isArray(resp) ? (resp as unknown[]).filter((x): x is string => typeof x === "string") : [];
-      const nuevo = unwrap(await db().from("elementos").insert({
-        tablero_id: ctx.tablero.id, grupo_id: grupoId, parent_id: parentId, nombre, orden: siguienteOrden(hermanos),
-        valores: valores as Json, responsables, creado_por: ctx.me.uid,
-      }).select("id").single())!;
-      await historial(ctx, nuevo.id, "creado", null, { nombre });
-      return { id: nuevo.id };
+      await historial(ctx, item.id, "entregable", null, { desarrollo, pasos: pasos.length });
+      return { id: item.id, pasos: pasos.length };
+    },
+  },
+  // Cambia el lugar de un elemento entre sus hermanos (los subelementos de un item, o los items de un grupo): una posición arriba o abajo.
+  {
+    clave: "elemento.reordenar",
+    async ejecutar(ctx, d) {
+      const e = await elemento(ctx, id(d, "elementoId"));
+      exigir(ctx, "editar_valor", { elemento: e });
+      noDeMonday(ctx, e);
+      const dir = direccion(d);
+      const hermanos = unwrap(await (e.parentId
+        ? db().from("elementos").select("id, orden, creado_at").eq("parent_id", e.parentId).is("archivado_at", null)
+        : db().from("elementos").select("id, orden, creado_at").eq("grupo_id", e.grupoId!).is("parent_id", null).is("archivado_at", null))) ?? [];
+      const lista = hermanos.sort((a, b) => a.orden - b.orden || a.creado_at.localeCompare(b.creado_at));
+      const i = lista.findIndex((x) => x.id === e.id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= lista.length) return;
+      [lista[i], lista[j]] = [lista[j], lista[i]];
+      // Se renumera todo (0,1,2…): así un empate de orden no deja el cambio sin efecto.
+      for (const [n, x] of lista.entries()) if (x.orden !== n) unwrap(await db().from("elementos").update({ orden: n }).eq("id", x.id));
+      await tocarTablero(ctx);
     },
   },
   {
@@ -523,7 +598,7 @@ const OPERACIONES: OperacionDef[] = [
       const hoyGT = new Date(Date.parse(ahoraIso) - 6 * 3600_000).toISOString().slice(0, 10); // el día en Guatemala (UTC-6)
       const statusActual = typeof actual === "string" ? etiquetaStatus(config, actual)?.texto ?? null : null;
       const plan = planCompletar({
-        accion, statusActual, siguiente: d.siguiente, clase: d.clase,
+        accion, statusActual, siguiente: d.siguiente,
         fecha: d.fecha, hoy: hoyGT,
       });
       if (!plan.ok) throw new ErrorTablero(409, plan.error);
@@ -561,8 +636,60 @@ const OPERACIONES: OperacionDef[] = [
       if (extra?.col) await escribirValor(ctx, e, extra.col, extra.valor);
       await historial(ctx, e.id, "accion", null, plan.siguiente === null
         ? { accion: plan.accion, resultado: "sin-aprobar" }
-        : { accion: plan.accion, siguiente: plan.siguiente, ...(plan.clase ? { clase: plan.clase } : {}), ...(plan.fecha ? { fecha: plan.fecha } : {}) });
+        : { accion: plan.accion, siguiente: plan.siguiente, ...(plan.fecha ? { fecha: plan.fecha } : {}) });
       return { completadaAt: ahoraIso };
+    },
+  },
+
+  // Iniciativas APROBADAS: asignar (o corregir) su Clase desde Calidad y Cumplimiento → Aprobadas (2026-12-09). Al aprobarla ya no se pide la
+  // Clase: queda en el Status «Aprobada»; aquí un Admin elige una PLANTILLA, que ya trae su Clase. La iniciativa pasa a PM "A" / "B" / "C" (lo que
+  // ya entiende todo lo demás) y, si todavía no tiene proyecto, la app CREA el tablero del proyecto desde esa plantilla (fuera de Monday, con el
+  // siguiente código PM-0XX), lo enlaza con su «Project ID» y le guarda la Clase: desde ahí se mide como proyecto. Una iniciativa que ya tiene
+  // Project ID (un proyecto de Monday) solo cambia su Clase. Se busca por su Ini ID (IN-161). Lo hace quien tiene «Clasificar Proyectos y PML».
+  {
+    clave: "iniciativa.clasificar",
+    async ejecutar(ctx, d) {
+      if (ctx.tablero.categoria !== "iniciativas") throw new ErrorTablero(400, "Esta acción es de las iniciativas");
+      if (!ctx.acceso.usuario.esAdmin && !ctx.me.permissions.actions.edit_clasificacion) throw new ErrorTablero(403, "No tienes permiso para asignar la Clase");
+      const iniId = typeof d.iniId === "string" ? d.iniId.trim() : "";
+      if (!iniId || iniId.length > 40) throw new ErrorTablero(400, "Falta el Ini ID");
+      const plantillaId = id(d, "plantillaId");
+      const { nombre: plantilla, clase } = await claseDePlantilla(plantillaId);
+      const cols = await columnas(ctx);
+      const k = columnasNuevaIni(cols);
+      if (!k.status || !k.iniId) throw new ErrorTablero(400, "Al tablero le faltan las columnas Status e Ini ID");
+      const filas = (unwrap(await db().from("elementos").select("*").eq("tablero_id", ctx.tablero.id).is("parent_id", null).is("archivado_at", null)) ?? []).map(aElemento);
+      const e = filas.find((x) => textoCelda(k.iniId!, x.valores[k.iniId!.id]) === iniId);
+      if (!e) throw new ErrorTablero(404, "No encontré esa iniciativa");
+      const config = tipoColumna("status")!.config.validar(k.status.config) as ConfigStatus;
+      const actual = e.valores[k.status.id];
+      const statusActual = typeof actual === "string" ? etiquetaStatus(config, actual)?.texto ?? null : null;
+      const plan = planClasificar({ statusActual, clase });
+      if (!plan.ok) throw new ErrorTablero(409, plan.error);
+      const etiqueta = buscarEtiqueta(config.etiquetas, plan.statusTexto);
+      if (!etiqueta) throw new ErrorTablero(400, `El Status no tiene la etiqueta «${plan.statusTexto}»`);
+
+      // El proyecto: el que ya nació de esta iniciativa, o el de Monday que ya tiene en su Project ID, o uno nuevo desde la plantilla.
+      const codigoActual = k.projectId ? textoCelda(k.projectId, e.valores[k.projectId.id]).trim() : "";
+      let proyecto = await proyectoDeIniciativa(iniId);
+      let creado = false;
+      if (!proyecto && !codigoActual) {
+        if (!k.projectId) throw new ErrorTablero(400, "Al tablero de Iniciativas le falta la columna «Project ID» para enlazar el proyecto");
+        const pm = k.pm ? e.valores[k.pm.id] : null;
+        proyecto = await crearProyectoDeIniciativa({
+          me: ctx.me, iniId, nombre: e.nombre, plantillaId, pm: Array.isArray(pm) ? pm.filter((x): x is string => typeof x === "string") : [],
+          codigosReservados: filas.map((x) => textoCelda(k.projectId!, x.valores[k.projectId!.id])),
+        });
+        creado = true;
+      }
+      if (proyecto && !codigoActual && k.projectId) await escribirValor(ctx, e, k.projectId, proyecto.codigo);
+      if (proyecto) await saveClase(proyecto.id, clase, ctx.me.email); // la Clase del proyecto: la que mide el EVM y el resto
+
+      await escribirValor(ctx, e, k.status, etiqueta.id);
+      await historial(ctx, e.id, "accion", null, {
+        accion: "Clasificar", clase: plan.clase, plantilla, ...(proyecto ? { proyecto: proyecto.codigo, proyectoCreado: creado } : {}),
+      });
+      return { clase: plan.clase, plantilla, proyecto: proyecto ? { ...proyecto, creado } : null };
     },
   },
 

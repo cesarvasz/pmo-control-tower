@@ -26,6 +26,7 @@ import MultiSelect, { type MSOption } from "@/components/MultiSelect";
 import MetodologiaTab from "@/components/MetodologiaTab";
 import VpaTab from "@/components/VpaTab";
 import ClasificacionTab from "@/components/ClasificacionTab";
+import AprobadasTab from "@/components/AprobadasTab";
 import { listPMs } from "@/lib/players";
 import { EmptyRow, ErrorBox, FilterReset, Loader, Pill, StatCard } from "@/components/ui";
 import type { IniItem, ProjBoard, ProjItem, ReqItem } from "@/types";
@@ -38,7 +39,7 @@ export default function CalidadCumplimientoPage() {
   // medición lo usan. La pestaña «Clasificación» necesita verlo todo para poder pausar y reactivar.
   const { data, dataTodo, loading, error } = useData();
   const { me } = useMe();
-  const [tab, setTab] = useState<"entrega" | "reproceso" | "metodologia" | "vpa" | "clasificacion">("entrega");
+  const [tab, setTab] = useState<"entrega" | "reproceso" | "metodologia" | "vpa" | "clasificacion" | "aprobadas">("entrega");
 
   if (loading && !data) return <Loader />;
   if (error) return <ErrorBox msg={error} />;
@@ -46,6 +47,7 @@ export default function CalidadCumplimientoPage() {
 
   const { ini, req, proj, projBoards, delayAttributions: delays, reprocesoAttributions: reproceso, metodologiaCalifs } = data;
   const canEditFilters = me && hasAction(me.permissions, "manage_roles");
+  const porClasificar = ini.filter((i) => i.estado === "APROBADA" && !i.clase).length;
 
   return (
     <div>
@@ -64,6 +66,8 @@ export default function CalidadCumplimientoPage() {
           ["metodologia", "Metodología"],
           ["vpa", "VPA"],
           ["clasificacion", "Clasificación"],
+          // Las iniciativas aprobadas que esperan su Clase (la asigna un Admin aquí): el número avisa que hay trabajo pendiente.
+          ["aprobadas", `Aprobadas${porClasificar ? ` (${porClasificar})` : ""}`],
         ] as const).map(([v, label]) => (
           <button
             key={v}
@@ -84,6 +88,8 @@ export default function CalidadCumplimientoPage() {
         ? <VpaTab />
         : tab === "clasificacion"
         ? <ClasificacionTab data={dataTodo ?? data} />
+        : tab === "aprobadas"
+        ? <AprobadasTab ini={ini} />
         : <ReprocesoTab ini={ini} req={req} proj={proj} projBoards={projBoards} reproceso={reproceso} canEditFilters={canEditFilters} />}
     </div>
   );

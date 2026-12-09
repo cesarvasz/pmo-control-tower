@@ -162,12 +162,29 @@ export async function fetchProjBoardConContexto(boardId: string): Promise<{
     const { proyectoDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
     return proyectoDesdeTableros(boardId);
   }
-  const [allBoardsMeta, projRaw, { iniItems, hrItems }] = await Promise.all([
+  // Un proyecto nacido de una Iniciativa vive solo en la app: no existe en Monday, se lee de su tablero.
+  const propios = await proyectosPropios(boardId); // la lista de todos, con los items solo del que se pide
+  const esPropio = propios.projBoards.some((b) => b.id === boardId);
+  const [boardsMonday, projRaw, { iniItems, hrItems }] = await Promise.all([
     discoverProjBoards(),
-    fetchProjBoardRaw(boardId),
+    esPropio ? Promise.resolve(propios.projRaw[0] ?? null) : fetchProjBoardRaw(boardId),
     fetchIniAndHrRaw(),
   ]);
-  return { allBoardsMeta, projRaw, iniItems, hrItems };
+  return { allBoardsMeta: [...boardsMonday, ...propios.projBoards], projRaw, iniItems, hrItems };
+}
+
+/**
+ * Los proyectos que nacieron de una Iniciativa aprobada y viven solo en la app (sin board en Monday): cuentan en las métricas aunque
+ * lo demás se lea de Monday. Nunca lanza: si falla, se avisa y la app sigue sin ellos.
+ */
+async function proyectosPropios(soloId?: string): Promise<{ projBoards: { id: string; name: string }[]; projRaw: ProjBoardRaw[] }> {
+  try {
+    const { proyectosDeIniciativas } = await import("@/features/tableros/datos/fuente-dashboard");
+    return await proyectosDeIniciativas(soloId);
+  } catch (e) {
+    console.error("No se pudieron leer los proyectos nacidos de Iniciativas (se siguen mostrando los de Monday).", e);
+    return { projBoards: [], projRaw: [] };
+  }
 }
 
 /** Iniciativas + Directorio RH — lo que necesita `buildIniLookup` para
@@ -367,13 +384,14 @@ async function fetchDashboardRawUncached(): Promise<DashboardRaw> {
   }
 
   const cortes = await cortesP;
+  const propios = await proyectosPropios(); // los proyectos nacidos de una Iniciativa (solo en la app) se suman a los de Monday
   return {
     iniItems: cortes.iniItems ?? iniData.boards[0]?.items_page.items ?? [],
     reqItems: reqData.boards[0]?.items_page.items ?? [],
     hrItems: cortes.hrItems ?? rhData.boards[0]?.items_page.items ?? [],
     estrategiaItems: cortes.estrategiaItems ?? estData.boards[0]?.items_page.items ?? [],
-    projBoards,
-    projRaw,
+    projBoards: [...projBoards, ...propios.projBoards],
+    projRaw: [...projRaw, ...propios.projRaw],
     calData: webApp.calData,
     sheetRows: webApp.sheetRows,
     baselines: {},          // el route handler inyecta los baselines de REQ desde Supabase

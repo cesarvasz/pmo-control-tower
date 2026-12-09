@@ -128,11 +128,27 @@ export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday
   return out;
 }
 
+/**
+ * Los proyectos que nacieron de una Iniciativa aprobada y viven SOLO en la app (sin board en Monday). Cuentan en todas las métricas
+ * aunque lo demás se lea de Monday: igual que Iniciativas y Estrategia tras el corte, la app es su fuente. Con la fuente en los tableros
+ * ya entran por `leerFuenteTableros`; esto es para sumarlos a lo que se lee de Monday. `soloId`: solo ese (el refresh de un board).
+ */
+export async function proyectosDeIniciativas(soloId?: string): Promise<{ projBoards: { id: string; name: string }[]; projRaw: ProjBoardRaw[] }> {
+  const filas = unwrap(await getSupabaseAdmin().from("tableros").select("id, nombre, codigo")
+    .eq("categoria", "proyecto").not("desde_iniciativa", "is", null).is("monday_board_id", null).is("archivado_at", null).order("codigo")) ?? [];
+  const aLeer = soloId ? filas.filter((f) => f.id === soloId) : filas;
+  const projBoards = filas.map((f) => ({ id: f.id, name: nombreBoard(f) }));
+  if (!aLeer.length) return { projBoards, projRaw: [] };
+  const mapaPersonas = new Map<string, PersonaMetricas>((await listarPersonasCorto()).map((p) => [p.id, p]));
+  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, true)))).filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
+  return { projBoards, projRaw: completos.map(({ t, items }) => ({ id: t.tablero.id, name: nombreBoard(t.tablero), items_page: { items } })) };
+}
+
 export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteTableros> {
   const { soloProyecto, paraLaApp = false } = opciones;
   const db = getSupabaseAdmin();
   const [todas, personasCorto, hrItems, ordenCarpeta] = await Promise.all([
-    unwrap(await db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo").is("archivado_at", null)
+    unwrap(await db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, desde_iniciativa").is("archivado_at", null)
       .in("categoria", ["estrategia", "iniciativas", "pml", "proyecto"])) ?? [],
     listarPersonasCorto(),
     leerHrItems(),
@@ -143,7 +159,8 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   const soloEnLaApp = new Set(todas.filter((f) => f.categoria === "proyecto" && !f.monday_board_id).map((f) => f.id));
   // Mientras dure la convivencia, a las páginas solo llega lo que viene de Monday: un tablero nacido en
   // la app (de cualquier categoría: un segundo de Iniciativas o de PML también) es modelado en curso.
-  const filas = paraLaApp ? todas.filter((f) => !!f.monday_board_id) : todas;
+  // La excepción: el proyecto que nació de una Iniciativa aprobada (desde_iniciativa) vive solo en la app y SÍ cuenta.
+  const filas = paraLaApp ? todas.filter((f) => !!f.monday_board_id || (f.categoria === "proyecto" && !!f.desde_iniciativa)) : todas;
   // Los proyectos en el orden de la carpeta de Monday (como la app de hoy); lo demás, por nombre al final.
   const posicion = new Map(ordenCarpeta.map((b) => [b.id, b.orden ?? Number.MAX_SAFE_INTEGER]));
   const porCarpeta = (a: { id: string; name: string }, b: { id: string; name: string }) =>

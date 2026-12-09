@@ -3,7 +3,7 @@
 // de la Meeting 1 y si ya está agendada). El status (New) y el grupo (Nuevas Iniciativas) los pone la categoría
 // (formulario-alta.ts) y no se muestran. Lógica PURA: las columnas se reconocen por tipo y título.
 
-import { claseDeAprobacion } from "@/lib/ini";
+import { claseDeAprobacion, esAprobadaSinClase, esStatusAprobada } from "@/lib/ini";
 import { recordatorioPlanFuturo } from "./acciones-iniciativa";
 import { claveNombre } from "./personas";
 import { columnasDe, type Columna } from "./tablero";
@@ -45,6 +45,8 @@ export interface ColumnasNuevaIni {
   kpi?: Columna;
   /** Legal · Normativo · Estratégico. */
   tipo?: Columna;
+  /** «Project ID»: el código PM-0XX del proyecto de la iniciativa (con él las métricas la enlazan con su proyecto). */
+  projectId?: Columna;
 }
 
 const campoApp = (c: Columna) => (c.tipo === "app" ? (app.config.validar(c.config) as ConfigApp).campo : undefined);
@@ -78,6 +80,7 @@ export function columnasNuevaIni(columnas: Columna[]): ColumnasNuevaIni {
     presupuesto: porTitulo("Presupuesto", "numero"),
     kpi: porTitulo("KPI"),
     tipo: porTitulo("Tipo de iniciativa", "dropdown"),
+    projectId: porTitulo("Project ID", "texto"),
   };
 }
 
@@ -115,10 +118,10 @@ export function faltantes(nombre: string, campos: Columna[], valores: Record<str
  */
 export function pideDatosCompletos(statusTexto: string | null | undefined): boolean {
   const st = claveNombre(statusTexto ?? "");
-  return !claseDeAprobacion(statusTexto ?? "") && st !== "sin valor def" && st !== "cambio estrategia";
+  return !esStatusAprobada(statusTexto ?? "") && st !== "sin valor def" && st !== "cambio estrategia";
 }
 
-export type StatusIni ="On Track" | "Off Track" | "Plan Futuro" | "Sin Beneficio Definido" | `Aprobada · Clase ${"A" | "B" | "C"}`;
+export type StatusIni ="On Track" | "Off Track" | "Plan Futuro" | "Sin Beneficio Definido" | "Aprobada · por clasificar" | `Aprobada · Clase ${"A" | "B" | "C"}`;
 
 /** Los status que son de etapa (se ven con el color de su etapa) y no de salud. */
 export const esStatusDeEtapa = (s: StatusIni) => s !== "On Track" && s !== "Off Track";
@@ -134,6 +137,7 @@ export function statusIni(salud: unknown, etapa?: string | null): StatusIni | nu
   if (e === "sin valor def") return "Sin Beneficio Definido";
   const clase = claseDeAprobacion(etapa ?? "");
   if (clase) return `Aprobada · Clase ${clase}`;
+  if (esAprobadaSinClase(etapa ?? "")) return "Aprobada · por clasificar";
   const s = typeof salud === "string" ? claveNombre(salud) : "";
   if (s === "off track") return "Off Track";
   if (s === "on track" || s === "at risk") return "On Track";
@@ -285,6 +289,9 @@ export function pasosIniciativa(d: {
     }
   } else if (clase) {
     pasos.push({ clave: "aprobada", accion: "Aprobada", estado: "siguiente", fecha: null, detalle: `Clase ${clase}` });
+  } else if (esAprobadaSinClase(status)) {
+    // Aprobada sin Clase: un Admin la asigna en Calidad y Cumplimiento → Aprobadas
+    pasos.push({ clave: "aprobada", accion: "Aprobada", estado: "siguiente", fecha: null, detalle: "falta la Clase", nota: "Un Admin la asigna en Calidad y Cumplimiento → Aprobadas" });
   }
   return pasos;
 }
