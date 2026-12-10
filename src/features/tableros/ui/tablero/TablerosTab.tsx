@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
 import { EmptyRow, ErrorBox, Loader } from "@/components/ui";
 import { tieneAccionTableros } from "../../dominio/acciones";
-import { CATEGORIAS_TABLERO, categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
+import { categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
 import type { TableroResumen } from "../../datos/tableros";
 import { Boton, enviar, estiloControl, Nota, Tarjeta, useCarga } from "../comun";
@@ -34,7 +34,6 @@ export default function TablerosTab() {
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState("");
   const [codigo, setCodigo] = useState("");
-  const [categoria, setCategoria] = useState(CATEGORIA_DEFECTO);
   const [fallo, setFallo] = useState<string | null>(null);
   const [plantillaId, setPlantillaId] = useState("");
   const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
@@ -46,7 +45,7 @@ export default function TablerosTab() {
     if (!nombre.trim()) { setFallo("El tablero necesita un nombre."); return; }
     setCreando(true); setFallo(null);
     try {
-      const { id } = await enviar<{ id: string }>(URL_API, "POST", { nombre, codigo, categoria, plantillaId: plantillaId || undefined });
+      const { id } = await enviar<{ id: string }>(URL_API, "POST", { nombre, codigo, plantillaId: plantillaId || undefined });
       setNombre(""); setCodigo("");
       setAbierto(id);
     } catch (e) {
@@ -56,7 +55,8 @@ export default function TablerosTab() {
     }
   }
 
-  const pide = categoriaTablero(categoria)?.columnasIniciales ?? [];
+  // Sin plantilla el tablero nace «Libre» (la categoría ya no se elige: la trae la plantilla).
+  const pide = categoriaTablero(CATEGORIA_DEFECTO)?.columnasIniciales ?? [];
   const plantilla = plantillas.find((p) => p.id === plantillaId);
 
   return (
@@ -75,22 +75,12 @@ export default function TablerosTab() {
             <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Código
               <input value={codigo} maxLength={30} placeholder="PM-020" onChange={(e) => setCodigo(e.target.value)} {...estiloControl} className={`${estiloControl.className} w-28 py-1.5`} />
             </label>
-            <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Categoría
-              <select value={categoria} onChange={(e) => setCategoria(e.target.value)} {...estiloControl} className={`${estiloControl.className} py-1.5`}>
-                {CATEGORIAS_TABLERO.map((c) => <option key={c.clave} value={c.clave}>{c.etiqueta}</option>)}
+            <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Crear desde
+              <select value={plantillaId} onChange={(e) => setPlantillaId(e.target.value)} {...estiloControl} className={`${estiloControl.className} py-1.5`}>
+                <option value="">Libre (en blanco)</option>
+                {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
               </select>
             </label>
-            {plantillas.length > 0 && (
-              <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Desde plantilla
-                <select
-                  value={plantillaId} {...estiloControl} className={`${estiloControl.className} py-1.5`}
-                  onChange={(e) => { setPlantillaId(e.target.value); const p = plantillas.find((x) => x.id === e.target.value); if (p) setCategoria(p.categoria); }}
-                >
-                  <option value="">— En blanco —</option>
-                  {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                </select>
-              </label>
-            )}
             <Boton primario onClick={crear} disabled={creando}>{creando ? "Creando…" : "Crear tablero"}</Boton>
           </div>
           <p className="mt-2 text-[0.75rem] text-[var(--text-muted)]">
