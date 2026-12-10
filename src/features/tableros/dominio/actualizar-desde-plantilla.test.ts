@@ -255,3 +255,59 @@ describe("planActualizacion · columnas que la plantilla renombró", () => {
     expect(p.vacio).toBe(true);
   });
 });
+
+describe("planActualizacion · grupos que la plantilla renombró", () => {
+  const gf = (clave: string, titulo: string, fase: GrupoDef["fase"]): GrupoDef => ({ clave, titulo, color: null, fase });
+  const grupoT = (id: string, titulo: string, fase: string | null, archivado = false) => ({ id, titulo, fase, archivado });
+  const items = (grupoId: string, ...nombres: string[]) => nombres.map((n, i) => ({ id: `${grupoId}-${i}`, grupoId, parentId: null, nombre: n, archivado: false }));
+
+  it("el caso real: «R | … (Clase C)» pasa a «(Clase A)»: se renombra por su fase y no se repiten sus elementos", () => {
+    const p = planActualizacion(
+      def({
+        grupos: [gf("v", "V | Valuación", "V"), gf("r", "R | Resultado | Beneficio (Clase A)", "R")],
+        elementos: [e("e1", "Beneficio confirmado mes 1", "r"), e("e2", "HITO: Cierre OP del proyecto", "r")],
+      }),
+      estado({
+        grupos: [grupoT("GV", "V | Valuación", "V"), grupoT("GR", "R | Resultado | Beneficio (Clase C)", "R")],
+        elementos: items("GR", "Beneficio confirmado mes 1", "HITO: Cierre OP del proyecto"),
+      }),
+    );
+    expect(p.grupos).toEqual([]);
+    expect(p.gruposRenombrados).toEqual([{ grupoId: "GR", de: "R | Resultado | Beneficio (Clase C)", a: "R | Resultado | Beneficio (Clase A)" }]);
+    expect(p.elementos).toEqual([]);
+    expect(p.vacio).toBe(false);
+    expect(resumenPlan(p).gruposRenombrados).toEqual([{ de: "R | Resultado | Beneficio (Clase C)", a: "R | Resultado | Beneficio (Clase A)" }]);
+  });
+
+  it("la repetida que dejó una actualización anterior, ya archivada, no tapa al grupo activo renombrado", () => {
+    const p = planActualizacion(
+      def({ grupos: [gf("r", "R | Beneficio (Clase A)", "R")], elementos: [e("e1", "Reporte", "r")] }),
+      estado({
+        grupos: [grupoT("GR", "R | Beneficio (Clase C)", "R"), grupoT("GX", "R | Beneficio (Clase A)", "R", true)],
+        elementos: [...items("GR", "Reporte"), { ...items("GX", "Reporte")[0], archivado: true }],
+      }),
+    );
+    expect(p.gruposRenombrados).toEqual([{ grupoId: "GR", de: "R | Beneficio (Clase C)", a: "R | Beneficio (Clase A)" }]);
+    expect(p.grupos).toEqual([]);
+    expect(p.elementos).toEqual([]);
+  });
+
+  it("sin fase, con varios grupos de esa fase, o con un grupo ya emparejado por título: no se adivina (entra como nuevo)", () => {
+    // Sin fase.
+    expect(planActualizacion(def({ grupos: [gf("a", "Lanzamiento", null)] }), estado({ grupos: [grupoT("G1", "Launch", null)] })).grupos).toHaveLength(1);
+    // Dos grupos del tablero con esa fase: ambiguo, se avisa.
+    const ambiguo = planActualizacion(def({ grupos: [gf("a", "L | Lanzamiento", "L")] }), estado({ grupos: [grupoT("G1", "L | Launch", "L"), grupoT("G2", "L | Launch 2", "L")] }));
+    expect(ambiguo.grupos).toHaveLength(1);
+    expect(ambiguo.gruposRenombrados).toEqual([]);
+    expect(ambiguo.avisos.join(" ")).toContain("varios grupos de la fase L");
+    // El único grupo de esa fase ya es pareja (por título) de otro grupo de la plantilla.
+    const tomado = planActualizacion(def({ grupos: [gf("a", "L | Launch", "L"), gf("b", "L | Extra", "L")] }), estado({ grupos: [grupoT("G1", "L | Launch", "L")] }));
+    expect(tomado.gruposRenombrados).toEqual([]);
+    expect(tomado.grupos.map((x) => x.titulo)).toEqual(["L | Extra"]);
+  });
+
+  it("un grupo que el equipo archivó (con el nombre de la plantilla) y sin otro activo de su fase no se vuelve a traer", () => {
+    const p = planActualizacion(def({ grupos: [gf("r", "R | Beneficio", "R")] }), estado({ grupos: [grupoT("GR", "R | Beneficio", "R", true)] }));
+    expect(p.vacio).toBe(true);
+  });
+});

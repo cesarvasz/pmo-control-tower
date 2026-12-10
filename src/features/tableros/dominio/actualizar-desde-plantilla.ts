@@ -12,11 +12,17 @@
 // (subelemento: por su item + nombre), porque al crear el tablero se asignan ids nuevos y no queda la clave de la plantilla.
 // Una columna que la plantilla RENOMBRÓ no tiene pareja por título: si tiene rol, se empareja por nivel + rol + tipo (un rol es de una sola columna
 // por nivel) y el tablero la renombra, en lugar de agregar una repetida con el nombre nuevo (2026-12-11).
+// Lo mismo con un GRUPO renombrado: si tiene Fase (V, A, L, O, R) y es el único de esa fase en la plantilla, se empareja con el único grupo activo
+// del tablero de esa fase que no tuvo pareja por título, y el tablero lo renombra (2026-12-10; antes agregaba un grupo nuevo con elementos repetidos).
 
 import type { ColumnaDef, DefinicionTablero, ElementoDef, GrupoDef } from "./definicion";
 import type { Nivel } from "./tablero";
 
-export interface GrupoTablero { id: string; titulo: string; archivado: boolean }
+export interface GrupoTablero {
+  id: string; titulo: string; archivado: boolean;
+  /** Su fase VALOR (sin ella no se empareja un grupo renombrado). */
+  fase?: string | null;
+}
 export interface ColumnaTablero {
   id: string; nivel: Nivel; titulo: string; tipo: string; rol: string | null; archivada: boolean;
   /** Su configuración y su lugar hoy (sin ellos no se miran las etiquetas ni el orden). */
@@ -53,6 +59,8 @@ export interface ElementoNuevo { def: ElementoDef; grupo: Destino | null; padre:
 
 export interface PlanActualizacion {
   grupos: GrupoDef[];
+  /** Grupos que ya existen y la plantilla renombró (se emparejan por su fase): pasan a llamarse como en la plantilla. */
+  gruposRenombrados: { grupoId: string; de: string; a: string }[];
   columnas: ColumnaDef[];
   /** Columnas que ya existen y reciben el rol que la plantilla les da. */
   roles: { columnaId: string; titulo: string; rol: string }[];
@@ -147,12 +155,32 @@ export function planActualizacion(def: DefinicionTablero, t: EstadoTablero): Pla
   const avisos: string[] = [];
 
   // ── Grupos ──
+  // Pareja de cada grupo de la plantilla: por título (uno activo gana sobre uno archivado). Si no hay uno ACTIVO con ese título y el grupo tiene Fase
+  // (y es el único de esa fase en la plantilla), el único grupo activo del tablero con esa fase que no se emparejó por título: la plantilla lo renombró.
+  // Un grupo del tablero no se empareja dos veces.
   const grupos: GrupoDef[] = [];
+  const gruposRenombrados: PlanActualizacion["gruposRenombrados"] = [];
   const destinoGrupo = new Map<string, Destino | null>(); // clave de plantilla → dónde van sus elementos (null = el equipo lo archivó)
+  const parejaGrupo = new Map<string, GrupoTablero>();
+  const gruposTomados = new Set<string>();
   for (const g of def.grupos) {
-    const existe = t.grupos.find((x) => normalizar(x.titulo) === normalizar(g.titulo));
-    if (!existe) { grupos.push(g); destinoGrupo.set(g.clave, { clave: g.clave }); }
-    else destinoGrupo.set(g.clave, existe.archivado ? null : { id: existe.id });
+    const x = t.grupos.find((y) => !y.archivado && !gruposTomados.has(y.id) && normalizar(y.titulo) === normalizar(g.titulo))
+      ?? t.grupos.find((y) => y.archivado && normalizar(y.titulo) === normalizar(g.titulo));
+    if (x) { parejaGrupo.set(g.clave, x); gruposTomados.add(x.id); }
+  }
+  for (const g of def.grupos) {
+    const ya = parejaGrupo.get(g.clave);
+    if ((ya && !ya.archivado) || !g.fase || def.grupos.filter((h) => h.fase === g.fase).length !== 1) continue;
+    const candidatos = t.grupos.filter((y) => !y.archivado && !gruposTomados.has(y.id) && y.fase === g.fase);
+    if (candidatos.length === 1) { parejaGrupo.set(g.clave, candidatos[0]); gruposTomados.add(candidatos[0].id); }
+    else if (candidatos.length > 1 && !ya) avisos.push(`El grupo «${g.titulo}» no está en el tablero con ese nombre y hay varios grupos de la fase ${g.fase}: se agrega como grupo nuevo.`);
+  }
+  for (const g of def.grupos) {
+    const existe = parejaGrupo.get(g.clave);
+    if (!existe) { grupos.push(g); destinoGrupo.set(g.clave, { clave: g.clave }); continue; }
+    if (existe.archivado) { destinoGrupo.set(g.clave, null); continue; } // el equipo lo archivó: no se vuelve a traer
+    destinoGrupo.set(g.clave, { id: existe.id });
+    if (normalizar(existe.titulo) !== normalizar(g.titulo)) gruposRenombrados.push({ grupoId: existe.id, de: existe.titulo, a: g.titulo });
   }
 
   // ── Columnas ──
@@ -261,12 +289,15 @@ export function planActualizacion(def: DefinicionTablero, t: EstadoTablero): Pla
     // Si el item ya existía pero no se emparejó (o su grupo se archivó), no se le agrega nada.
   }
 
-  const vacio = !grupos.length && !columnas.length && !roles.length && !renombradas.length && !etiquetas.length && !orden.length && !elementos.length;
-  return { grupos, columnas, roles, etiquetas, renombradas, orden, elementos, avisos, columnaExistente, vacio };
+  const vacio = !grupos.length && !gruposRenombrados.length && !columnas.length && !roles.length && !renombradas.length && !etiquetas.length
+    && !orden.length && !elementos.length;
+  return { grupos, gruposRenombrados, columnas, roles, etiquetas, renombradas, orden, elementos, avisos, columnaExistente, vacio };
 }
 
 export interface ResumenPlan {
   grupos: string[];
+  /** Grupos que pasan a llamarse como en la plantilla. */
+  gruposRenombrados: { de: string; a: string }[];
   columnas: { nivel: Nivel; titulo: string }[];
   roles: { titulo: string; rol: string }[];
   /** Columnas que pasan a llamarse como en la plantilla. */
@@ -286,6 +317,7 @@ export function resumenPlan(p: PlanActualizacion): ResumenPlan {
   const items = p.elementos.filter((e) => !e.def.padre);
   return {
     grupos: p.grupos.map((g) => g.titulo),
+    gruposRenombrados: p.gruposRenombrados.map((g) => ({ de: g.de, a: g.a })),
     columnas: p.columnas.map((c) => ({ nivel: c.nivel, titulo: c.titulo })),
     roles: p.roles.map((r) => ({ titulo: r.titulo, rol: r.rol })),
     renombradas: p.renombradas.map((r) => ({ nivel: r.nivel, de: r.de, a: r.a })),

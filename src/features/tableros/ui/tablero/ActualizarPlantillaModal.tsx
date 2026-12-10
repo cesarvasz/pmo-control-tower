@@ -97,6 +97,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
                 : <Nota>Se va a <strong>agregar</strong> lo siguiente, igualar las etiquetas y acomodar las columnas como en la plantilla. Los elementos y sus valores no se borran: una etiqueta que algún elemento usa no se quita.</Nota>}
             <div className="max-h-[50vh] overflow-y-auto">
               <Lista titulo={hecho ? "Grupos agregados" : "Grupos nuevos"} lineas={r.grupos} />
+              <Lista titulo="Grupos que cambian de nombre" lineas={(r.gruposRenombrados ?? []).map((x) => `«${x.de}» pasa a llamarse «${x.a}»`)} />
               <Lista titulo={hecho ? "Columnas agregadas" : "Columnas nuevas"} lineas={lineasColumnas} />
               <Lista titulo={hecho ? "Etiquetas (Status y Listas)" : "Etiquetas de Status y Listas (quedan como en la plantilla)"} lineas={lineasEtiquetas} />
               <Lista titulo={hecho ? "Orden de columnas" : "Orden de columnas (como en la plantilla)"} lineas={lineasOrden} />

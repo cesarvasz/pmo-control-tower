@@ -343,7 +343,8 @@ const OPERACIONES: OperacionDef[] = [
       const r = await aplicarActualizacion(ctx.tablero, ctx.me);
       if (!r.resumen.vacio) {
         await historial(ctx, null, "plantilla_actualizada", null, {
-          plantilla: r.plantilla.nombre, version: r.plantilla.version, grupos: r.resumen.grupos, columnas: r.resumen.columnas.map((c) => c.titulo),
+          plantilla: r.plantilla.nombre, version: r.plantilla.version, grupos: r.resumen.grupos, gruposRenombrados: r.resumen.gruposRenombrados,
+          columnas: r.resumen.columnas.map((c) => c.titulo),
           roles: r.resumen.roles.map((x) => x.titulo), items: r.resumen.items, subelementos: r.resumen.subelementos,
         });
       }
