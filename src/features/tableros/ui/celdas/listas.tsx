@@ -46,7 +46,16 @@ export function CeldaStatus({ valor, config, editable, onCambiar }: PropsCelda<s
   );
 }
 
-/** Lista con casillas para elegir uno o varios. */
+/** Botón «Vaciar» al pie de la lista (deja la celda en blanco), como el del Status. */
+function Vaciar({ onClick }: { onClick(): void }) {
+  return (
+    <button type="button" className="mt-1.5 w-full border-t pt-1.5 text-center text-[0.75rem] text-[var(--text-muted)] hover:underline" style={{ borderColor: "var(--border)" }} onClick={onClick}>
+      Vaciar
+    </button>
+  );
+}
+
+/** Lista con casillas para elegir uno o varios. Con algo elegido, al pie sale «Vaciar» (pedido 2026-12-10: Type y Responsible en blanco). */
 function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar }: {
   opciones: { id: string; texto: string; tenue?: boolean }[]; elegidos: string[]; multiple: boolean; onCambiar(ids: string[]): void; buscar?: boolean;
 }) {
@@ -74,6 +83,7 @@ function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar }: {
         ))}
         {visibles.length === 0 && <div className="px-1.5 py-1 text-[0.75rem] text-[var(--text-muted)]">Sin opciones.</div>}
       </div>
+      {elegidos.length > 0 && <Vaciar onClick={() => onCambiar([])} />}
     </div>
   );
 }

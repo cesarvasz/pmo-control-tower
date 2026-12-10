@@ -28,6 +28,8 @@ import { ErrorTablero } from "./errores";
 import { claseDePlantilla, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
 import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantilla";
 import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
+import { guardarCostosSoftware } from "./costos-software";
+import { admiteEntregable, eligioEntregable, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH } from "../dominio/pasos-entregable";
 import { saveClase } from "@/lib/store";
 
 /** Quién hace el cambio: un usuario de la app, o alguien sin cuenta (uid null) por quien actúa el sistema — p. ej. un CKU que
@@ -112,6 +114,12 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown):
   if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
   const valor = validarValor(c, crudo);
   if (valor === undefined) throw new ErrorTablero(400, "Tipo de columna desconocido");
+  // El Tipo «Entregable» solo en la fase Launch (un subelemento usa la fase del grupo de su elemento). Si ya lo era, no se rechaza.
+  if (eligioEntregable(c, valor) && !eligioEntregable(c, e.valores[c.id])) {
+    const grupoId = e.parentId ? (await elemento(ctx, e.parentId)).grupoId : e.grupoId;
+    const fase = grupoId ? unwrap(await db().from("tablero_grupos").select("fase").eq("id", grupoId).maybeSingle())?.fase : null;
+    if (!admiteEntregable(fase)) throw new ErrorTablero(400, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH);
+  }
   unwrap(await db().rpc("tablero_cambiar_valor", {
     p_elemento: e.id, p_columna: c.id, p_valor: valor as Json, p_usuario: ctx.me.uid as string, p_email: ctx.me.email, // null = alguien sin cuenta (la función lo acepta)
   }));
@@ -283,6 +291,21 @@ const OPERACIONES: OperacionDef[] = [
       if ("codigo" in d) cambios.codigo = limpiarTexto(d.codigo, 30);
       if ("descripcion" in d) cambios.descripcion = limpiarTexto(d.descripcion, 1000);
       unwrap(await db().from("tableros").update({ ...cambios, actualizado_at: ahora() }).eq("id", ctx.tablero.id));
+    },
+  },
+  // Costos de software del proyecto (popup del Plan Cost, arriba del tablero): se manda la lista completa. Los edita quien puede
+  // editar todo el tablero (no quien solo ve «lo suyo»), como «Datos faltantes».
+  {
+    clave: "costos_software.guardar",
+    async ejecutar(ctx, d) {
+      exigir(ctx, "editar_valor");
+      if (!ctx.acceso.usuario.esAdmin && reglaQueAplica(ctx.acceso.usuario, ctx.tablero, ctx.acceso.reglas)?.soloLoMio) {
+        throw new ErrorTablero(403, "Solo quien edita todo el tablero puede cambiar los costos de software");
+      }
+      const { antes, despues } = await guardarCostosSoftware(ctx.tablero.id, d.lineas, ctx.me.email);
+      await historial(ctx, null, "costos_software", antes, despues);
+      await tocarTablero(ctx);
+      return { costosSoftware: despues };
     },
   },
   {

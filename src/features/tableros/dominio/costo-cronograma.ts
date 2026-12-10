@@ -4,6 +4,8 @@
 //   · Costo plan  = Horas plan × costo por hora del rol del Responsable (promedio si hay varios; falta un costo → vacío).
 //   · Costo       = lo mismo, pero hasta la fecha que realmente rige: la Fecha Done si ya se cerró; si no, la Nueva fecha límite
 //                   (reprogramado); si no, el fin del CPM (= el plan). Si pasa del Costo plan es un SOBRECOSTO (se pinta en rojo).
+//   · Lo que SIGUE ABIERTO (sin Fecha Done y sin Status «hecho») y ya pasó su fin sigue sumando costo hasta HOY (decisión del usuario 2026-12-10).
+//   · Una Fecha Done o Nueva fecha límite ANTERIOR al inicio del CPM deja el costo en 0 con aviso (decisión del usuario 2026-12-10).
 // Días hábiles = lunes a viernes sin asuetos (lib/holidays.ts: 2026 y 2027).
 
 import { HOLIDAY_SET } from "@/lib/holidays";
@@ -28,7 +30,8 @@ export function diasHabiles(desde: string, hasta: string, asuetos: ReadonlySet<s
   return n;
 }
 
-export type OrigenFin = "done" | "nueva" | "cpm";
+/** De dónde sale la fecha hasta la que se cuenta el costo: Fecha Done, Nueva fecha límite, fin del CPM, o HOY (sigue abierto y ya pasó su fin). */
+export type OrigenFin = "done" | "nueva" | "cpm" | "abierto";
 
 export interface EntradaCronograma {
   /** Horas por día (la columna manual). */
@@ -38,15 +41,30 @@ export interface EntradaCronograma {
   fechaDone: string | null;
   /** Costo por hora de cada Responsable (ver costoPorHoras). */
   tarifas: (number | null | undefined)[];
+  /** Hoy (AAAA-MM-DD): lo que sigue abierto después de su fin suma costo hasta hoy. Sin él no sigue sumando. */
+  hoy?: string;
+  /** Su Status ya está en una etiqueta «hecho» (Done), aunque no tenga Fecha Done: no sigue sumando. */
+  cerrado?: boolean;
 }
 
 export interface Cronograma {
   horasPlan: number | null;
   costoPlan: number | null;
-  /** Costo hasta la fecha que rige (Done › Nueva fecha límite › fin del CPM). */
+  /** Costo hasta la fecha que rige (Done › Nueva fecha límite › fin del CPM; o hoy si sigue abierto y ya pasó su fin). */
   costo: number | null;
   fechaFin: string | null;
   origenFin: OrigenFin | null;
+}
+
+/** Hasta qué fecha se cuenta el costo real de un elemento con CPM, y de dónde sale esa fecha. */
+export function finDelCosto(x: Pick<EntradaCronograma, "nuevaFecha" | "fechaDone" | "hoy" | "cerrado"> & { plan: Rango }): { fecha: string; origen: OrigenFin } {
+  if (x.fechaDone) return { fecha: x.fechaDone, origen: "done" };
+  const planeado = x.nuevaFecha ?? x.plan.hasta;
+  const origen: OrigenFin = x.nuevaFecha ? "nueva" : "cpm";
+  // Una Nueva fecha límite anterior al inicio del CPM es un dato mal puesto: costo 0 con aviso (fin_antes), no sigue sumando.
+  if (planeado < x.plan.desde) return { fecha: planeado, origen };
+  if (!x.cerrado && x.hoy && x.hoy > planeado) return { fecha: x.hoy, origen: "abierto" };
+  return { fecha: planeado, origen };
 }
 
 const VACIO: Cronograma = { horasPlan: null, costoPlan: null, costo: null, fechaFin: null, origenFin: null };
@@ -56,8 +74,7 @@ export function calcularCronograma(x: EntradaCronograma): Cronograma {
   const hd = x.horasDia;
   if (typeof hd !== "number" || !Number.isFinite(hd) || hd < 0 || !x.plan) return VACIO;
   const horasPlan = centavos(hd * diasHabiles(x.plan.desde, x.plan.hasta));
-  const origenFin: OrigenFin = x.fechaDone ? "done" : x.nuevaFecha ? "nueva" : "cpm";
-  const fechaFin = x.fechaDone ?? x.nuevaFecha ?? x.plan.hasta;
+  const { fecha: fechaFin, origen: origenFin } = finDelCosto({ ...x, plan: x.plan });
   const horasHasta = centavos(hd * diasHabiles(x.plan.desde, fechaFin));
   return { horasPlan, costoPlan: costoPorHoras(horasPlan, x.tarifas), costo: costoPorHoras(horasHasta, x.tarifas), fechaFin, origenFin };
 }
@@ -69,6 +86,28 @@ export function sumarCronogramas(subs: Cronograma[]): Cronograma {
     return v.length ? centavos(v.reduce((a, b) => a + b, 0)) : null;
   };
   const r = { ...VACIO, horasPlan: suma((c) => c.horasPlan), costoPlan: suma((c) => c.costoPlan), costo: suma((c) => c.costo) };
+  return r;
+}
+
+/**
+ * Lo que le FALTA a un elemento para que se le calcule el costo (pedido 2026-12-10: el botón de alertas se prende cuando faltan datos).
+ *   · plan        — sin CPM.
+ *   · horas_dia   — sin horas por día.
+ *   · responsable — sin Responsable.
+ *   · costo_hora  — tiene Responsable, pero su rol no tiene Costo Hora en el Directorio.
+ *   · fin_antes   — la Fecha Done (o la Nueva fecha límite) es ANTERIOR al inicio del CPM: el costo queda en 0.
+ */
+export type FaltaCosto = "plan" | "horas_dia" | "responsable" | "costo_hora" | "fin_antes";
+
+export function faltantesDeCosto(x: EntradaCronograma): FaltaCosto[] {
+  const r: FaltaCosto[] = [];
+  if (!x.plan) r.push("plan");
+  const hd = x.horasDia;
+  if (typeof hd !== "number" || !Number.isFinite(hd) || hd < 0) r.push("horas_dia");
+  if (!x.tarifas.length) r.push("responsable");
+  else if (x.tarifas.some((t) => typeof t !== "number" || !Number.isFinite(t))) r.push("costo_hora");
+  const fin = x.fechaDone ?? x.nuevaFecha;
+  if (x.plan && fin && fin < x.plan.desde) r.push("fin_antes");
   return r;
 }
 

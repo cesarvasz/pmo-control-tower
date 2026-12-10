@@ -84,4 +84,16 @@ describe("calcularTablero · columna Alertas", () => {
     expect((c.valores.get("tarde")?.sa as string[])[0]).toMatch(/ya pasó/);
     expect(c.valores.get("hecho")?.sa).toBeNull();
   });
+
+  it("las alertas de cada elemento salen aunque el tablero no tenga columna «Alertas» (botón general)", () => {
+    const sinColumna = columnas.filter((x) => x.tipo !== "alertas");
+    const elementos = [
+      el("padre", null, { ip: r("2026-12-10", "2026-12-20"), is: "2" }),
+      el("bien", "padre", { sp: r("2026-12-11", "2026-12-12"), ss: "1" }),
+      el("mal", "padre", { sp: r("2026-12-18", "2026-12-25"), ss: "1" }),
+    ];
+    const c = calcularTablero({ columnas: sinColumna, elementos }, { personas: new Map(), hoy: "2026-12-10" });
+    expect([...c.alertas.keys()]).toEqual(["mal"]);
+    expect(c.alertas.get("mal")![0]).toMatch(/se sale del CPM del elemento padre/);
+  });
 });

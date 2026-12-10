@@ -113,8 +113,10 @@ export async function aplicarActualizacion(tablero: Tablero, me: { uid: string |
     }))));
   }
   for (const r of plan.roles) unwrap(await db.from("tablero_columnas").update({ rol: r.rol }).eq("id", r.columnaId));
+  // Columnas que la plantilla renombró: el tablero las renombra (sus valores no se tocan).
+  for (const r of plan.renombradas) unwrap(await db.from("tablero_columnas").update({ titulo: r.a }).eq("id", r.columnaId));
   // Etiquetas nuevas de los Status y las Listas que ya existían (la config completa: las de siempre + las nuevas) y el orden de la plantilla.
-  // «Alertas» se queda al final de su nivel: las columnas nuevas entran antes que ella.
+  // Una columna «Alertas» (tableros de antes del 2026-12-10; ya no se agrega) se queda al final de su nivel: las columnas nuevas entran antes que ella.
   for (const nivel of ["item", "sub"] as const) {
     const alertas = filas.columnas.filter((x) => x.tipo === "alertas" && (x.nivel === "sub" ? "sub" : "item") === nivel && !x.archivada_at);
     const nuevas = plan.columnas.some((c) => c.nivel === nivel);

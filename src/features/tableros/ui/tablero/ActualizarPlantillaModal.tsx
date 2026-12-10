@@ -58,6 +58,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
   const r = hecho ?? data?.resumen ?? null;
   const lineasColumnas = r?.columnas.map((c) => `${c.titulo}${c.nivel === "sub" ? " (subelementos)" : ""}`) ?? [];
   const lineasRoles = r?.roles.map((x) => `«${x.titulo}» queda con el rol ${rolColumna(x.rol)?.etiqueta ?? x.rol}`) ?? [];
+  const lineasRenombres = r?.renombradas.map((x) => `«${x.de}» pasa a llamarse «${x.a}»${x.nivel === "sub" ? " (subelementos)" : ""}`) ?? [];
   const lineasEtiquetas = r?.etiquetas.flatMap((x) => {
     const donde = `${x.titulo}${x.nivel === "sub" ? " (subelementos)" : ""}`;
     return [
@@ -99,6 +100,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
               <Lista titulo={hecho ? "Columnas agregadas" : "Columnas nuevas"} lineas={lineasColumnas} />
               <Lista titulo={hecho ? "Etiquetas (Status y Listas)" : "Etiquetas de Status y Listas (quedan como en la plantilla)"} lineas={lineasEtiquetas} />
               <Lista titulo={hecho ? "Orden de columnas" : "Orden de columnas (como en la plantilla)"} lineas={lineasOrden} />
+              <Lista titulo="Columnas que cambian de nombre" lineas={lineasRenombres} />
               <Lista titulo="Roles para las métricas" lineas={lineasRoles} />
               <Lista titulo={hecho ? "Elementos agregados" : "Elementos nuevos"} lineas={elementos} />
               <Lista titulo="Avisos (no se tocan)" lineas={r.avisos} />

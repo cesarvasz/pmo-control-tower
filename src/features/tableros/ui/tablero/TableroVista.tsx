@@ -6,7 +6,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { ErrorBox, Loader } from "@/components/ui";
-import { CATEGORIAS_TABLERO, categoriaTablero, rolesFaltantes, textoRolRequerido } from "../../dominio/categorias";
+import { categoriaTablero, rolesFaltantes, textoRolRequerido } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
 import { puede, reglaQueAplica, type ReglaPermiso, type UsuarioTableros } from "../../dominio/permisos";
 import { columnasDe, esDatoDeMonday, FASES_VALOR, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
@@ -21,20 +21,28 @@ import ElementoPanel from "./ElementoPanel";
 import FormularioAlta from "./FormularioAlta";
 import NuevaIniciativa from "../iniciativas/NuevaIniciativa";
 import ListaIniciativas from "../iniciativas/ListaIniciativas";
-import DetalleCampos from "./DetalleCampos";
 import ColumnasMenu from "./ColumnasMenu";
+import MenuAdministrar, { type AccionMenu } from "./MenuAdministrar";
 import { altaConFormulario, columnasDelFormulario, grupoInicialId, valoresDeAlta } from "../../dominio/formulario-alta";
 import { columnasNuevaIni } from "../../dominio/nueva-iniciativa";
 import { AGENDAR_REUNIONES_ACTIVO, puedeAgendarIniciativa } from "../../dominio/reunion-iniciativa";
 import CompararModal from "./CompararModal";
 import GuardarPlantillaModal from "./GuardarPlantillaModal";
 import ActualizarPlantillaModal from "./ActualizarPlantillaModal";
-import { PresupuestoModal } from "./PresupuestoModal";
 import { columnaFechaAutomatica } from "../../dominio/fechas-automaticas";
 import { hoyLocal } from "../../dominio/formulas";
 import PasosEntregableModal from "./PasosEntregableModal";
-import { eligioEntregable } from "../../dominio/pasos-entregable";
-import DatosFaltantesModal from "@/components/DatosFaltantesModal";
+import { columnaTipoSegunFase, eligioEntregable } from "../../dominio/pasos-entregable";
+import { statusDe as statusDelElemento } from "../../dominio/barra-timeline";
+import { totalesDeCosto } from "../../dominio/totales-costo";
+import type { CostoSoftware } from "../../dominio/costos-software";
+import type { ConfigCostoCpm } from "../../dominio/tipos-columna/costo-cpm";
+import type { RevisionProyecto } from "../../dominio/revision-proyecto";
+import ResumenTablero from "./ResumenTablero";
+import CostosSoftwareModal from "./CostosSoftwareModal";
+import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
+import DetalleFilaModal from "./DetalleFilaModal";
+import IniciativaModal from "./IniciativaModal";
 import { botonMini, NuevoElemento, TextoEditable } from "./piezas";
 import { VISTAS } from "../vistas";
 import { useMe } from "@/context/PermissionsContext";
@@ -54,40 +62,60 @@ interface Datos extends TableroCompleto {
   valoresApp?: Record<string, Record<string, unknown>>;
   /** Los pasos que lleva un «Entregable» de desarrollo (los de la plantilla del tablero). */
   pasosEntregable?: string[];
+  /** Costos de software del proyecto (se suman al Plan Cost de arriba); solo en tableros con costo por CPM. */
+  costosSoftware?: CostoSoftware[];
 }
 
 const tdCelda = { padding: 0, borderLeft: "1px solid var(--border-subtle)" } as const;
-/** Ancho del encabezado de una columna; «Alertas» es angosta (solo lleva el ícono) y de relleno chico. */
-const anchoFijo = (c: Columna) => ({ width: c.ancho ?? 44, minWidth: c.ancho ?? 44, maxWidth: c.ancho ?? 44 });
-const estiloTh = (c: Columna) => (c.tipo === "alertas" ? { ...anchoFijo(c), padding: "8px 2px", textAlign: "center" as const } : { padding: "10px 8px" });
+const thDatos = { padding: "10px 8px" } as const;
+/** Ancho de la columna del «ojito» (ver toda la fila), al final de cada fila. */
+const ANCHO_OJO = 36;
 
 /** Ancho mínimo de una columna de datos: por debajo, la tabla se ensancha y se desplaza (con pocas columnas todo cabe en una vista). */
 const MIN_COLUMNA = 100;
 /** Parte del ancho de la tabla que ocupa el nombre; el resto se reparte entre las columnas de datos. */
 const PARTE_NOMBRE = 0.22;
 /**
- * Tabla de ancho fijo: el nombre ocupa el 22 % del ancho y todas las columnas de datos miden lo mismo (se reparten el resto); «Alertas» es angosta.
- * `antes` y `despues`: anchos en px de las columnas de control (casilla, flechas, «＋») que van antes y después del nombre.
+ * Tabla de ancho fijo: el nombre ocupa el 22 % del ancho y todas las columnas de datos miden lo mismo (se reparten el resto).
+ * `antes` y `despues`: anchos en px de las columnas de control (casilla, flechas, ojito, «＋») que van antes y después del nombre.
  */
 function tablaPareja(cols: Columna[], antes: number[], despues: number[]) {
-  const datos = cols.filter((c) => c.tipo !== "alertas").length;
-  const fijos = [...antes, ...despues].reduce((a, b) => a + b, 0) + cols.reduce((a, c) => a + (c.tipo === "alertas" ? c.ancho ?? 44 : 0), 0);
+  const fijos = [...antes, ...despues].reduce((a, b) => a + b, 0);
   return {
     // Sin esto, con muchas columnas quedarían más angostas que una fecha: la tabla se ensancha y se desplaza.
-    estilo: { tableLayout: "fixed", minWidth: Math.ceil((MIN_COLUMNA * datos + fijos) / (1 - PARTE_NOMBRE)) } as const,
+    estilo: { tableLayout: "fixed", minWidth: Math.ceil((MIN_COLUMNA * cols.length + fijos) / (1 - PARTE_NOMBRE)) } as const,
     colgroup: (
       <colgroup>
         {antes.map((w, i) => <col key={`a${i}`} style={{ width: w }} />)}
         <col style={{ width: `${PARTE_NOMBRE * 100}%` }} />
-        {cols.map((c) => <col key={c.id} style={c.tipo === "alertas" ? { width: c.ancho ?? 44 } : undefined} />)}
+        {cols.map((c) => <col key={c.id} />)}
         {despues.map((w, i) => <col key={`d${i}`} style={{ width: w }} />)}
       </colgroup>
     ),
   };
 }
-/** Las celdas de una columna angosta también llevan el ancho fijo: si no, la tabla (al 100%) le reparte el espacio que sobra. */
-const estiloTd = (c: Columna) => (c.tipo === "alertas" ? { ...tdCelda, ...anchoFijo(c), overflow: "hidden" } : tdCelda);
+/** La tabla y el detalle no muestran columnas «Alertas» (tableros de antes del 2026-12-10): las alertas van en el botón general de arriba. */
+const sinAlertas = (cols: Columna[]) => cols.filter((c) => c.tipo !== "alertas");
 const NOMBRE = { id: "nombre", rol: "nombre" };
+
+/** Ícono del «ojito» (ver toda la información de la fila). */
+function Ojo() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+/** Ícono de la burbujita (bitácora e historial del elemento). */
+function Burbuja() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20.5l1.4-4.6A8.1 8.1 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z" />
+    </svg>
+  );
+}
 
 /** `pagina`: un tablero como página propia del menú, sin la barra de Tableros (volver, nombre, categoría, comparar con Monday…):
  *  Iniciativas (Gestión de Iniciativas) muestra solo la lista y el pop-up; Estrategia, sus vistas normales. */
@@ -104,7 +132,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "faltantes" | "presupuesto" | null>(null);
+  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | null>(null);
+  /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
+  const [detalle, setDetalle] = useState<string | null>(null);
+  const [revisando, setRevisando] = useState(false);
   /** Formulario de alta abierto (categorías con altaConFormulario): grupoId null = el grupo por defecto. */
   const [alta, setAlta] = useState<{ grupoId: string | null; existenteId?: string } | null>(null);
   /** Popup «¿Es de desarrollo?» abierto para este item, al que se le acaba de poner el Tipo «Entregable». */
@@ -170,6 +201,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     return m;
   }, [data]);
 
+  // «Datos faltantes» para las métricas (solo un proyecto nacido de una iniciativa, y para quien puede editarlo completo: la revisión recorre
+  // todo el tablero). Se revisa al abrir el tablero para que la luz de alertas ya sepa si falta algo.
+  const conRevision = !!data?.tablero.desdeIniciativa && puede(data.acceso.usuario, "editar_valor", data.tablero, data.acceso.reglas)
+    && (data.acceso.usuario.esAdmin || !reglaQueAplica(data.acceso.usuario, data.tablero, data.acceso.reglas)?.soloLoMio);
+  const revision = useCarga<{ revision: RevisionProyecto }>(conRevision ? `${url}/datos-faltantes` : "");
+  async function revisarDeNuevo() {
+    setRevisando(true);
+    try { await revision.recargar(); } finally { setRevisando(false); }
+  }
+
   if (!data || !calc) return error ? <ErrorBox msg={error} /> : <Loader />;
 
   // Iniciativas: su propia pestaña (en rediseño: por ahora solo «Nueva iniciativa») y la Tabla; sin Gantt.
@@ -181,11 +222,23 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const enIni = vistaActual === "iniciativas";
   const VistaElegida = VISTAS.find((v) => v.clave === vistaActual)?.Componente;
 
+  const porId = new Map(data.elementos.map((e) => [e.id, e]));
+  const grupoPorId = new Map(data.grupos.map((g) => [g.id, g]));
+  /** El grupo de un elemento (un subelemento, el de su elemento padre). */
+  const grupoDe = (e: Elemento) => grupoPorId.get(((e.parentId ? porId.get(e.parentId) : undefined) ?? e).grupoId ?? "");
+  /** La columna Tipo como se ofrece en este elemento: «Entregable» solo en la fase Launch (dominio/pasos-entregable.ts). */
+  const columnaPara = (e: Elemento, c: Columna) => columnaTipoSegunFase(c, grupoDe(e)?.fase, e.valores[c.id]);
+
   const entorno: EntornoCelda = {
     ligados: data.ligados,
     archivos: data.archivos,
     errores: calc.errores,
     sobrecostos: calc.sobrecostos,
+    // Barra del CPM: con el color del Status del elemento; el progreso solo se ve en «Working On It» (dominio/barra-timeline.ts).
+    statusDe(elementoId) {
+      const e = porId.get(elementoId);
+      return e ? statusDelElemento(data!.columnas, e) : null;
+    },
     async subir(elementoId, columnaId, archivo) {
       const p = await enviar<{ archivoId: string; ruta: string; token: string }>(url, "POST", {
         op: "archivo.preparar", elementoId, columnaId, nombre: archivo.name, tamano: archivo.size, tipoMime: archivo.type,
@@ -222,12 +275,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const puedeAdmin = puede(u, "administrar", tablero, R);
   const puedeCrear = puede(u, "editar_valor", tablero, R);
   const soloLoMio = !u.esAdmin && !!reglaQueAplica(u, tablero, R)?.soloLoMio;
-  /** «Datos faltantes»: solo en un proyecto nacido de una iniciativa, y para quien puede editarlo completo (la revisión recorre todo el tablero). */
-  const puedeDatosFaltantes = !!tablero.desdeIniciativa && puede(u, "editar_valor", tablero, R) && !soloLoMio;
   /** «Actualizar a la plantilla»: el tablero nació de una plantilla (y no se sincroniza con Monday, de donde viene su estructura). */
   const puedeActualizarPlantilla = !!tablero.plantillaId && puedeEstructura && !tablero.sincronizaMonday;
-  const colsItem = columnasDe(columnas, "item");
-  const colsSub = columnasDe(columnas, "sub");
+  const colsItem = sinAlertas(columnasDe(columnas, "item"));
+  const colsSub = sinAlertas(columnasDe(columnas, "sub"));
   const faltan = rolesFaltantes(tablero.categoria, columnas);
   const elementoPanel = panel ? elementos.find((e) => e.id === panel) : undefined;
   const formulario = altaConFormulario(tablero.categoria);
@@ -244,7 +295,52 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const marcadosSub = elementos.filter((e) => e.parentId && seleccion.has(e.id));
   const sinFase = tablero.categoria === "estrategia"; // la Estrategia no es un proyecto VALOR: sus grupos no tienen Fase
   const conMarcas = puedeCrear;
-  const anchoItems = tablaPareja(colsItem, [...(conMarcas ? [30] : []), 36], puedeEstructura ? [40] : []);
+  const anchoItems = tablaPareja(colsItem, [...(conMarcas ? [30] : []), 36], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
+
+  // ── Resumen de arriba: Plan Cost / Final Cost totales (tableros con costo por CPM) y el botón general de alertas ──
+  /** La columna de costo de los items de un modo (aunque esté oculta): su título nombra la cifra del resumen. */
+  const colCosto = (modo: ConfigCostoCpm["modo"]) => columnas.find((c) => c.nivel === "item" && c.tipo === "costo_cpm"
+    && ((c.config as Partial<ConfigCostoCpm> | null)?.modo === "plan" ? "plan" : "real") === modo);
+  const conCostos = columnas.some((c) => c.tipo === "costo_cpm");
+  const totales = conCostos ? totalesDeCosto(elementos, calc.cronogramas, data.costosSoftware ?? []) : null;
+  /** Editar los costos de software: quien puede editar todo el tablero (igual que en el servidor). */
+  const puedeSoftware = puedeCrear && !soloLoMio;
+  /** El botón general de alertas va en los tableros nacidos de una plantilla o de una iniciativa (los que antes llevaban la columna «Alertas»). */
+  const conAlertas = !esIni && (!!tablero.plantillaId || !!tablero.desdeIniciativa);
+  /** El menú «Administrar» del encabezado (solo Admin): lo que antes eran botones sueltos. */
+  const accionesAdmin: AccionMenu[] = [
+    ...(puedeEstructura ? [
+      { etiqueta: "+ Grupo", detalle: "Agrega un grupo al final del tablero", onClick: () => hacer({ op: "grupo.crear" }) },
+      { etiqueta: "+ Columna", detalle: "Agrega una columna a los elementos", onClick: () => setEditorCol({ columna: null, nivel: "item" }) },
+    ] : []),
+    ...(puedeActualizarPlantilla ? [{
+      etiqueta: "Actualizar a la plantilla", detalle: "Trae lo nuevo de su plantilla (opcional; no borra nada)", onClick: () => setModal("actualizar"),
+    }] : []),
+    ...(puedeAdmin && tablero.mondayBoardId ? [{ etiqueta: "Comparar con Monday", onClick: () => setModal("comparar") }] : []),
+    ...(puedeAdmin && tablero.mondayBoardId && tieneAccionTableros(me?.permissions, "tableros_crear") ? [{
+      etiqueta: "Traer bitácora y archivos", detalle: "Updates y archivos de Monday; solo agrega lo nuevo",
+      onClick: () => void traerDeMonday(), disabled: traidos === "Trayendo de Monday…",
+    }] : []),
+    ...(puedeAdmin && tieneAccionTableros(me?.permissions, "plantillas_administrar") ? [{
+      etiqueta: "Guardar como plantilla", detalle: "Crea una plantilla con la estructura de este tablero", onClick: () => setModal("plantilla"),
+    }] : []),
+    ...(puedeAdmin ? [{
+      etiqueta: "Archivar tablero", detalle: "Lo saca de la lista; no borra sus datos", peligro: true,
+      onClick: async () => { if (confirm(`¿Archivar el tablero «${tablero.nombre}»?`)) { await op({ op: "tablero.archivar" }).catch(() => {}); onVolver(); } },
+    }] : []),
+  ];
+  /** Dónde está un elemento: su grupo, y si es un subelemento, también su elemento padre. */
+  const rutaDe = (e: Elemento) => {
+    const padre = e.parentId ? porId.get(e.parentId) : undefined;
+    const grupo = grupoDe(e)?.titulo ?? "";
+    return padre ? `${grupo} › ${padre.nombre}` : grupo;
+  };
+  const avisosDe = (m: Map<string, string[]>): AvisosDeElemento[] =>
+    elementos.filter((e) => m.has(e.id)).map((e) => ({ id: e.id, nombre: e.nombre, ruta: rutaDe(e), avisos: m.get(e.id)! }));
+  const listaAlertas = conAlertas ? avisosDe(calc.alertas) : [];
+  const listaFaltanCosto = conAlertas ? avisosDe(calc.faltanCosto) : [];
+  const pendientes = listaAlertas.length + listaFaltanCosto.length + (conRevision ? revision.data?.revision.faltan ?? 0 : 0);
+  const elementoDetalle = detalle ? porId.get(detalle) : undefined;
 
   /** Cambio desde una celda de la tabla: si el elemento está marcado (y hay varios marcados de su mismo nivel), el mismo valor se aplica a todos. */
   function cambiarEnTabla(e: Elemento, c: Columna, valor: unknown) {
@@ -313,9 +409,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       <div className="group flex items-center gap-1" title={rol ? `Rol: ${rol.etiqueta}` : undefined}>
         {puedeEstructura ? (
           <button type="button" className="truncate text-left hover:underline" onClick={() => setEditorCol({ columna: c, nivel: c.nivel })} title="Editar columna">
-            {c.tipo === "alertas" ? <span title={c.titulo} aria-label={c.titulo}>⚠</span> : c.titulo}
+            {c.titulo}
           </button>
-        ) : <span className="truncate" title={c.titulo}>{c.tipo === "alertas" ? "⚠" : c.titulo}</span>}
+        ) : <span className="truncate" title={c.titulo}>{c.titulo}</span>}
         {tablero.sincronizaMonday && c.mondayColumnId && (
           <span className="rounded px-1 text-[0.6rem] font-bold text-[var(--text-muted)]" style={{ border: "1px solid var(--border)" }} title="Viene de Monday: sus valores se cambian en Monday y llegan con la sincronización">M</span>
         )}
@@ -334,8 +430,15 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     return (
       <div className="flex items-center gap-1">
         <TextoEditable valor={e.nombre} editable={editable} className="flex-1 truncate text-[0.84rem]" onGuardar={(n) => hacer({ op: "elemento.renombrar", elementoId: e.id, nombre: n })} />
-        <button type="button" className={botonMini} onClick={() => setPanel(e.id)} title="Ver detalle, bitácora e historial" aria-label="Ver detalle, bitácora e historial">
-          {data!.comentarios[e.id] ? <span className="text-[0.72rem]">💬 {data!.comentarios[e.id]}</span> : "↗"}
+        <button
+          type="button" className={botonMini} onClick={() => setPanel(e.id)}
+          title={data!.comentarios[e.id] ? `Bitácora (${data!.comentarios[e.id]}) e historial de cambios` : "Bitácora e historial de cambios"}
+          aria-label={`Bitácora e historial de ${e.nombre}`}
+        >
+          <span className="inline-flex items-center gap-0.5" style={data!.comentarios[e.id] ? { color: "var(--accent)" } : undefined}>
+            <Burbuja />
+            {data!.comentarios[e.id] ? <span className="text-[0.7rem] font-semibold">{data!.comentarios[e.id]}</span> : null}
+          </span>
         </button>
         {puedeEliminar(e) && (
           <button type="button" className={botonMini} onClick={() => { void eliminar(e); }} title="Eliminar" aria-label={`Eliminar ${e.nombre}`}>🗑</button>
@@ -348,22 +451,27 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     return (
       <>
         {cols.map((c) => (
-          <td key={c.id} style={estiloTd(c)}>
+          <td key={c.id} style={tdCelda}>
             <Celda
-              columna={c} valor={valorDeCelda(calc!, e, c)} personas={personas} elementoId={e.id} entorno={entorno}
+              columna={columnaPara(e, c)} valor={valorDeCelda(calc!, e, c)} personas={personas} elementoId={e.id} entorno={entorno}
               // Fórmula y espejo se calculan solos; los archivos sí se suben (si puede editar).
               editable={editableCelda(e, c)}
               onCambiar={(v) => cambiarEnTabla(e, c, v)}
             />
           </td>
         ))}
+        <td style={{ padding: "2px 0", textAlign: "center" }}>
+          <button type="button" className={`${botonMini} inline-flex items-center py-1`} onClick={() => setDetalle(e.id)} title="Ver toda la información de la fila" aria-label={`Ver toda la información de ${e.nombre}`}>
+            <Ojo />
+          </button>
+        </td>
       </>
     );
   }
 
   function subelementos(padre: Elemento) {
     const subs = subsPorPadre.get(padre.id) ?? [];
-    const ancho = tablaPareja(colsSub, [...(conMarcas ? [30] : []), ...(puedeCrear ? [44] : [])], puedeEstructura ? [40] : []);
+    const ancho = tablaPareja(colsSub, [...(conMarcas ? [30] : []), ...(puedeCrear ? [44] : [])], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
     return (
       <div className="my-1 ml-2 overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border)" }}>
         <table className="pmo" style={ancho.estilo}>
@@ -381,7 +489,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
               )}
               {puedeCrear && <th style={{ width: 44 }} />}
               <th>Subelemento</th>
-              {colsSub.map((c) => <th key={c.id} style={estiloTh(c)}>{encabezado(c, colsSub)}</th>)}
+              {colsSub.map((c) => <th key={c.id} style={thDatos}>{encabezado(c, colsSub)}</th>)}
+              <th style={{ width: ANCHO_OJO }}><span className="sr-only">Detalle</span></th>
               {puedeEstructura && (
                 <th style={{ width: 40 }}>
                   <button type="button" className={botonMini} onClick={() => setEditorCol({ columna: null, nivel: "sub" })} title="Agregar columna de subelementos">＋</button>
@@ -417,7 +526,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             ))}
             {puedeCrear && puede(u, "editar_valor", tablero, R, { elemento: padre }) && (
               <tr>
-                <td colSpan={colsSub.length + 1 + (puedeCrear ? 2 : 0) + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px" }}>
+                <td colSpan={colsSub.length + 2 + (puedeCrear ? 2 : 0) + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px" }}>
                   <NuevoElemento etiqueta="Agregar subelemento" onCrear={(nombre) => { hacer({ op: "elemento.crear", parentId: padre.id, nombre }); }} />
                 </td>
               </tr>
@@ -433,44 +542,26 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       {/* Encabezado (en la página propia de Iniciativas lo pone la página) */}
       {!pagina && <div className="flex flex-wrap items-center gap-3">
         <Boton onClick={onVolver}>← Tableros</Boton>
-        <TextoEditable
-          valor={tablero.nombre} editable={puedeEstructura && !tablero.sincronizaMonday} className="text-lg font-bold text-[var(--text-primary)]"
-          onGuardar={(nombre) => { if (nombre) hacer({ op: "tablero.editar", nombre }); }}
-        />
+        {/* Título: el código y el nombre juntos («PM-024 · Nombre»). */}
+        <div className="flex min-w-0 items-center gap-1 text-lg font-bold text-[var(--text-primary)]">
+          {!enIni && tablero.codigo && (
+            <>
+              <TextoEditable
+                valor={tablero.codigo} editable={puedeEstructura && !tablero.sincronizaMonday} max={30} className="text-lg font-bold text-[var(--text-primary)]"
+                onGuardar={(codigo) => hacer({ op: "tablero.editar", codigo })}
+              />
+              <span className="text-[var(--text-muted)]" aria-hidden>·</span>
+            </>
+          )}
+          <TextoEditable
+            valor={tablero.nombre} editable={puedeEstructura && !tablero.sincronizaMonday} className="text-lg font-bold text-[var(--text-primary)]"
+            onGuardar={(nombre) => { if (nombre) hacer({ op: "tablero.editar", nombre }); }}
+          />
+        </div>
         {!enIni && (<>
-        <TextoEditable
-          valor={tablero.codigo ?? ""} editable={puedeEstructura && !tablero.sincronizaMonday} placeholder="(sin código)" max={30}
-          className="text-[0.8rem] text-[var(--text-muted)]" onGuardar={(codigo) => hacer({ op: "tablero.editar", codigo })}
-        />
-        {puedeAdmin ? (
-          <select value={tablero.categoria} onChange={(e) => hacer({ op: "tablero.editar", categoria: e.target.value })} aria-label="Categoría" {...estiloControl}>
-            {CATEGORIAS_TABLERO.map((c) => <option key={c.clave} value={c.clave}>{c.etiqueta}</option>)}
-          </select>
-        ) : <span className="text-[0.8rem] text-[var(--text-secondary)]">{categoriaTablero(tablero.categoria)?.etiqueta ?? tablero.categoria}</span>}
         <span className="flex-1" />
-        {puedeAdmin && tablero.mondayBoardId && <Boton onClick={() => setModal("comparar")}>Comparar con Monday</Boton>}
-        {puedeAdmin && tablero.mondayBoardId && tieneAccionTableros(me?.permissions, "tableros_crear") && (
-          <Boton onClick={traerDeMonday} disabled={traidos === "Trayendo de Monday…"} title="Bitácora (Updates) y archivos; solo agrega lo nuevo">
-            Traer bitácora y archivos
-          </Boton>
-        )}
-        {puedeDatosFaltantes && (
-          <Boton onClick={() => setModal("faltantes")} title="Qué le falta a este proyecto para medirse bien en las métricas">Datos faltantes</Boton>
-        )}
-        {tablero.categoria === "proyecto" && (tieneAccionTableros(me?.permissions, "presupuesto_administrar") || tieneAccionTableros(me?.permissions, "presupuesto_aprobar")) && (
-          <Boton onClick={() => setModal("presupuesto")} title="Presupuesto aprobado, costo real (horas × costo por hora + costos directos) y alertas de consumo">Presupuesto</Boton>
-        )}
-        {puedeActualizarPlantilla && (
-          <Boton onClick={() => setModal("actualizar")} title="Este tablero es una copia de su plantilla: trae lo nuevo que la plantilla tenga (opcional; no borra nada)">Actualizar a la plantilla</Boton>
-        )}
-        {puedeAdmin && tieneAccionTableros(me?.permissions, "plantillas_administrar") && (
-          <Boton onClick={() => setModal("plantilla")}>Guardar como plantilla</Boton>
-        )}
-        {puedeAdmin && (
-          <Boton onClick={async () => { if (confirm(`¿Archivar el tablero «${tablero.nombre}»?`)) { await op({ op: "tablero.archivar" }).catch(() => {}); onVolver(); } }}>
-            Archivar tablero
-          </Boton>
-        )}
+        {/* Estructura y administración en un solo botón, solo para un Admin (pedido 2026-12-10) */}
+        {u.esAdmin && <MenuAdministrar acciones={accionesAdmin} />}
         </>)}
       </div>}
 
@@ -503,10 +594,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         </div>}
         {formulario && puedeCrear && <Boton primario onClick={() => setAlta({ grupoId: null })}>+ Nueva {formulario.sustantivo}</Boton>}
         {!enIni && (<>
-        {puedeEstructura && <Boton onClick={() => hacer({ op: "grupo.crear" })}>+ Grupo</Boton>}
-        {puedeEstructura && <Boton onClick={() => setEditorCol({ columna: null, nivel: "item" })}>+ Columna</Boton>}
         {puedeEstructura && (
-          <ColumnasMenu columnas={columnasDe(columnas, "item", true)} onAlternar={(c) => hacer({ op: "columna.editar", columnaId: c.id, oculta: !c.oculta })} />
+          <ColumnasMenu columnas={sinAlertas(columnasDe(columnas, "item", true))} onAlternar={(c) => hacer({ op: "columna.editar", columnaId: c.id, oculta: !c.oculta })} />
         )}
         <input
           type="search" placeholder="Buscar elemento…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar elemento"
@@ -515,6 +604,15 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <span className="text-[0.75rem] text-[var(--text-muted)]">
           {elementos.filter((e) => !e.parentId).length} elementos · {elementos.filter((e) => e.parentId).length} subelementos
         </span>
+        {/* En la misma fila, a la derecha: Plan Cost y Final Cost totales y la luz de alertas */}
+        <ResumenTablero
+          costos={totales && {
+            totales, tituloPlan: colCosto("plan")?.titulo ?? "Plan Cost $", tituloFinal: colCosto("real")?.titulo ?? "Final Cost $",
+            onEditarSoftware: puedeSoftware ? () => setModal("software") : null,
+          }}
+          alertas={conAlertas ? { cantidad: pendientes, onAbrir: () => { setModal("alertas"); if (conRevision) void revisarDeNuevo(); } } : null}
+          iniciativa={tablero.desdeIniciativa ? { iniId: tablero.desdeIniciativa, onAbrir: () => setModal("iniciativa") } : null}
+        />
         </>)}
       </div>
 
@@ -597,8 +695,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                         </th>
                       )}
                       <th style={{ width: 36 }} />
-                      <th>Elemento</th>
-                      {colsItem.map((c) => <th key={c.id} style={estiloTh(c)}>{encabezado(c, colsItem)}</th>)}
+                      <th>{tablero.categoria === "proyecto" ? "Step Project" : "Elemento"}</th>
+                      {colsItem.map((c) => <th key={c.id} style={thDatos}>{encabezado(c, colsItem)}</th>)}
+                      <th style={{ width: ANCHO_OJO }}><span className="sr-only">Detalle</span></th>
                       {puedeEstructura && (
                         <th style={{ width: 40 }}>
                           <button type="button" className={botonMini} onClick={() => setEditorCol({ columna: null, nivel: "item" })} title="Agregar columna">＋</button>
@@ -635,7 +734,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                             <tr>
                               {conMarcas && <td />}
                               <td />
-                              <td colSpan={colsItem.length + 1 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px 8px" }}>
+                              <td colSpan={colsItem.length + 2 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px 8px" }}>
                                 {subelementos(e)}
                               </td>
                             </tr>
@@ -647,7 +746,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                       <tr>
                         {conMarcas && <td />}
                         <td />
-                        <td colSpan={colsItem.length + 1 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px" }}>
+                        <td colSpan={colsItem.length + 2 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px" }}>
                           <div className="flex items-center gap-2">
                             <div className="flex-1"><NuevoElemento etiqueta="Agregar elemento" onCrear={(nombre) => hacer({ op: "elemento.crear", grupoId: g.id, nombre })} /></div>
                           </div>
@@ -733,10 +832,37 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           }}
         />
       )}
-      {modal === "faltantes" && (
-        <DatosFaltantesModal url={`${url}/datos-faltantes`} etiqueta={`${tablero.codigo ? `${tablero.codigo} · ` : ""}${tablero.nombre}`} puedeAbrirTablero={false} onCerrar={() => setModal(null)} />
+      {modal === "alertas" && (
+        <AlertasModal
+          alertas={listaAlertas} faltanCosto={listaFaltanCosto}
+          revision={conRevision ? { revision: revision.data?.revision ?? null, error: revision.error, cargando: revisando || revision.cargando, onActualizar: () => { void revisarDeNuevo(); } } : null}
+          onVer={(id) => { setModal(null); setDetalle(id); }}
+          onCerrar={() => setModal(null)}
+        />
       )}
-      {modal === "presupuesto" && <PresupuestoModal url={`${url}/presupuesto`} puedeAprobar={tieneAccionTableros(me?.permissions, "presupuesto_aprobar")} onCerrar={() => setModal(null)} />}
+      {modal === "software" && totales && (
+        <CostosSoftwareModal
+          lineas={data.costosSoftware ?? []} planElementos={totales.planElementos}
+          onGuardar={async (lineas) => { await op({ op: "costos_software.guardar", lineas }); }}
+          onCerrar={() => setModal(null)}
+        />
+      )}
+      {modal === "iniciativa" && tablero.desdeIniciativa && (
+        <IniciativaModal tableroId={tablero.id} iniId={tablero.desdeIniciativa} onCerrar={() => setModal(null)} />
+      )}
+      {elementoDetalle && (
+        <DetalleFilaModal
+          nombre={elementoDetalle.nombre} ruta={rutaDe(elementoDetalle)} elementoId={elementoDetalle.id}
+          columnas={sinAlertas(columnasDe(columnas, elementoDetalle.parentId ? "sub" : "item", true))}
+          valorDe={(c) => valorDeCelda(calc, elementoDetalle, c)} personas={personas} entorno={entorno}
+          deMonday={(c) => esDatoDeMonday(tablero, elementoDetalle, c)}
+          alertas={calc.alertas.get(elementoDetalle.id) ?? []} faltanCosto={calc.faltanCosto.get(elementoDetalle.id) ?? []}
+          cronograma={conCostos ? calc.cronogramas.get(elementoDetalle.id) ?? null : null}
+          subelementos={elementoDetalle.parentId ? 0 : subsPorPadre.get(elementoDetalle.id)?.length ?? 0}
+          onEditar={() => { setDetalle(null); setPanel(elementoDetalle.id); }}
+          onCerrar={() => setDetalle(null)}
+        />
+      )}
       {modal === "actualizar" && <ActualizarPlantillaModal url={url} onActualizado={recargar} onCerrar={() => setModal(null)} />}
       {modal === "comparar" && <CompararModal tableroId={tablero.id} onCerrar={() => setModal(null)} />}
       {modal === "plantilla" && (
@@ -749,20 +875,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
       {elementoPanel && (
         <ElementoPanel
-          tableroId={tablero.id} elemento={elementoPanel} grupos={grupos} columnas={columnas} personas={personas}
+          tableroId={tablero.id} elemento={elementoPanel} columnas={columnas} personas={personas}
           puedeEditar={puede(u, "editar_valor", tablero, R, { elemento: elementoPanel })} esAdmin={u.esAdmin}
-          deMonday={esDatoDeMonday(tablero, elementoPanel)} archivaSoloAdmin={esIni && !elementoPanel.parentId}
-          detalle={(
-            <DetalleCampos
-              columnas={columnasDe(columnas, elementoPanel.parentId ? "sub" : "item", true)} elementoId={elementoPanel.id}
-              valorDe={(c) => valorDeCelda(calc, elementoPanel, c)} personas={personas} entorno={entorno}
-              editable={(c) => editableCelda(elementoPanel, c)} deMonday={(c) => esDatoDeMonday(tablero, elementoPanel, c)}
-              onCambiar={(c, v) => cambiarValor(elementoPanel, c, v)}
-            />
-          )}
+          deMonday={esDatoDeMonday(tablero, elementoPanel)}
           onCambio={() => { void recargar(); }}
-          onMover={async (grupoId) => { await op({ op: "elemento.mover", elementoId: elementoPanel.id, grupoId }).catch(() => {}); }}
-          onArchivar={async () => { await op({ op: "elemento.archivar", elementoId: elementoPanel.id }).catch(() => {}); }}
           onCerrar={() => setPanel(null)}
         />
       )}

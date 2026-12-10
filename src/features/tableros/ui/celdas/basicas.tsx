@@ -7,6 +7,10 @@ import { numero, type ConfigNumero } from "../../dominio/tipos-columna/numero";
 import { fecha } from "../../dominio/tipos-columna/fecha";
 import { timeline, type Rango } from "../../dominio/tipos-columna/timeline";
 import type { ConfigTexto } from "../../dominio/tipos-columna/texto";
+import Calendario from "@/components/Calendario";
+import { tipoDeExtremos } from "@/lib/tipoDia";
+import { barraTimeline, type BarraTimeline as BarraDelCpm } from "../../dominio/barra-timeline";
+import { hoyLocal } from "../../dominio/formulas";
 import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
 
 const claseInput = "w-full rounded border px-2 py-1 text-[0.82rem] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]";
@@ -59,8 +63,12 @@ export function CeldaTexto({ valor, config, editable, onCambiar }: PropsCelda<st
   return <BotonCelda editable={editable} onClick={() => setEditando(true)} title={valor ?? undefined}>{valor || vacio}</BotonCelda>;
 }
 
-export function CeldaNumero({ valor, config, editable, onCambiar }: PropsCelda<number, ConfigNumero>) {
+/** Columnas de número que se leen mejor centradas (pedido 2026-12-10: «Hrs. Day»). Las demás, a la derecha. */
+const ROLES_NUMERO_CENTRADO = new Set(["horas_dia"]);
+
+export function CeldaNumero({ valor, config, editable, onCambiar, columna }: PropsCelda<number, ConfigNumero>) {
   const [editando, setEditando] = useState(false);
+  const alineacion = columna.rol && ROLES_NUMERO_CENTRADO.has(columna.rol) ? "text-center" : "text-right";
   if (editando) {
     return (
       <EnLinea
@@ -75,31 +83,68 @@ export function CeldaNumero({ valor, config, editable, onCambiar }: PropsCelda<n
   }
   return (
     <BotonCelda editable={editable} onClick={() => setEditando(true)}>
-      <span className="block text-right">{valor === null ? vacio : numero.valor.texto(valor, config)}</span>
+      <span className={`block ${alineacion}`}>{valor === null ? vacio : numero.valor.texto(valor, config)}</span>
     </BotonCelda>
   );
 }
 
+/** Alto aproximado del calendario con su leyenda y pie, para abrirlo hacia arriba si abajo no cabe. */
+const ALTO_CALENDARIO = 420;
+
 export function CeldaFecha({ valor, editable, onCambiar }: PropsCelda<string>) {
-  const [editando, setEditando] = useState(false);
-  if (editando) {
-    return (
-      <input
-        autoFocus type="date" defaultValue={valor ?? ""} className={claseInput} style={estiloInput}
-        onKeyDown={(e) => { if (e.key === "Escape") setEditando(false); }}
-        onBlur={(e) => { setEditando(false); const v = fecha.valor.validar(e.target.value, {}); if (v !== valor) onCambiar(v); }}
-      />
-    );
-  }
-  return <BotonCelda editable={editable} onClick={() => setEditando(true)}>{valor ? fecha.valor.texto(valor, {}) : vacio}</BotonCelda>;
+  const [ancla, setAncla] = useState<DOMRect | null>(null);
+  const elegir = (iso: string | null) => { setAncla(null); const v = iso === null ? null : fecha.valor.validar(iso, {}); if (v !== valor) onCambiar(v); };
+  return (
+    <div>
+      <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))}>{valor ? fecha.valor.texto(valor, {}) : vacio}</BotonCelda>
+      {ancla && (
+        <Popover ancla={ancla} onCerrar={() => setAncla(null)} ancho={304} alto={ALTO_CALENDARIO}>
+          <Calendario valor={valor} onElegir={elegir} onVaciar={valor ? () => elegir(null) : undefined} />
+        </Popover>
+      )}
+    </div>
+  );
 }
 
-export function CeldaTimeline({ valor, editable, onCambiar }: PropsCelda<Rango>) {
+/** La píldora del CPM como la de Monday: el texto corto («dic 21 - 24») con el color del Status; en «Working On It» la parte pintada es el
+ *  tiempo transcurrido y el resto queda del mismo color, apagado (ver dominio/barra-timeline.ts). */
+function BarraTimeline({ barra }: { barra: BarraDelCpm }) {
+  const pista = barra.modo === "progreso" && barra.color ? `color-mix(in srgb, ${barra.color} 32%, var(--barra-fondo))` : undefined;
+  return (
+    <span className="barra-cpm" style={pista ? { background: pista } : undefined}>
+      {barra.color && barra.progreso > 0 && (
+        <span className="barra-cpm__relleno" data-modo={barra.modo} style={{ width: `${Math.round(barra.progreso * 100)}%`, background: barra.color }} />
+      )}
+      <span className="barra-cpm__texto">
+        {barra.hecho && (
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        )}
+        <span className="truncate">{barra.texto}</span>
+      </span>
+    </span>
+  );
+}
+
+export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno }: PropsCelda<Rango>) {
   const [ancla, setAncla] = useState<DOMRect | null>(null);
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
+  const [paso, setPaso] = useState<"desde" | "hasta">("desde"); // cuál de las dos fechas se está eligiendo
+  const tono = valor ? tipoDeExtremos(valor.desde, valor.hasta) : null; // festivo (rojo) manda sobre fin de semana (azul)
+  const status = (elementoId && entorno?.statusDe?.(elementoId)) || null;
+  const barra = valor ? barraTimeline(valor, hoyLocal(), status) : null;
+  const titulo = valor && barra ? [
+    timeline.valor.texto(valor, {}),
+    status ? status.texto : "Sin Status",
+    barra.modo === "progreso"
+      ? (barra.progreso === 0 ? "aún no empieza" : `${Math.round(barra.progreso * 100)} % del tiempo transcurrido${barra.progreso === 1 && valor.hasta < hoyLocal() ? " (ya pasó el fin)" : ""}`)
+      : "",
+    tono === "festivo" ? "El inicio o el fin cae en un día festivo" : tono === "finde" ? "El inicio o el fin cae en fin de semana" : "",
+  ].filter(Boolean).join(" · ") : undefined;
   const setAbierto = (v: false) => setAncla(v || null);
-  const abrir = (e: MouseEvent<HTMLElement>) => { setDesde(valor?.desde ?? ""); setHasta(valor?.hasta ?? ""); setAncla(anclaDe(e)); };
+  const abrir = (e: MouseEvent<HTMLElement>) => { setDesde(valor?.desde ?? ""); setHasta(valor?.hasta ?? ""); setPaso("desde"); setAncla(anclaDe(e)); };
   const guardar = () => {
     setAbierto(false);
     const v = timeline.valor.validar({ desde, hasta: hasta || desde }, {});
@@ -107,15 +152,28 @@ export function CeldaTimeline({ valor, editable, onCambiar }: PropsCelda<Rango>)
   };
   return (
     <div>
-      <BotonCelda editable={editable} onClick={abrir}>{valor ? timeline.valor.texto(valor, {}) : vacio}</BotonCelda>
+      <BotonCelda editable={editable} onClick={abrir} tono={tono} title={titulo}>
+        {barra ? <BarraTimeline barra={barra} /> : vacio}
+      </BotonCelda>
       {ancla && (
-        <Popover ancla={ancla} onCerrar={() => setAbierto(false)}>
-          <label className="mb-1 block text-[0.72rem] text-[var(--text-secondary)]">Desde
-            <input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className={claseInput} style={estiloInput} />
-          </label>
-          <label className="mb-2 block text-[0.72rem] text-[var(--text-secondary)]">Hasta
-            <input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className={claseInput} style={estiloInput} />
-          </label>
+        <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={304} alto={ALTO_CALENDARIO + 50}>
+          <div className="mb-2 grid grid-cols-2 gap-1.5" role="tablist" aria-label="Fecha que se elige">
+            {([["desde", "Desde", desde], ["hasta", "Hasta", hasta]] as const).map(([clave, titulo, v]) => (
+              <button
+                key={clave} type="button" role="tab" aria-selected={paso === clave} onClick={() => setPaso(clave)}
+                className="rounded-lg border px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                style={{ borderColor: paso === clave ? "var(--accent)" : "var(--border)", background: paso === clave ? "var(--bg-accent-soft)" : undefined }}
+              >
+                <span className="block text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{titulo}</span>
+                <span className="block text-[0.82rem] font-medium text-[var(--text-primary)]">{v ? fecha.valor.texto(v, {}) : vacio}</span>
+              </button>
+            ))}
+          </div>
+          <Calendario
+            key={paso} valor={paso === "desde" ? desde || null : hasta || null} mesInicial={paso === "hasta" ? hasta || desde || null : null}
+            rango={{ desde: desde || null, hasta: hasta || null }} sinPie
+            onElegir={(iso) => { if (paso === "desde") { setDesde(iso); setPaso("hasta"); } else setHasta(iso); }}
+          />
           <div className="flex justify-between">
             <button type="button" className="text-[0.75rem] text-[var(--text-muted)] hover:underline" onClick={() => { setAbierto(false); if (valor) onCambiar(null); }}>Vaciar</button>
             <button type="button" className="rounded px-2 py-0.5 text-[0.75rem] font-semibold text-white" style={{ background: "var(--accent)" }} onClick={guardar}>Listo</button>

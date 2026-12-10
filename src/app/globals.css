@@ -440,3 +440,76 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
 .clonacion-report table.pmo thead th { font-size: 0.82rem; padding: 12px 15px; }
 .clonacion-report table.pmo tbody td { padding: 12px 15px; }
 .clonacion-report .ini-id { font-size: 0.95rem; }
+
+/* ── CALENDARIO (src/components/Calendario.tsx) ─────────────────────────────
+   Fines de semana en azul y festivos en rojo suaves; claro = pasteles con texto oscuro (AA),
+   oscuro = tinte translúcido con texto claro (AA sobre la superficie oscura). */
+:root {
+  --cal-finde-bg: rgba(59, 130, 246, 0.16);  --cal-finde-fg: #93c5fd;  --cal-finde-hover: rgba(59, 130, 246, 0.28);
+  --cal-fest-bg:  rgba(244, 63, 94, 0.16);   --cal-fest-fg:  #fda4af;  --cal-fest-hover:  rgba(244, 63, 94, 0.28);
+}
+:root[data-theme="light"], [data-theme="light"], :root[data-theme="c807"], :root[data-theme="rose"] {
+  --cal-finde-bg: #eff6ff; --cal-finde-fg: #1d4ed8; --cal-finde-hover: #dbeafe;
+  --cal-fest-bg:  #fef2f2; --cal-fest-fg:  #b91c1c; --cal-fest-hover:  #fee2e2;
+}
+.cal-dia {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 36px; border: 0; border-radius: 10px; cursor: pointer;
+  background: transparent; color: var(--text-primary);
+  font-size: 0.82rem; font-variant-numeric: tabular-nums;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.cal-dia:hover { background: var(--bg-hover); transform: translateY(-1px); }
+.cal-dia:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cal-dia[data-finde] { background: var(--cal-finde-bg); color: var(--cal-finde-fg); }
+.cal-dia[data-finde]:hover { background: var(--cal-finde-hover); }
+.cal-dia[data-festivo] { background: var(--cal-fest-bg); color: var(--cal-fest-fg); font-weight: 600; }
+.cal-dia[data-festivo]:hover { background: var(--cal-fest-hover); }
+.cal-dia[data-festivo]::after { content: ""; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.cal-dia[data-enrango]::before { content: ""; position: absolute; top: 4px; left: 8px; right: 8px; height: 3px; border-radius: 2px; background: var(--accent); opacity: 0.55; }
+.cal-dia[data-hoy] { box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 700; }
+.cal-dia[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 45%, transparent); }
+.cal-dia[aria-pressed="true"]:hover { background: var(--accent-hover); transform: none; }
+.cal-dia[aria-pressed="true"][data-hoy] { box-shadow: 0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--accent); }
+.cal-dia[aria-pressed="true"]::before { background: #fff; }
+.cal-tip {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 5; width: max-content; max-width: 176px;
+  padding: 6px 9px; border-radius: 8px; text-align: center; font-size: 0.72rem; font-weight: 500; line-height: 1.3;
+  background: var(--text-primary); color: var(--bg-surface); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  opacity: 0; pointer-events: none; transform: translate(-50%, 2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.cal-dia[data-borde="izq"] .cal-tip { left: 0; transform: translate(0, 2px); }
+.cal-dia[data-borde="der"] .cal-tip { left: auto; right: 0; transform: translate(0, 2px); }
+.cal-dia:hover .cal-tip, .cal-dia:focus-visible .cal-tip { opacity: 1; transform: translate(-50%, 0); }
+.cal-dia[data-borde="izq"]:hover .cal-tip, .cal-dia[data-borde="izq"]:focus-visible .cal-tip,
+.cal-dia[data-borde="der"]:hover .cal-tip, .cal-dia[data-borde="der"]:focus-visible .cal-tip { transform: translate(0, 0); }
+.cal-nav { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background-color 0.15s ease, color 0.15s ease; }
+.cal-nav:hover { background: var(--bg-hover); color: var(--text-primary); }
+.cal-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  .cal-dia, .cal-tip, .cal-nav { transition: none; }
+  .cal-dia:hover { transform: none; }
+}
+/* Celda de fecha/CPM cuyo día cae en fin de semana (azul) o festivo (rojo). */
+.cal-celda[data-tono="finde"] { background: var(--cal-finde-bg); color: var(--cal-finde-fg); }
+.cal-celda[data-tono="finde"]:is(button):hover { background: var(--cal-finde-hover); }
+.cal-celda[data-tono="festivo"] { background: var(--cal-fest-bg); color: var(--cal-fest-fg); }
+.cal-celda[data-tono="festivo"]:is(button):hover { background: var(--cal-fest-hover); }
+
+/* ── BARRA DEL CPM (como la de Monday; ui/celdas/basicas.tsx · BarraTimeline) ──
+   Píldora con texto blanco y el color del Status del elemento: llena con cualquier Status (Done con ✓); en «Working On It» se pinta
+   solo el tiempo transcurrido y el resto queda del mismo color, apagado (la pista la pone la celda con color-mix). Sin Status: gris. */
+:root { --barra-fondo: #52525b; --barra-texto: #ffffff; }
+:root[data-theme="light"], [data-theme="light"], :root[data-theme="c807"], :root[data-theme="rose"] { --barra-fondo: #4b5563; }
+.barra-cpm {
+  position: relative; display: block; width: 100%; height: 22px; overflow: hidden; border-radius: 999px;
+  background: var(--barra-fondo); color: var(--barra-texto);
+}
+.barra-cpm__relleno { position: absolute; inset: 0 auto 0 0; transition: width 0.3s ease; }
+.barra-cpm__relleno[data-modo="progreso"] { box-shadow: 1px 0 0 rgba(255, 255, 255, 0.6); } /* el borde del avance, para que se lea como barra */
+.barra-cpm__texto {
+  position: relative; display: flex; height: 100%; align-items: center; justify-content: center; gap: 4px; padding: 0 8px;
+  font-size: 0.75rem; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+@media (prefers-reduced-motion: reduce) { .barra-cpm__relleno { transition: none; } }

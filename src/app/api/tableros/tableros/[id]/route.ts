@@ -1,7 +1,7 @@
 // src/app/api/tableros/tableros/[id]/route.ts
 // Un tablero. Pasa por la puerta de Tableros (o, si es de Iniciativas, la de la página «Gestión de Iniciativas»); cada
 // operación revisa además su permiso con el motor (por tablero, columna y elemento).
-//  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, pasosEntregable, acceso }
+//  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, pasosEntregable, costosSoftware, acceso }
 //  POST { op, ...datos } → ejecuta una operación del registro (features/tableros/datos/operaciones.ts)
 
 import { NextResponse } from "next/server";
@@ -11,6 +11,7 @@ import { ejecutarOperacion } from "@/features/tableros/datos/operaciones";
 import { listarCamposDirectorio } from "@/features/tableros/datos/personas";
 import { pasosDelTablero } from "@/features/tableros/datos/plantillas";
 import { valoresApp } from "@/features/tableros/datos/calculadas-app";
+import { leerCostosSoftware } from "@/features/tableros/datos/costos-software";
 import { ErrorTablero, respuestaDeError } from "@/features/tableros/datos/errores";
 import { puede } from "@/features/tableros/dominio/permisos";
 
@@ -38,7 +39,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     // El costo por hora de cada rol solo viaja al navegador si el tablero tiene una columna «Costo por horas» (la calcula allá mismo).
     const usaCostoHoras = completo.columnas.some((c) => c.tipo === "costo_horas" || c.tipo === "costo_cpm");
     const personasVista = usaCostoHoras ? personas : personas.map((p) => ({ ...p, costoHora: null }));
-    return NextResponse.json({ ...completo, ...(await leerExtras(completo, acceso)), personas: personasVista, camposDirectorio, valoresApp: calculadas, pasosEntregable, acceso });
+    // Los costos de software se suman al Plan Cost del resumen de arriba: solo en tableros con costo por CPM.
+    const costosSoftware = completo.columnas.some((c) => c.tipo === "costo_cpm") ? await leerCostosSoftware(id) : [];
+    return NextResponse.json({
+      ...completo, ...(await leerExtras(completo, acceso)), personas: personasVista, camposDirectorio, valoresApp: calculadas, pasosEntregable, costosSoftware, acceso,
+    });
   } catch (err) {
     return respuestaDeError(err);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calcularTablero, valorDeCelda } from "./calculos";
 import type { Columna, Elemento } from "./tablero";
-import { calcularCronograma, diasHabiles, sobrecosto, sumarCronogramas } from "./costo-cronograma";
+import { calcularCronograma, diasHabiles, faltantesDeCosto, sobrecosto, sumarCronogramas } from "./costo-cronograma";
 
 const SIN_ASUETOS = new Set<string>();
 
@@ -45,6 +45,23 @@ describe("calcularCronograma", () => {
     expect(c.costo).toBe(120);
     expect(sobrecosto(c)).toBe(0);
   });
+  it("abierto y vencido: sigue sumando costo hasta hoy mientras no se cierre", () => {
+    const c = calcularCronograma({ ...base, hoy: "2026-01-14" }); // el CPM acabó el 9; hoy 14 = 8 días hábiles
+    expect(c).toMatchObject({ costoPlan: 200, costo: 320, fechaFin: "2026-01-14", origenFin: "abierto" });
+    expect(sobrecosto(c)).toBe(120);
+    // Con Nueva fecha límite también: pasada esa fecha, suma hasta hoy.
+    expect(calcularCronograma({ ...base, nuevaFecha: "2026-01-12", hoy: "2026-01-14" })).toMatchObject({ costo: 320, origenFin: "abierto" });
+  });
+  it("antes de su fin, o ya cerrado (Fecha Done o Status «hecho»), no sigue sumando", () => {
+    expect(calcularCronograma({ ...base, hoy: "2026-01-07" })).toMatchObject({ costo: 200, origenFin: "cpm" });
+    expect(calcularCronograma({ ...base, hoy: "2026-01-14", cerrado: true })).toMatchObject({ costo: 200, origenFin: "cpm" });
+    expect(calcularCronograma({ ...base, hoy: "2026-01-14", fechaDone: "2026-01-12" })).toMatchObject({ costo: 240, origenFin: "done" });
+  });
+  it("Fecha Done o Nueva fecha límite antes del inicio del CPM: costo 0 (con aviso) y no sigue sumando", () => {
+    expect(calcularCronograma({ ...base, fechaDone: "2026-01-02", hoy: "2026-01-14" })).toMatchObject({ costo: 0, origenFin: "done" });
+    expect(calcularCronograma({ ...base, nuevaFecha: "2026-01-02", hoy: "2026-01-14" })).toMatchObject({ costo: 0, origenFin: "nueva" });
+    expect(faltantesDeCosto({ ...base, nuevaFecha: "2026-01-02", hoy: "2026-01-14" })).toContain("fin_antes");
+  });
   it("sin horas por día, sin CPM o sin tarifa: lo que no se puede calcular queda vacío", () => {
     expect(calcularCronograma({ ...base, horasDia: null })).toMatchObject({ horasPlan: null, costo: null });
     expect(calcularCronograma({ ...base, plan: null })).toMatchObject({ horasPlan: null, costoPlan: null });
@@ -83,7 +100,7 @@ describe("calcularTablero · Horas plan y Costo por CPM", () => {
 
   it("un elemento: horas plan, costo plan y costo con Nueva fecha límite (rojo = sobrecosto)", () => {
     const elementos = [el("a", null, { ritem: ["ana"], pitem: lun, hitem: 4, nitem: "2026-01-14" })];
-    const c = calcularTablero({ columnas, elementos }, { personas });
+    const c = calcularTablero({ columnas, elementos }, { personas, hoy: "2026-01-14" });
     const v = c.valores.get("a")!;
     expect(v.hpitem).toBe(20);
     expect(v.cpitem).toBe(200);
@@ -98,7 +115,8 @@ describe("calcularTablero · Horas plan y Costo por CPM", () => {
       el("s1", "a", { rsub: ["ana"], psub: lun, hsub: 2 }),
       el("s2", "a", { rsub: ["ana"], psub: lun, hsub: 1, fsub: "2026-01-12" }),
     ];
-    const c = calcularTablero({ columnas, elementos }, { personas });
+    const c = calcularTablero({ columnas, elementos }, { personas, hoy: "2026-01-09" }); // aún dentro del CPM: nada sigue sumando
+    expect(calcularTablero({ columnas, elementos }, { personas, hoy: "2026-01-13" }).valores.get("s1")!.csub).toBe(140); // s1 abierto y vencido: hasta hoy (7 días hábiles × 2 h × 10)
     const a = c.valores.get("a")!;
     expect(a.hpitem).toBe(15); // 2×5 + 1×5
     expect(a.cpitem).toBe(150);
@@ -108,5 +126,46 @@ describe("calcularTablero · Horas plan y Costo por CPM", () => {
     expect(c.sobrecostos.get("a:citem")).toBe(10);
     expect(c.sobrecostos.get("s2:csub")).toBe(10);
     expect(c.sobrecostos.has("s1:csub")).toBe(false);
+    expect(c.cronogramas.get("a")).toMatchObject({ costoPlan: 150, costo: 160 });
+  });
+
+  it("avisa lo que le falta para el costo, con los títulos de las columnas; el item con subelementos no se revisa", () => {
+    const elementos = [
+      el("a", null, {}), // sin nada, pero tiene subelementos
+      el("s1", "a", { rsub: ["ana"], psub: lun, hsub: 2 }), // completo
+      el("s2", "a", { rsub: ["nadie"], psub: lun }), // sin horas por día y su responsable sin costo hora
+      el("b", null, { ritem: ["ana"], pitem: lun, hitem: 1, fitem: "2026-01-02" }), // cerró antes de empezar
+      el("c", null, {}),
+    ];
+    const c = calcularTablero({ columnas, elementos }, { personas });
+    expect(c.faltanCosto.has("a")).toBe(false);
+    expect(c.faltanCosto.has("s1")).toBe(false);
+    expect(c.faltanCosto.get("s2")).toEqual(["Sin «Horas por día».", "El rol de su «Responsable» no tiene Costo Hora en el Directorio."]);
+    expect(c.faltanCosto.get("b")).toHaveLength(1);
+    expect(c.faltanCosto.get("b")![0]).toMatch(/^«Fecha Done» \(.+\) es anterior al inicio del «CPM» \(.+\): el costo queda en 0\.$/);
+    expect(c.faltanCosto.get("c")).toEqual(["Sin «CPM»: sin él no hay horas plan ni costo.", "Sin «Horas por día».", "Sin «Responsable»."]);
+  });
+
+  it("un tablero sin costo por CPM no revisa nada del costo", () => {
+    const sinCosto = columnas.filter((x) => x.tipo !== "costo_cpm" && x.tipo !== "horas_plan");
+    expect(calcularTablero({ columnas: sinCosto, elementos: [el("c", null, {})] }, { personas }).faltanCosto.size).toBe(0);
+  });
+});
+
+describe("faltantesDeCosto", () => {
+  const plan = { desde: "2026-01-05", hasta: "2026-01-09" };
+  const base = { horasDia: 4, plan, nuevaFecha: null, fechaDone: null, tarifas: [10] };
+  it("nada si se puede calcular", () => {
+    expect(faltantesDeCosto(base)).toEqual([]);
+    expect(faltantesDeCosto({ ...base, horasDia: 0 })).toEqual([]); // 0 horas es un dato
+  });
+  it("cada dato que falta", () => {
+    expect(faltantesDeCosto({ ...base, plan: null, horasDia: null, tarifas: [] })).toEqual(["plan", "horas_dia", "responsable"]);
+    expect(faltantesDeCosto({ ...base, tarifas: [10, undefined] })).toEqual(["costo_hora"]);
+  });
+  it("cerrar o reprogramar antes del inicio del CPM", () => {
+    expect(faltantesDeCosto({ ...base, fechaDone: "2026-01-02" })).toEqual(["fin_antes"]);
+    expect(faltantesDeCosto({ ...base, nuevaFecha: "2026-01-04" })).toEqual(["fin_antes"]);
+    expect(faltantesDeCosto({ ...base, fechaDone: "2026-01-05" })).toEqual([]);
   });
 });

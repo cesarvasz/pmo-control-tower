@@ -1,0 +1,121 @@
+"use client";
+
+// Resumen del tablero (pedido 2026-12-10), a la derecha de la barra (Tabla/Gantt, + Grupo, buscar…), en la misma fila: el Plan Cost y el
+// Final Cost totales del proyecto y el botón general de alertas.
+//   · Plan Cost = costo plan de los elementos + costos de software (el ✎ abre el popup para agregarlos). Reemplaza al botón «Presupuesto».
+//   · Final Cost = costo de los elementos con sus fechas reales; en rojo si pasa del costo plan de los elementos.
+//   · Alertas: una LUZ que se prende cuando hay alertas o faltan datos; si todo está bien, el botón queda apagado (gris, deshabilitado).
+// Los números salen de dominio/totales-costo.ts.
+
+import type { ReactNode } from "react";
+import type { TotalesCosto } from "../../dominio/totales-costo";
+
+export const dinero = (n: number) => `$${n.toLocaleString("es-GT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Cifra compacta (cabe en la fila de la barra): el título arriba, el monto abajo; el desglose va en el tooltip. */
+function Cifra({ titulo, valor, detalle, rojo, accion }: { titulo: string; valor: string; detalle: string; rojo?: boolean; accion?: ReactNode }) {
+  return (
+    <div
+      title={detalle} className="flex items-center gap-1.5 rounded-lg border px-3 py-0.5"
+      style={{ borderColor: rojo ? "var(--bad)" : "var(--border)", background: "var(--bg-surface)" }}
+    >
+      <div className="leading-tight">
+        <div className="text-[0.6rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{titulo}</div>
+        <div className="text-[0.92rem] font-bold tabular-nums" style={{ color: rojo ? "var(--bad)" : "var(--text-primary)" }}>{valor}</div>
+      </div>
+      {accion}
+      <span className="sr-only">{detalle}</span>
+    </div>
+  );
+}
+
+export interface ResumenCostos {
+  totales: TotalesCosto;
+  /** Títulos de las columnas de costo del tablero (los de la plantilla), para nombrar las cifras igual. */
+  tituloPlan: string;
+  tituloFinal: string;
+  /** null = no puede editar los costos de software. */
+  onEditarSoftware: (() => void) | null;
+}
+
+export interface ResumenAlertas {
+  /** Alertas + elementos con datos faltantes + datos faltantes para las métricas. */
+  cantidad: number;
+  onAbrir(): void;
+}
+
+export interface ResumenIniciativa {
+  /** Ini ID de la iniciativa de la que nació el proyecto (IN-186). */
+  iniId: string;
+  onAbrir(): void;
+}
+
+export default function ResumenTablero({ costos, alertas, iniciativa }: {
+  costos: ResumenCostos | null; alertas: ResumenAlertas | null;
+  /** Botón para ver la iniciativa de origen (solo proyectos nacidos de una iniciativa). */
+  iniciativa: ResumenIniciativa | null;
+}) {
+  if (!costos && !alertas && !iniciativa) return null;
+  const encendida = !!alertas && alertas.cantidad > 0;
+  return (
+    // En la MISMA fila de la barra (Tabla/Gantt, + Grupo, buscar…), empujado a la derecha: Plan Cost, Final Cost y el botón de alertas.
+    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      {costos && (
+        <>
+          <Cifra
+            titulo={costos.tituloPlan} valor={dinero(costos.totales.plan)}
+            detalle={`Elementos ${dinero(costos.totales.planElementos)} · Software ${dinero(costos.totales.software)}`}
+            accion={costos.onEditarSoftware && (
+              <button
+                type="button" onClick={costos.onEditarSoftware} title="Agregar o editar costos de software (se suman al plan)" aria-label="Editar costos de software"
+                className="rounded px-1.5 text-[0.85rem] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+              >✎</button>
+            )}
+          />
+          <Cifra
+            titulo={costos.tituloFinal} valor={dinero(costos.totales.final)} rojo={costos.totales.sobrecosto > 0}
+            detalle={[
+              `Elementos ${dinero(costos.totales.finalElementos)} · Software ${dinero(costos.totales.software)}`,
+              costos.totales.sobrecosto > 0 ? `Sobrecosto ${dinero(costos.totales.sobrecosto)} sobre el plan` : "",
+              "Fechas reales: Done › Nueva fecha › fin del CPM; lo abierto y vencido suma hasta hoy",
+            ].filter(Boolean).join(" · ")}
+          />
+        </>
+      )}
+      {alertas && (
+        <button
+          type="button" onClick={alertas.onAbrir} disabled={!encendida}
+          title={encendida ? "Hay alertas o faltan datos: clic para verlos" : "Todo en orden: no hay alertas ni datos faltantes"}
+          aria-label={encendida ? `Alertas y datos faltantes: ${alertas.cantidad}` : "Sin alertas ni datos faltantes"}
+          className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.76rem] font-semibold transition-colors disabled:cursor-not-allowed"
+          style={encendida
+            ? { borderColor: "var(--bad)", background: "var(--bad-bg)", color: "var(--bad)" }
+            : { borderColor: "var(--border)", background: "var(--bg-surface)", color: "var(--text-muted)", opacity: 0.6 }}
+        >
+          <span
+            aria-hidden className={`inline-block h-2 w-2 rounded-full ${encendida ? "animate-pulse" : ""}`}
+            style={encendida ? { background: "var(--bad)", boxShadow: "0 0 0 2px var(--bad-bg), 0 0 8px var(--bad)" } : { background: "var(--text-muted)" }}
+          />
+          {encendida ? "Alertas" : "Sin alertas"}
+          {encendida && (
+            <span className="rounded-full px-1.5 text-[0.66rem] font-bold leading-[1.15rem] text-white" style={{ background: "var(--bad)" }}>{alertas.cantidad}</span>
+          )}
+        </button>
+      )}
+      {iniciativa && (
+        <button
+          type="button" onClick={iniciativa.onAbrir}
+          title={`Ver la iniciativa ${iniciativa.iniId} de la que nació el proyecto: datos, bitácora e historial`}
+          className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[0.76rem] font-semibold transition-colors hover:bg-[var(--bg-hover)]"
+          style={{ borderColor: "var(--border)", background: "var(--bg-surface)", color: "var(--accent)" }}
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <path d="M14 2v6h6M8 13h8M8 17h5" />
+          </svg>
+          Iniciativa {iniciativa.iniId}
+        </button>
+      )}
+    </div>
+  );
+}

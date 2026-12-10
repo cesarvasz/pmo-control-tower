@@ -47,21 +47,12 @@ describe("conColumnasDelPadre", () => {
   });
 });
 
-describe("conColumnasPorDefecto · Alertas", () => {
-  it("agrega «Alertas» al final de items y de subelementos, una sola vez", async () => {
+describe("conColumnasPorDefecto", () => {
+  it("ya NO agrega la columna «Alertas» (las alertas van en el botón general del tablero)", async () => {
     const { conColumnasPorDefecto } = await import("./columnas-heredadas");
     const r = conColumnasPorDefecto(def([col("r", "Responsable", "persona"), col("n", "Notas", "texto")]));
-    for (const nivel of ["item", "sub"] as const) {
-      const delNivel = r.columnas.filter((c) => c.nivel === nivel);
-      expect(delNivel.at(-1)).toMatchObject({ titulo: "Alertas", tipo: "alertas", rol: null });
-      expect(delNivel.filter((c) => c.tipo === "alertas")).toHaveLength(1);
-    }
-    expect(new Set(r.columnas.map((c) => c.clave)).size).toBe(r.columnas.length);
+    expect(r.columnas.some((c) => c.tipo === "alertas")).toBe(false);
+    expect(r.columnas.filter((c) => c.nivel === "sub").map((c) => c.titulo)).toEqual(["Responsable", "Notas"]);
     expect(conColumnasPorDefecto(r)).toEqual(r); // idempotente
-  });
-  it("si la plantilla ya trae «Alertas», no la duplica", async () => {
-    const { conColumnasPorDefecto } = await import("./columnas-heredadas");
-    const r = conColumnasPorDefecto(def([col("a", "Alertas", "alertas"), col("n", "Notas", "texto")]));
-    expect(r.columnas.filter((c) => c.tipo === "alertas")).toHaveLength(2); // una por nivel (la del item se copia al sub)
   });
 });

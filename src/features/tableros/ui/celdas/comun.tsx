@@ -17,6 +17,8 @@ export interface EntornoCelda {
   errores: Map<string, string>;
   /** `${elementoId}:${columnaId}` → cuánto pasó el Costo de lo planeado (se pinta en rojo). */
   sobrecostos?: Map<string, number>;
+  /** Para la barra del CPM: la etiqueta del Status del elemento (su color y su categoría), o null si no tiene. */
+  statusDe?(elementoId: string): { texto: string; color: string; categoria: string } | null;
   subir(elementoId: string, columnaId: string, archivo: File): Promise<void>;
   descargar(archivoId: string): Promise<void>;
   borrarArchivo(archivoId: string): Promise<void>;
@@ -40,12 +42,14 @@ export interface PropsCelda<V = unknown, C = unknown> {
 export const claseCelda = "block min-h-[30px] w-full truncate px-2 py-1 text-left text-[0.82rem]";
 
 /** Botón que ocupa toda la celda: muestra el valor y abre el editor (recibe el clic para anclar). */
-export function BotonCelda({ editable, onClick, children, title }: {
+export function BotonCelda({ editable, onClick, children, title, tono }: {
   editable: boolean; onClick?: (e: MouseEvent<HTMLElement>) => void; children: ReactNode; title?: string;
+  /** Pinta la celda de azul (fin de semana) o de rojo (festivo); ver globals.css, `.cal-celda`. */
+  tono?: "finde" | "festivo" | null;
 }) {
-  if (!editable) return <span className={claseCelda} title={title}>{children}</span>;
+  if (!editable) return <span className={`${claseCelda} cal-celda`} data-tono={tono ?? undefined} title={title}>{children}</span>;
   return (
-    <button type="button" onClick={onClick} title={title} className={`${claseCelda} rounded hover:bg-[var(--bg-hover)]`}>
+    <button type="button" onClick={onClick} title={title} data-tono={tono ?? undefined} className={`${claseCelda} cal-celda rounded hover:bg-[var(--bg-hover)]`}>
       {children}
     </button>
   );
@@ -58,7 +62,8 @@ export const anclaDe = (e: MouseEvent<HTMLElement>) => e.currentTarget.getBoundi
  * Panel flotante junto a la celda. Va en posición fija (no lo recorta el scroll de la tabla);
  * se cierra con clic afuera, Escape o al desplazar la página.
  */
-export function Popover({ ancla, onCerrar, children, ancho = 240 }: { ancla: DOMRect; onCerrar: () => void; children: ReactNode; ancho?: number }) {
+/** `alto`: lo que mide el contenido, para decidir si se abre hacia arriba cuando abajo no cabe. */
+export function Popover({ ancla, onCerrar, children, ancho = 240, alto = 320 }: { ancla: DOMRect; onCerrar: () => void; children: ReactNode; ancho?: number; alto?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const fuera = (e: globalThis.MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onCerrar(); };
@@ -73,7 +78,7 @@ export function Popover({ ancla, onCerrar, children, ancho = 240 }: { ancla: DOM
       window.removeEventListener("scroll", scroll, true);
     };
   }, [onCerrar]);
-  const arriba = ancla.bottom + 320 > window.innerHeight && ancla.top > 320;
+  const arriba = ancla.bottom + alto > window.innerHeight && ancla.top > alto;
   const left = Math.max(8, Math.min(ancla.left, window.innerWidth - ancho - 8));
   return (
     <div

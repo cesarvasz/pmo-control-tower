@@ -10,6 +10,8 @@
 // Nunca borra columnas ni elementos ni cambia los valores de nadie, y lo que el equipo archivó a propósito no se vuelve a traer.
 // Se emparejan por NOMBRE (sin tildes ni mayúsculas): grupo por título, columna por nivel + título, elemento por grupo + nombre
 // (subelemento: por su item + nombre), porque al crear el tablero se asignan ids nuevos y no queda la clave de la plantilla.
+// Una columna que la plantilla RENOMBRÓ no tiene pareja por título: si tiene rol, se empareja por nivel + rol + tipo (un rol es de una sola columna
+// por nivel) y el tablero la renombra, en lugar de agregar una repetida con el nombre nuevo (2026-12-11).
 
 import type { ColumnaDef, DefinicionTablero, ElementoDef, GrupoDef } from "./definicion";
 import type { Nivel } from "./tablero";
@@ -56,6 +58,8 @@ export interface PlanActualizacion {
   roles: { columnaId: string; titulo: string; rol: string }[];
   /** Columnas Status/Lista que ya existen y cuyas etiquetas cambian para quedar como las de la plantilla. */
   etiquetas: CambioEtiquetas[];
+  /** Columnas que ya existen y la plantilla renombró (se emparejan por su rol): pasan a llamarse como en la plantilla. */
+  renombradas: { columnaId: string; nivel: Nivel; de: string; a: string }[];
   /** Columnas que cambian de lugar para quedar como en la plantilla (`orden` nuevo). */
   orden: { columnaId: string; nivel: Nivel; titulo: string; orden: number }[];
   elementos: ElementoNuevo[];
@@ -156,13 +160,30 @@ export function planActualizacion(def: DefinicionTablero, t: EstadoTablero): Pla
   const roles: PlanActualizacion["roles"] = [];
   const columnaExistente = new Map<string, string>();
   const etiquetas: PlanActualizacion["etiquetas"] = [];
+  const renombradas: PlanActualizacion["renombradas"] = [];
+  // Pareja de cada columna de la plantilla: por título; si no hay y tiene rol, la columna activa del tablero con ese mismo rol y tipo (renombrada).
+  // Una columna del tablero no se empareja dos veces, y una activa gana sobre una archivada con el mismo título.
+  const parejaDe = new Map<string, ColumnaTablero>();
+  const tomadas = new Set<string>();
+  for (const c of def.columnas) {
+    const x = t.columnas.find((y) => !y.archivada && !tomadas.has(y.id) && llaveCol(y.nivel, y.titulo) === llaveCol(c.nivel, c.titulo))
+      ?? t.columnas.find((y) => y.archivada && llaveCol(y.nivel, y.titulo) === llaveCol(c.nivel, c.titulo));
+    if (x) { parejaDe.set(c.clave, x); tomadas.add(x.id); }
+  }
+  for (const c of def.columnas) {
+    // Sin pareja, o con una archivada de ese título (puede ser la repetida que dejó una actualización anterior): se busca la activa con su rol.
+    if ((parejaDe.has(c.clave) && !parejaDe.get(c.clave)!.archivada) || !c.rol) continue;
+    const x = t.columnas.find((y) => !y.archivada && !tomadas.has(y.id) && y.nivel === c.nivel && y.rol === c.rol && y.tipo === c.tipo);
+    if (x) { parejaDe.set(c.clave, x); tomadas.add(x.id); }
+  }
   const rolesUsados = new Set(t.columnas.filter((c) => !c.archivada && c.rol).map((c) => `${c.nivel}|${c.rol}`));
   for (const c of def.columnas) {
-    const existe = t.columnas.find((x) => llaveCol(x.nivel, x.titulo) === llaveCol(c.nivel, c.titulo));
+    const existe = parejaDe.get(c.clave);
     if (existe) {
       if (existe.archivada) continue; // el equipo la quitó: no se vuelve a traer
       if (existe.tipo !== c.tipo) { avisos.push(`La columna «${c.titulo}» es de otro tipo en el tablero (${existe.tipo}) que en la plantilla (${c.tipo}): no se toca.`); continue; }
       columnaExistente.set(c.clave, existe.id);
+      if (normalizar(existe.titulo) !== normalizar(c.titulo)) renombradas.push({ columnaId: existe.id, nivel: c.nivel, de: existe.titulo, a: c.titulo });
       const cambio = sincronizarEtiquetas(c.tipo, existe.config, c.config, t.uso?.[existe.id]);
       if (cambio) {
         const { avisos: delCambio, ...resto } = cambio;
@@ -240,14 +261,16 @@ export function planActualizacion(def: DefinicionTablero, t: EstadoTablero): Pla
     // Si el item ya existía pero no se emparejó (o su grupo se archivó), no se le agrega nada.
   }
 
-  const vacio = !grupos.length && !columnas.length && !roles.length && !etiquetas.length && !orden.length && !elementos.length;
-  return { grupos, columnas, roles, etiquetas, orden, elementos, avisos, columnaExistente, vacio };
+  const vacio = !grupos.length && !columnas.length && !roles.length && !renombradas.length && !etiquetas.length && !orden.length && !elementos.length;
+  return { grupos, columnas, roles, etiquetas, renombradas, orden, elementos, avisos, columnaExistente, vacio };
 }
 
 export interface ResumenPlan {
   grupos: string[];
   columnas: { nivel: Nivel; titulo: string }[];
   roles: { titulo: string; rol: string }[];
+  /** Columnas que pasan a llamarse como en la plantilla. */
+  renombradas: { nivel: Nivel; de: string; a: string }[];
   etiquetas: { nivel: Nivel; titulo: string; agregadas: string[]; renombradas: { de: string; a: string }[]; ajustadas: string[]; fusionadas: { de: string; a: string }[]; quitadas: string[] }[];
   /** Cuántas columnas cambian de lugar, por nivel. */
   reordenadas: { item: number; sub: number };
@@ -265,6 +288,7 @@ export function resumenPlan(p: PlanActualizacion): ResumenPlan {
     grupos: p.grupos.map((g) => g.titulo),
     columnas: p.columnas.map((c) => ({ nivel: c.nivel, titulo: c.titulo })),
     roles: p.roles.map((r) => ({ titulo: r.titulo, rol: r.rol })),
+    renombradas: p.renombradas.map((r) => ({ nivel: r.nivel, de: r.de, a: r.a })),
     etiquetas: p.etiquetas.map((x) => ({ nivel: x.nivel, titulo: x.titulo, agregadas: x.agregadas, renombradas: x.renombradas, ajustadas: x.ajustadas, fusionadas: x.fusionadas, quitadas: x.quitadas })),
     reordenadas: { item: p.orden.filter((o) => o.nivel === "item").length, sub: p.orden.filter((o) => o.nivel === "sub").length },
     items: items.length,

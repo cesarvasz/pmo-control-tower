@@ -42,6 +42,23 @@ function Punto({ p }: { p: PuntoRevision }) {
   );
 }
 
+/** Los puntos de la revisión por sección. `soloPendientes`: solo lo que falta (el popup de alertas del tablero). */
+export function PuntosRevision({ revision, soloPendientes = false }: { revision: RevisionProyecto; soloPendientes?: boolean }) {
+  return (
+    <>
+      {SECCIONES.map(([clave, titulo]) => {
+        const puntos = revision.puntos.filter((p) => p.seccion === clave && (!soloPendientes || !p.ok));
+        return puntos.length === 0 ? null : (
+          <section key={clave} className="mb-3">
+            <h3 className="mb-0.5 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{titulo}</h3>
+            <ul>{puntos.map((p) => <Punto key={p.clave} p={p} />)}</ul>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
 /** `url`: de dónde se lee la revisión (por Ini ID desde Aprobadas, o por tablero desde el propio tablero). `etiqueta`: lo que se muestra mientras carga.
  *  `puedeAbrirTablero` = false dentro del tablero (ya está en él). */
 export default function DatosFaltantesModal({ url, etiqueta, puedeAbrirTablero, onCerrar }: {
@@ -89,15 +106,7 @@ export default function DatosFaltantesModal({ url, etiqueta, puedeAbrirTablero, 
                 ? `Ya se mide correctamente.${recomendados ? ` Quedan ${recomendados} dato${recomendados === 1 ? "" : "s"} recomendado${recomendados === 1 ? "" : "s"}.` : ""}`
                 : `Faltan ${r.faltanRequeridos} dato${r.faltanRequeridos === 1 ? "" : "s"} requerido${r.faltanRequeridos === 1 ? "" : "s"} para que se mida correctamente${recomendados ? ` (y ${recomendados} recomendado${recomendados === 1 ? "" : "s"})` : ""}.`}
             </div>
-            {SECCIONES.map(([clave, titulo]) => {
-              const puntos = r.puntos.filter((p) => p.seccion === clave);
-              return puntos.length === 0 ? null : (
-                <section key={clave} className="mb-3">
-                  <h3 className="mb-0.5 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{titulo}</h3>
-                  <ul>{puntos.map((p) => <Punto key={p.clave} p={p} />)}</ul>
-                </section>
-              );
-            })}
+            <PuntosRevision revision={r} />
           </>
         )}
       </div>

@@ -359,6 +359,53 @@ export type Database = {
           },
         ]
       }
+      costos_software: {
+        Row: {
+          actualizado_at: string | null
+          actualizado_por: string | null
+          archivado_at: string | null
+          creado_at: string
+          creado_por: string | null
+          descripcion: string
+          id: string
+          monto: number
+          orden: number
+          tablero_id: string
+        }
+        Insert: {
+          actualizado_at?: string | null
+          actualizado_por?: string | null
+          archivado_at?: string | null
+          creado_at?: string
+          creado_por?: string | null
+          descripcion: string
+          id?: string
+          monto: number
+          orden?: number
+          tablero_id: string
+        }
+        Update: {
+          actualizado_at?: string | null
+          actualizado_por?: string | null
+          archivado_at?: string | null
+          creado_at?: string
+          creado_por?: string | null
+          descripcion?: string
+          id?: string
+          monto?: number
+          orden?: number
+          tablero_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "costos_software_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       presupuesto_partidas: {
         Row: {
           categoria: string

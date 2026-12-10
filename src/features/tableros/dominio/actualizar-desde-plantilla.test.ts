@@ -101,7 +101,7 @@ describe("planActualizacion", () => {
       def({ columnas: [c("x", "Costo plan", "numero", "costo"), c("y", "Estado", "status")] }),
       estado({
         columnas: [
-          { id: "C1", nivel: "item", titulo: "Costo", tipo: "numero", rol: "costo", archivada: false },
+          { id: "C1", nivel: "item", titulo: "Costo", tipo: "formula", rol: "costo", archivada: false },
           { id: "C2", nivel: "item", titulo: "Estado", tipo: "texto", rol: null, archivada: false },
         ],
       }),
@@ -203,5 +203,55 @@ describe("planActualizacion · etiquetas y orden de las columnas que ya existen"
     const sinLugar = planActualizacion(def({ columnas: [c("a", "Status"), c("b", "Responsable")] }),
       estado({ columnas: [{ id: "R", nivel: "item", titulo: "Responsable", tipo: "texto", rol: null, archivada: false }, { id: "S", nivel: "item", titulo: "Status", tipo: "texto", rol: null, archivada: false }] }));
     expect(sinLugar.orden).toEqual([]);
+  });
+});
+
+describe("planActualizacion · columnas que la plantilla renombró", () => {
+  const col = (id: string, titulo: string, tipo: string, rol: string | null, nivel: "item" | "sub" = "item") =>
+    ({ id, nivel, titulo, tipo, rol, archivada: false });
+
+  it("empareja por rol (y tipo) la columna renombrada: se renombra en vez de agregar una repetida", () => {
+    const p = planActualizacion(
+      def({ columnas: [c("x", "Done Date", "fecha", "fin_real"), c("y", "Hrs. Day", "numero", "horas_dia")] }),
+      estado({ columnas: [col("C1", "Fecha Done", "fecha", "fin_real"), col("C2", "Horas por día", "numero", "horas_dia")] }),
+    );
+    expect(p.columnas).toEqual([]);
+    expect(p.renombradas).toEqual([
+      { columnaId: "C1", nivel: "item", de: "Fecha Done", a: "Done Date" },
+      { columnaId: "C2", nivel: "item", de: "Horas por día", a: "Hrs. Day" },
+    ]);
+    expect(p.columnaExistente.get("x")).toBe("C1");
+    expect(p.vacio).toBe(false);
+    expect(resumenPlan(p).renombradas).toHaveLength(2);
+  });
+
+  it("no empareja por rol si el tipo es distinto, ni columnas de otro nivel, ni una que ya se emparejó por título", () => {
+    const p = planActualizacion(
+      def({ columnas: [c("x", "Done Date", "texto", "fin_real"), c("y", "Done Date", "fecha", "fin_real", "sub"), c("z", "Inicio", "fecha", "inicio_real")] }),
+      estado({ columnas: [col("C1", "Fecha Done", "fecha", "fin_real"), col("C3", "Inicio", "fecha", "inicio_real")] }),
+    );
+    expect(p.renombradas).toEqual([]);
+    expect(p.columnas.map((x) => x.clave)).toEqual(["x", "y"]); // las dos son nuevas
+  });
+
+  it("una columna sin rol que la plantilla renombró no se adivina: entra como nueva", () => {
+    const p = planActualizacion(def({ columnas: [c("x", "Notes", "texto")] }), estado({ columnas: [col("C1", "Notas", "texto", null)] }));
+    expect(p.renombradas).toEqual([]);
+    expect(p.columnas).toHaveLength(1);
+  });
+
+  it("una columna archivada con el mismo título no tapa a la activa renombrada", () => {
+    const p = planActualizacion(
+      def({ columnas: [c("x", "Done Date", "fecha", "fin_real")] }),
+      estado({ columnas: [col("C1", "Fecha Done", "fecha", "fin_real"), { ...col("C2", "Done Date", "fecha", null), archivada: true }] }),
+    );
+    expect(p.renombradas).toEqual([{ columnaId: "C1", nivel: "item", de: "Fecha Done", a: "Done Date" }]);
+    expect(p.columnas).toEqual([]);
+  });
+
+  it("cambiar solo mayúsculas o tildes no cuenta como renombrar", () => {
+    const p = planActualizacion(def({ columnas: [c("x", "Fecha límite", "texto")] }), estado({ columnas: [col("C1", "FECHA LIMITE", "texto", null)] }));
+    expect(p.renombradas).toEqual([]);
+    expect(p.vacio).toBe(true);
   });
 });

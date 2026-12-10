@@ -1,13 +1,13 @@
 "use client";
 
-// Detalle de un elemento: su bitácora (actualizaciones), su historial de cambios, moverlo de
-// grupo y archivarlo.
+// Panel de la burbujita 💬 de cada fila: SOLO la bitácora (actualizaciones) y el historial de cambios del elemento (pedido 2026-12-10).
+// Su detalle (todas las columnas) lo muestra el ojito; ya no lleva el dropdown de Grupo ni el botón Archivar (la fila tiene 🗑).
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import Modal from "@/components/Modal";
 import { ErrorBox } from "@/components/ui";
-import { textoCelda, type Columna, type Elemento, type Grupo } from "../../dominio/tablero";
-import { Boton, estiloControl, useCarga } from "../comun";
+import { textoCelda, type Columna, type Elemento } from "../../dominio/tablero";
+import { useCarga } from "../comun";
 import type { PersonaCorta } from "../celdas";
 import Bitacora from "./Bitacora";
 
@@ -74,52 +74,25 @@ export function Historial({ tableroId, elementoId, columnas, personas, nombreEle
   );
 }
 
-export default function ElementoPanel({ tableroId, elemento, grupos, columnas, personas, puedeEditar, esAdmin, deMonday = false, archivaSoloAdmin = false, detalle, onMover, onArchivar, onCambio, onCerrar }: {
+export default function ElementoPanel({ tableroId, elemento, columnas, personas, puedeEditar, esAdmin, deMonday = false, onCambio, onCerrar }: {
   tableroId: string;
   elemento: Elemento;
-  grupos: Grupo[];
   columnas: Columna[];
   personas: PersonaCorta[];
   puedeEditar: boolean;
   esAdmin: boolean;
-  /** Viene de Monday (convivencia): su grupo y su archivado se cambian en Monday. */
+  /** Viene de Monday (convivencia): lo que trae de allá no se borra aquí. */
   deMonday?: boolean;
-  /** Archivar (eliminar) este elemento es solo de un Admin (las iniciativas): a los demás no se les ofrece el botón. */
-  archivaSoloAdmin?: boolean;
-  /** Todos sus campos (ver DetalleCampos): si viene, es la primera pestaña. */
-  detalle?: ReactNode;
-  onMover(grupoId: string): Promise<void>;
-  onArchivar(): Promise<void>;
   /** Algo cambió en la bitácora (para refrescar el contador). */
   onCambio(): void;
   onCerrar(): void;
 }) {
-  const [pestana, setPestana] = useState<"detalle" | "bitacora" | "historial">(detalle ? "detalle" : "bitacora");
-  const pestanas = [...(detalle ? [["detalle", "Detalle"] as const] : []), ["bitacora", "Bitácora"] as const, ["historial", "Historial de cambios"] as const];
+  const [pestana, setPestana] = useState<"bitacora" | "historial">("bitacora");
+  const pestanas = [["bitacora", "Bitácora"], ["historial", "Historial de cambios"]] as const;
   return (
-    <Modal open onClose={onCerrar} width={detalle ? 760 : 600} label={`Detalle de ${elemento.nombre}`}>
+    <Modal open onClose={onCerrar} width={600} label={`Bitácora de ${elemento.nombre}`}>
       <div className="flex flex-col gap-4 p-5">
         <h2 className="text-base font-semibold text-[var(--text-primary)]">{elemento.nombre || "(sin nombre)"}</h2>
-        {puedeEditar && deMonday && (
-          <p className="text-[0.78rem] text-[var(--text-muted)]">Viene de Monday: su grupo y su archivado se cambian en Monday. Aquí sí puedes comentar.</p>
-        )}
-        {puedeEditar && !deMonday && (
-          <div className="flex flex-wrap items-center gap-2">
-            {!elemento.parentId && (
-              <label className="flex items-center gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">Grupo
-                <select value={elemento.grupoId ?? ""} onChange={(e) => onMover(e.target.value)} {...estiloControl}>
-                  {grupos.map((g) => <option key={g.id} value={g.id}>{g.titulo}</option>)}
-                </select>
-              </label>
-            )}
-            <span className="flex-1" />
-            {(!archivaSoloAdmin || esAdmin) && (
-              <Boton onClick={async () => { if (confirm(`¿Archivar «${elemento.nombre}»${elemento.parentId ? "" : " y sus subelementos"}?`)) { await onArchivar(); onCerrar(); } }}>
-                Archivar
-              </Boton>
-            )}
-          </div>
-        )}
         <div className="flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }} role="tablist">
           {pestanas.map(([v, t]) => (
             <button key={v} type="button" role="tab" aria-selected={pestana === v} onClick={() => setPestana(v)}
@@ -129,7 +102,7 @@ export default function ElementoPanel({ tableroId, elemento, grupos, columnas, p
             </button>
           ))}
         </div>
-        {pestana === "detalle" ? detalle : pestana === "bitacora"
+        {pestana === "bitacora"
           ? <Bitacora tableroId={tableroId} elementoId={elemento.id} puedeComentar={puedeEditar} esAdmin={esAdmin} bloquearDeMonday={deMonday} onCambio={onCambio} />
           : <Historial tableroId={tableroId} elementoId={elemento.id} columnas={columnas} personas={personas} />}
       </div>

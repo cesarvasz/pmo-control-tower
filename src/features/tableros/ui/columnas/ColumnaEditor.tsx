@@ -102,7 +102,8 @@ export default function ColumnaEditor({ columna, nivel, columnas, tableros, liga
               ? <span className="py-1 text-[0.82rem] font-normal text-[var(--text-primary)]">{def?.icono} {def?.etiqueta ?? tipo}</span>
               : (
                 <select value={tipo} onChange={(e) => cambiarTipo(e.target.value)} {...estiloControl}>
-                  {TIPOS_COLUMNA.map((t) => <option key={t.clave} value={t.clave}>{t.icono} {t.etiqueta}</option>)}
+                  {/* «Alertas» ya no se agrega como columna: las alertas van en el botón general de arriba del tablero. */}
+                  {TIPOS_COLUMNA.filter((t) => t.clave !== "alertas").map((t) => <option key={t.clave} value={t.clave}>{t.icono} {t.etiqueta}</option>)}
                 </select>
               )}
           </label>

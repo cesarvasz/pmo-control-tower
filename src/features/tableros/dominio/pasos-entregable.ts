@@ -59,11 +59,42 @@ export function errorPasos(pasos: string[]): string | null {
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
+type ColumnaTipo = { rol: string | null; tipo: string; config: unknown };
+type Opcion = { id: unknown; texto: unknown };
+const esOpcionEntregable = (o: Opcion) => typeof o.texto === "string" && sinTildes(o.texto) === "entregable";
+/** Las opciones (lista) o etiquetas (status) de la columna Tipo; null si la columna no es el Tipo. */
+function opcionesTipo(columna: ColumnaTipo): { clave: "opciones" | "etiquetas"; lista: Opcion[] } | null {
+  if (columna.rol !== "tipo_elemento" || (columna.tipo !== "dropdown" && columna.tipo !== "status")) return null;
+  const clave = columna.tipo === "dropdown" ? "opciones" : "etiquetas";
+  const lista = ((columna.config ?? {}) as Record<string, unknown>)[clave];
+  return { clave, lista: Array.isArray(lista) ? (lista as Opcion[]) : [] };
+}
+const idsDe = (valor: unknown) => (Array.isArray(valor) ? valor : [valor]).map(String);
+
 /** ¿El valor que se acaba de elegir en esta columna es el Tipo «Entregable»? Solo la columna con rol tipo_elemento (lista o status); sin importar mayúsculas ni tildes. */
-export function eligioEntregable(columna: { rol: string | null; tipo: string; config: unknown }, valor: unknown): boolean {
-  if (columna.rol !== "tipo_elemento" || (columna.tipo !== "dropdown" && columna.tipo !== "status")) return false;
-  const cfg = (columna.config ?? {}) as { opciones?: { id: unknown; texto: unknown }[]; etiquetas?: { id: unknown; texto: unknown }[] };
-  const lista = columna.tipo === "dropdown" ? cfg.opciones : cfg.etiquetas;
-  const ids = (Array.isArray(valor) ? valor : [valor]).map(String);
-  return (lista ?? []).some((o) => ids.includes(String(o.id)) && typeof o.texto === "string" && sinTildes(o.texto) === "entregable");
+export function eligioEntregable(columna: ColumnaTipo, valor: unknown): boolean {
+  const o = opcionesTipo(columna);
+  const ids = idsDe(valor);
+  return !!o && o.lista.some((x) => ids.includes(String(x.id)) && esOpcionEntregable(x));
+}
+
+/**
+ * El Tipo «Entregable» solo va en la fase LAUNCH (L, la 3) — pedido 2026-12-10; en las demás fases solo Actividad e Hito.
+ * Un grupo sin fase no se restringe (tableros que no son VALOR). Un subelemento usa la fase del grupo de su elemento.
+ */
+export const admiteEntregable = (fase: string | null | undefined): boolean => !fase || fase === "L";
+
+export const MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH = "«Entregable» solo se usa en la fase Launch (3). En las demás fases elige Actividad o Hito.";
+
+/**
+ * La columna Tipo tal como se ofrece en un elemento: fuera de Launch, sin la opción «Entregable» (salvo que el elemento ya la tenga, para que
+ * se siga viendo y se pueda cambiar). Cualquier otra columna, o dentro de Launch, sale igual.
+ */
+export function columnaTipoSegunFase<C extends ColumnaTipo>(columna: C, fase: string | null | undefined, valor: unknown): C {
+  const o = opcionesTipo(columna);
+  if (!o || admiteEntregable(fase)) return columna;
+  const ids = idsDe(valor);
+  const filtrada = o.lista.filter((x) => !esOpcionEntregable(x) || ids.includes(String(x.id)));
+  if (filtrada.length === o.lista.length) return columna;
+  return { ...columna, config: { ...((columna.config ?? {}) as Record<string, unknown>), [o.clave]: filtrada } };
 }

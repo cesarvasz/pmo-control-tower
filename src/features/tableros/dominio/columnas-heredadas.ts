@@ -1,6 +1,7 @@
 // Las columnas que lleva POR DEFECTO todo tablero creado desde una plantilla (pedido 2026-12-09). Lógica PURA.
-//   1. Los subelementos llevan las MISMAS columnas que su item padre: responsable, status, fecha límite, plan…
-//   2. Items y subelementos llevan la columna «Alertas» (al final), donde se avisa lo que está mal (dominio/alertas.ts).
+//   Los subelementos llevan las MISMAS columnas que su item padre: responsable, status, fecha límite, plan…
+//   (Hasta el 2026-12-10 también se agregaba una columna «Alertas» por nivel; ya no: las alertas salen en el botón general de arriba
+//   del tablero, ver calculos.ts → `alertas`. Las columnas «Alertas» que ya existan siguen funcionando.)
 //
 // La plantilla guarda columnas de item y, aparte, las de subelemento (casi siempre ninguna). Esta función completa la definición: por cada
 // columna de item que no tenga una de subelemento con el mismo nombre, agrega su copia a nivel `sub`. No toca lo que la plantilla ya define
@@ -15,30 +16,9 @@ import { normalizar } from "./actualizar-desde-plantilla";
 const SUFIJO = "~sub";
 const REFERENCIA = /\{([^}#]+)(#[^}]*)?\}/g;
 
-/** La definición completa de un tablero con plantilla: las columnas del padre en los subelementos y «Alertas» en los dos niveles. */
+/** La definición completa de un tablero con plantilla: las columnas del padre en los subelementos. */
 export function conColumnasPorDefecto(def: DefinicionTablero): DefinicionTablero {
-  return conColumnaAlertas(conColumnasDelPadre(def));
-}
-
-export const TITULO_ALERTAS = "Alertas";
-/** Angosta: solo lleva el ícono ⚠ (y la cantidad si son varias). */
-export const ANCHO_ALERTAS = 15;
-
-/** Agrega la columna «Alertas» al final de cada nivel que no tenga una (de tipo «alertas»). */
-export function conColumnaAlertas(def: DefinicionTablero): DefinicionTablero {
-  const claves = new Set(def.columnas.map((c) => c.clave));
-  let columnas = def.columnas;
-  for (const nivel of ["item", "sub"] as const) {
-    if (columnas.some((c) => c.nivel === nivel && c.tipo === "alertas")) continue;
-    let clave = nivel === "item" ? "alertas" : "alertas~sub";
-    for (let i = 2; claves.has(clave); i++) clave = `alertas${nivel === "sub" ? "~sub" : ""}${i}`;
-    claves.add(clave);
-    const nueva: ColumnaDef = { clave, nivel, titulo: TITULO_ALERTAS, tipo: "alertas", rol: null, config: {}, oculta: false, ancho: ANCHO_ALERTAS };
-    // Las de item van antes que las de subelementos (así las guarda «Guardar como plantilla»).
-    const i = nivel === "item" ? columnas.findIndex((c) => c.nivel === "sub") : -1;
-    columnas = i < 0 ? [...columnas, nueva] : [...columnas.slice(0, i), nueva, ...columnas.slice(i)];
-  }
-  return columnas === def.columnas ? def : { ...def, columnas };
+  return conColumnasDelPadre(def);
 }
 
 export function conColumnasDelPadre(def: DefinicionTablero): DefinicionTablero {

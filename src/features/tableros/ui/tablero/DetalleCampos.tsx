@@ -1,8 +1,8 @@
 "use client";
 
 // Detalle de un elemento: TODAS sus columnas (también las que la tabla no muestra para que la fila
-// quede corta), cada una con su celda editable bajo las mismas reglas que en la tabla. Va en el
-// pop-up del elemento (ElementoPanel).
+// quede corta), cada una con su celda bajo las mismas reglas que en la tabla. Va en el ojito de la
+// fila (DetalleFilaModal) y en el popup de la iniciativa de origen (IniciativaModal), ambos de solo lectura.
 
 import { Celda, type EntornoCelda, type PersonaCorta } from "../celdas";
 import { esCalculado } from "../../dominio/tipos-columna";

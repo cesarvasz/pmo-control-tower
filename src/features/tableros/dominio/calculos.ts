@@ -11,7 +11,8 @@ import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
 import { alertasDe } from "./alertas";
 import { costoPorHoras } from "./costo-horas";
-import { calcularCronograma, sobrecosto, sumarCronogramas, type Cronograma } from "./costo-cronograma";
+import { calcularCronograma, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
+import { fecha } from "./tipos-columna/fecha";
 import type { ConfigCostoCpm } from "./tipos-columna/costo-cpm";
 import { fechaValida } from "./tipos-columna/tipo";
 import { timeline, type Rango } from "./tipos-columna/timeline";
@@ -19,6 +20,7 @@ import { numero } from "./tipos-columna/numero";
 import { campoDeClaveEspejo } from "./directorio-campos";
 import { analizar, ErrorFormula, evaluar, hoyLocal, referencias, type Nodo, type ValorF } from "./formulas";
 import { codigosEdt } from "./tipos-columna/wbs";
+import { statusDe } from "./barra-timeline";
 import type { Columna, Elemento, Grupo, Nivel, TableroCompleto } from "./tablero";
 
 export interface PersonaCalc {
@@ -59,10 +61,25 @@ export interface Calculados {
   derivadas: Set<string>;
   /** Costos por CPM que pasaron de lo planeado: `${elementoId}:${columnaId}` → cuánto (se pintan en rojo). */
   sobrecostos: Map<string, number>;
+  /** Alertas de cada elemento (dominio/alertas.ts), con o sin columna «Alertas»: elementoId → avisos (solo los que tienen alguno). */
+  alertas: Map<string, string[]>;
+  /**
+   * Lo que le falta a un elemento para que se le calcule el costo (dominio/costo-cronograma.ts · faltantesDeCosto): elementoId → avisos.
+   * Solo en los niveles con una columna «Costo por CPM» u «Horas plan», y no en un item con subelementos (su costo es la suma de ellos).
+   */
+  faltanCosto: Map<string, string[]>;
+  /** Horas plan, costo plan y costo de cada elemento al que se le calculó (los items con subelementos, la suma de ellos). */
+  cronogramas: Map<string, Cronograma>;
   errores: Map<string, string>;
 }
 
+/** Nombre por defecto de cada dato del costo, si su nivel no tiene la columna. */
+const NOMBRE_DATO_COSTO: Record<string, string> = {
+  plan: "CPM", horas_dia: "Horas por día", responsable: "Responsable", fin_real: "Fecha Done", nueva_fecha_limite: "Nueva fecha límite",
+};
+
 const ERROR_CICLO = "La fórmula se usa a sí misma (directa o indirectamente)";
+const textoFecha = (iso: string) => fecha.valor.texto(iso, {});
 
 /** Valida una fórmula (ya con ids) contra las columnas de su nivel. null = está bien. */
 export function errorFormula(expresion: string, nivel: Nivel, columnas: Columna[], columnaId?: string): string | null {
@@ -113,6 +130,8 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
   const elementoPorId = new Map(t.elementos.map((x) => [x.id, x]));
   const derivadas = new Set<string>();
   const sobrecostos = new Map<string, number>();
+  const alertas = new Map<string, string[]>();
+  const faltanCosto = new Map<string, string[]>();
   const cronogramas = new Map<string, Cronograma>(); // horas y costo por CPM de cada elemento (los subelementos se calculan antes que su item)
   const subsDe = new Map<string, Elemento[]>();
   for (const x of t.elementos) if (x.parentId) subsDe.set(x.parentId, [...(subsDe.get(x.parentId) ?? []), x]);
@@ -171,7 +190,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         else if (c.tipo === "espejo") v = calcularEspejo(c);
         else if (c.tipo === "archivo") v = (archivosPor.get(`${e.id}:${c.id}`) ?? []).map((a) => a.id);
         else if (c.tipo === "app") v = ctx.valoresApp?.[e.id]?.[c.id] ?? null;
-        else if (c.tipo === "alertas") v = calcularAlertas();
+        else if (c.tipo === "alertas") v = alertasDelElemento();
         else if (c.tipo === "costo_horas") v = calcularCostoHoras();
         else if (c.tipo === "horas_plan") v = cronograma().horasPlan;
         else if (c.tipo === "costo_cpm") v = calcularCostoCpm(c);
@@ -230,6 +249,8 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         status: etiqueta?.texto ?? null, hoy,
       });
     };
+    let avisos: string[] | null = null;
+    const alertasDelElemento = (): string[] => (avisos ??= calcularAlertas());
 
     /** Horas del elemento (rol «Esfuerzo real») × costo por hora del rol de su Responsable (dominio/costo-horas.ts). */
     const calcularCostoHoras = (): number | null => {
@@ -249,24 +270,41 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
     const cronograma = (): Cronograma => {
       const hecho = cronogramas.get(e.id);
       if (hecho) return hecho;
-      const nivel = nivelDe(e);
       const subs = e.parentId ? undefined : subsDe.get(e.id);
-      let r: Cronograma;
-      if (subs?.length) {
-        r = sumarCronogramas(subs.map((s) => cronogramas.get(s.id)).filter((x): x is Cronograma => !!x));
-      } else {
-        const col = (rol: string) => colDeRol(nivel, rol);
-        const leer = (rol: string): unknown => { const c = col(rol); return c ? valor(c) : null; };
-        const ids = leer("responsable");
-        const plan = timeline.valor.validar(leer("plan"), {});
-        r = calcularCronograma({
-          horasDia: numero.valor.validar(leer("horas_dia"), numero.config.defecto),
-          plan, nuevaFecha: fechaValida(leer("nueva_fecha_limite")), fechaDone: fechaValida(leer("fin_real")),
-          tarifas: Array.isArray(ids) ? ids.map((id) => ctx.personas.get(String(id))?.costoHora) : [],
-        });
-      }
+      const r = subs?.length
+        ? sumarCronogramas(subs.map((s) => cronogramas.get(s.id)).filter((x): x is Cronograma => !!x))
+        : calcularCronograma(entradaCronograma());
       cronogramas.set(e.id, r);
       return r;
+    };
+
+    /** Lo que entra al costo por cronograma de un elemento SIN subelementos (sus propias columnas). */
+    const entradaCronograma = (): EntradaCronograma => {
+      const nivel = nivelDe(e);
+      const leer = (rol: string): unknown => { const c = colDeRol(nivel, rol); return c ? valor(c) : null; };
+      const ids = leer("responsable");
+      return {
+        horasDia: numero.valor.validar(leer("horas_dia"), numero.config.defecto),
+        plan: timeline.valor.validar(leer("plan"), {}), nuevaFecha: fechaValida(leer("nueva_fecha_limite")), fechaDone: fechaValida(leer("fin_real")),
+        tarifas: Array.isArray(ids) ? ids.map((id) => ctx.personas.get(String(id))?.costoHora) : [],
+        // Lo que sigue abierto (sin Fecha Done y sin Status «hecho») y ya pasó su fin sigue sumando costo hasta hoy.
+        hoy, cerrado: statusDe(t.columnas, e)?.categoria === "hecho",
+      };
+    };
+
+    /** Los avisos de lo que le falta al elemento para calcularle el costo, con los títulos de sus columnas. */
+    const faltantesDelCosto = (): string[] => {
+      const nivel = nivelDe(e);
+      const x = entradaCronograma();
+      const titulo = (rol: string) => `«${colDeRol(nivel, rol)?.titulo ?? NOMBRE_DATO_COSTO[rol]}»`;
+      return faltantesDeCosto(x).map((f) => {
+        if (f === "plan") return `Sin ${titulo("plan")}: sin él no hay horas plan ni costo.`;
+        if (f === "horas_dia") return `Sin ${titulo("horas_dia")}.`;
+        if (f === "responsable") return `Sin ${titulo("responsable")}.`;
+        if (f === "costo_hora") return `El rol de su ${titulo("responsable")} no tiene Costo Hora en el Directorio.`;
+        const fin = (x.fechaDone ?? x.nuevaFecha)!;
+        return `${titulo(x.fechaDone ? "fin_real" : "nueva_fecha_limite")} (${textoFecha(fin)}) es anterior al inicio del ${titulo("plan")} (${textoFecha(x.plan!.desde)}): el costo queda en 0.`;
+      });
     };
 
     /** «Costo por CPM»: el plan, o el costo con las fechas reales (y si pasa del plan, queda marcado como sobrecosto). */
@@ -319,8 +357,16 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
 
     for (const c of cols) if (tipoColumna(c.tipo)?.calculado || (c.rol && (ROLES_SUMA.includes(c.rol) || c.rol === "horas_dia"))) valor(c);
     valores.set(e.id, hechos);
+
+    const avisosE = alertasDelElemento();
+    if (avisosE.length) alertas.set(e.id, avisosE);
+    // Faltantes del costo: solo donde hay costo por cronograma y el elemento lleva el suyo propio (un item con subelementos suma los de ellos).
+    if (cols.some((c) => c.tipo === "costo_cpm" || c.tipo === "horas_plan") && !(!e.parentId && subsDe.get(e.id)?.length)) {
+      const faltas = faltantesDelCosto();
+      if (faltas.length) faltanCosto.set(e.id, faltas);
+    }
   }
-  return { valores, errores, derivadas, sobrecostos };
+  return { valores, errores, derivadas, sobrecostos, alertas, faltanCosto, cronogramas };
 }
 
 /** El valor de una celda: el calculado si la columna es calculada, si no el guardado. */

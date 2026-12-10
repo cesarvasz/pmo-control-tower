@@ -52,7 +52,7 @@ describe.skipIf(!ACTIVO)("Tableros · actualizar a la plantilla (integración)",
 
     // Recién creado, ya está al día, y sus subelementos llevan las columnas del item padre.
     expect((await revisarActualizacion(recien.tablero)).resumen.vacio).toBe(true);
-    expect(recien.columnas.filter((c) => c.nivel === "sub").map((c) => c.titulo)).toEqual(["Notas", "Estado", "Alertas"]); // y «Alertas», que lleva todo tablero
+    expect(recien.columnas.filter((c) => c.nivel === "sub").map((c) => c.titulo)).toEqual(["Notas", "Estado"]); // sin «Alertas»: van en el botón general del tablero
 
     // El equipo archivó «Entregable A»: aunque la plantilla lo siga teniendo, no vuelve.
     const entregableA = recien.elementos.find((e) => e.nombre === "Entregable A")!;
@@ -91,7 +91,7 @@ describe.skipIf(!ACTIVO)("Tableros · actualizar a la plantilla (integración)",
     // Las etiquetas nuevas entran (con las de siempre) y las columnas quedan en el orden de la plantilla, en los dos niveles.
     for (const nivel of ["item", "sub"] as const) {
       const delNivel = ahora.columnas.filter((c) => c.nivel === nivel).sort((a, b) => a.orden - b.orden);
-      expect(delNivel.map((c) => c.titulo)).toEqual(["Estado", "Notas", "Costo", "Alertas"]); // «Alertas» sigue al final
+      expect(delNivel.map((c) => c.titulo)).toEqual(["Estado", "Notas", "Costo"]);
       expect((delNivel[0].config as { etiquetas: { texto: string }[] }).etiquetas.map((e) => e.texto)).toEqual(["En curso", "Hecho"]);
     }
     const costo = ahora.columnas.find((c) => c.titulo === "Costo" && c.nivel === "item")!;
