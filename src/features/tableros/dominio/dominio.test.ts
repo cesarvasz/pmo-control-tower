@@ -38,7 +38,7 @@ describe("registros", () => {
   });
 
   it("rolesParaTipo y rolesFaltantes", () => {
-    expect(rolesParaTipo("fecha").map((r) => r.clave)).toEqual(["fecha_limite", "nueva_fecha_limite", "fin_real"]);
+    expect(rolesParaTipo("fecha").map((r) => r.clave)).toEqual(["fecha_limite", "nueva_fecha_limite", "inicio_real", "fin_real"]);
     expect(rolesFaltantes("pml", [{ rol: "status" }, { rol: "fin_real" }, { rol: "responsable", nivel: "sub" }]))
       .toEqual(["responsable", ["fecha_limite", "plan"]]);
     expect(rolesFaltantes("proyecto", ["status", "responsable", "plan", "fin_real", "esfuerzo_real"].map((rol) => ({ rol })))).toEqual([]);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { validarDefinicion } from "./definicion";
-import { errorPasos, limpiarPasos, MAX_PASOS, moverPaso, PASOS_ENTREGABLE_BASE, pasosDe } from "./pasos-entregable";
+import { eligioEntregable, errorPasos, limpiarPasos, MAX_PASOS, moverPaso, PASOS_ENTREGABLE_BASE, pasosDe } from "./pasos-entregable";
 
 describe("pasos del entregable de desarrollo", () => {
   it("la lista base son los 6 pasos pedidos, en orden", () => {
@@ -47,5 +47,23 @@ describe("pasos del entregable de desarrollo", () => {
     expect(validarDefinicion({ ...base, pasosEntregable: [] }).pasosEntregable).toEqual([]);
     expect("pasosEntregable" in validarDefinicion(base)).toBe(false);
     expect("pasosEntregable" in validarDefinicion({ ...base, pasosEntregable: "mal" })).toBe(false);
+  });
+});
+
+describe("eligioEntregable", () => {
+  const lista = { rol: "tipo_elemento", tipo: "dropdown", config: { multiple: false, opciones: [{ id: "1", texto: "Hito" }, { id: "2", texto: "Entregable" }, { id: "3", texto: "Actividad" }] } };
+  it("es verdadero al elegir la opción «Entregable» (id suelto o lista de ids)", () => {
+    expect(eligioEntregable(lista, ["2"])).toBe(true);
+    expect(eligioEntregable(lista, "2")).toBe(true);
+  });
+  it("es falso con otras opciones, sin valor o en otra columna", () => {
+    expect(eligioEntregable(lista, ["1"])).toBe(false);
+    expect(eligioEntregable(lista, null)).toBe(false);
+    expect(eligioEntregable({ ...lista, rol: null }, ["2"])).toBe(false);
+    expect(eligioEntregable({ ...lista, tipo: "texto" }, ["2"])).toBe(false);
+  });
+  it("también en un Status, sin importar mayúsculas", () => {
+    const st = { rol: "tipo_elemento", tipo: "status", config: { etiquetas: [{ id: "7", texto: "ENTREGABLE", color: "#000000", categoria: "en_curso" }] } };
+    expect(eligioEntregable(st, "7")).toBe(true);
   });
 });

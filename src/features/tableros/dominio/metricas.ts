@@ -73,6 +73,7 @@ function textoMonday(c: Columna, valor: unknown, personas: Map<string, PersonaMe
     // Una fórmula sale como Monday daría su valor: fecha AAAA-MM-DD, número sin formato.
     case "formula": return String(v);
     case "espejo": return String(v);
+    case "costo_horas": case "costo_cpm": case "horas_plan": return String(v); // el EVM lo lee como número, sin unidad
     case "relacion": {
       const ligado = ctx.ligados?.[(config as { tableroId?: string }).tableroId ?? ""];
       return (v as string[]).map((id) => ligado?.elementos.find((x) => x.id === id)?.nombre ?? "").filter(Boolean).join(", ") || null;

@@ -29,7 +29,11 @@ import { AGENDAR_REUNIONES_ACTIVO, puedeAgendarIniciativa } from "../../dominio/
 import CompararModal from "./CompararModal";
 import GuardarPlantillaModal from "./GuardarPlantillaModal";
 import ActualizarPlantillaModal from "./ActualizarPlantillaModal";
-import NuevoEntregableModal from "./NuevoEntregableModal";
+import { PresupuestoModal } from "./PresupuestoModal";
+import { columnaFechaAutomatica } from "../../dominio/fechas-automaticas";
+import { hoyLocal } from "../../dominio/formulas";
+import PasosEntregableModal from "./PasosEntregableModal";
+import { eligioEntregable } from "../../dominio/pasos-entregable";
 import DatosFaltantesModal from "@/components/DatosFaltantesModal";
 import { botonMini, NuevoElemento, TextoEditable } from "./piezas";
 import { VISTAS } from "../vistas";
@@ -55,12 +59,14 @@ interface Datos extends TableroCompleto {
 const tdCelda = { padding: 0, borderLeft: "1px solid var(--border-subtle)" } as const;
 /** Ancho del encabezado de una columna; «Alertas» es angosta (solo lleva el ícono) y de relleno chico. */
 const anchoFijo = (c: Columna) => ({ width: c.ancho ?? 44, minWidth: c.ancho ?? 44, maxWidth: c.ancho ?? 44 });
-const estiloTh = (c: Columna) => (c.tipo === "alertas" ? { ...anchoFijo(c), padding: "8px 2px", textAlign: "center" as const } : undefined);
+const estiloTh = (c: Columna) => (c.tipo === "alertas" ? { ...anchoFijo(c), padding: "8px 2px", textAlign: "center" as const } : { padding: "10px 8px" });
 
-/** Ancho mínimo de una columna de datos (para que quepa una fecha o un rango de fechas). */
-const MIN_COLUMNA = 150;
+/** Ancho mínimo de una columna de datos: por debajo, la tabla se ensancha y se desplaza (con pocas columnas todo cabe en una vista). */
+const MIN_COLUMNA = 100;
+/** Parte del ancho de la tabla que ocupa el nombre; el resto se reparte entre las columnas de datos. */
+const PARTE_NOMBRE = 0.22;
 /**
- * Tabla de ancho fijo: el nombre ocupa el 30 % del ancho y todas las columnas de datos miden lo mismo (se reparten el resto); «Alertas» es angosta.
+ * Tabla de ancho fijo: el nombre ocupa el 22 % del ancho y todas las columnas de datos miden lo mismo (se reparten el resto); «Alertas» es angosta.
  * `antes` y `despues`: anchos en px de las columnas de control (casilla, flechas, «＋») que van antes y después del nombre.
  */
 function tablaPareja(cols: Columna[], antes: number[], despues: number[]) {
@@ -68,11 +74,11 @@ function tablaPareja(cols: Columna[], antes: number[], despues: number[]) {
   const fijos = [...antes, ...despues].reduce((a, b) => a + b, 0) + cols.reduce((a, c) => a + (c.tipo === "alertas" ? c.ancho ?? 44 : 0), 0);
   return {
     // Sin esto, con muchas columnas quedarían más angostas que una fecha: la tabla se ensancha y se desplaza.
-    estilo: { tableLayout: "fixed", minWidth: Math.ceil((MIN_COLUMNA * datos + fijos) / 0.7) } as const,
+    estilo: { tableLayout: "fixed", minWidth: Math.ceil((MIN_COLUMNA * datos + fijos) / (1 - PARTE_NOMBRE)) } as const,
     colgroup: (
       <colgroup>
         {antes.map((w, i) => <col key={`a${i}`} style={{ width: w }} />)}
-        <col style={{ width: "30%" }} />
+        <col style={{ width: `${PARTE_NOMBRE * 100}%` }} />
         {cols.map((c) => <col key={c.id} style={c.tipo === "alertas" ? { width: c.ancho ?? 44 } : undefined} />)}
         {despues.map((w, i) => <col key={`d${i}`} style={{ width: w }} />)}
       </colgroup>
@@ -98,11 +104,11 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "faltantes" | null>(null);
+  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "faltantes" | "presupuesto" | null>(null);
   /** Formulario de alta abierto (categorías con altaConFormulario): grupoId null = el grupo por defecto. */
   const [alta, setAlta] = useState<{ grupoId: string | null; existenteId?: string } | null>(null);
-  /** «Agregar entregable» abierto, en ese grupo. */
-  const [entregable, setEntregable] = useState<{ id: string; titulo: string } | null>(null);
+  /** Popup «¿Es de desarrollo?» abierto para este item, al que se le acaba de poner el Tipo «Entregable». */
+  const [entregable, setEntregable] = useState<{ id: string; nombre: string } | null>(null);
   const { me } = useMe();
 
   const alternar = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
@@ -130,6 +136,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   /** Igual que cambiarValor, pero se puede esperar: rechaza si el servidor no lo guardó. */
   async function guardarValor(e: Elemento, c: Columna, valor: unknown) {
     setFallo(null);
+    // Pasar el Status a «en curso» llena el Inicio real y a «hecho» la Fecha Done (si estaban vacías y se pueden editar): con ellas se calcula el costo real.
+    const fechaSola = data ? columnaFechaAutomatica(data.columnas, e, c, valor) : null;
+    if (fechaSola && editableCelda(e, fechaSola)) void guardarValor(e, fechaSola, hoyLocal()).catch(() => {});
     setData((d) => d && {
       ...d,
       elementos: d.elementos.map((x) => {
@@ -176,6 +185,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     ligados: data.ligados,
     archivos: data.archivos,
     errores: calc.errores,
+    sobrecostos: calc.sobrecostos,
     async subir(elementoId, columnaId, archivo) {
       const p = await enviar<{ archivoId: string; ruta: string; token: string }>(url, "POST", {
         op: "archivo.preparar", elementoId, columnaId, nombre: archivo.name, tamano: archivo.size, tipoMime: archivo.type,
@@ -223,7 +233,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const formulario = altaConFormulario(tablero.categoria);
   /** ¿Esta celda se puede editar? Las mismas reglas en la tabla y en el detalle. */
   const editableCelda = (e: Elemento, c: Columna) =>
-    (c.tipo === "archivo" || esEditable(c.tipo)) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
+    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
 
   /** ¿Se puede eliminar (archivar) este elemento? Los de Monday se eliminan en Monday; las iniciativas, solo un Admin. */
   const puedeEliminar = (e: Elemento) =>
@@ -240,7 +250,12 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   function cambiarEnTabla(e: Elemento, c: Columna, valor: unknown) {
     const mismoNivel = e.parentId ? marcadosSub : marcados;
     const lote = mismoNivel.length > 1 && seleccion.has(e.id) ? mismoNivel.filter((x) => editableCelda(x, c)) : [e];
-    if (lote.length <= 1) { cambiarValor(e, c, valor); return; }
+    if (lote.length <= 1) {
+      cambiarValor(e, c, valor);
+      // Elegir el Tipo «Entregable» en un item sin subelementos pregunta si es de desarrollo (para agregarle los pasos de la plantilla).
+      if (conEntregables && !e.parentId && eligioEntregable(c, valor) && !(subsPorPadre.get(e.id)?.length)) setEntregable({ id: e.id, nombre: e.nombre });
+      return;
+    }
     setAvisoLote(null);
     const nombre = e.parentId ? "subelementos" : "elementos";
     void Promise.allSettled(lote.map((x) => guardarValor(x, c, valor))).then((r) => {
@@ -252,7 +267,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   /** ¿Se puede reordenar este elemento entre sus hermanos? (Los de Monday se ordenan en Monday.) */
   const puedeReordenar = (e: Elemento) => puede(u, "editar_valor", tablero, R, { elemento: e }) && !esDatoDeMonday(tablero, e);
-  /** «Agregar entregable»: solo en tableros creados desde una plantilla. */
+  /** Pasos de un entregable de desarrollo: solo en tableros creados desde una plantilla. */
   const conEntregables = !!tablero.plantillaId && puedeCrear && !formulario;
 
   async function eliminar(e: Elemento) {
@@ -295,13 +310,12 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     const i = lista.findIndex((x) => x.id === c.id);
     const rol = c.rol ? rolColumna(c.rol) : undefined;
     return (
-      <div className="group flex items-center gap-1">
+      <div className="group flex items-center gap-1" title={rol ? `Rol: ${rol.etiqueta}` : undefined}>
         {puedeEstructura ? (
           <button type="button" className="truncate text-left hover:underline" onClick={() => setEditorCol({ columna: c, nivel: c.nivel })} title="Editar columna">
             {c.tipo === "alertas" ? <span title={c.titulo} aria-label={c.titulo}>⚠</span> : c.titulo}
           </button>
         ) : <span className="truncate" title={c.titulo}>{c.tipo === "alertas" ? "⚠" : c.titulo}</span>}
-        {rol && <span className="rounded-full px-1.5 text-[0.62rem] font-semibold" style={{ background: "var(--bg-accent-soft)", color: "var(--accent)" }} title={`Rol: ${rol.etiqueta}`}>{rol.etiqueta}</span>}
         {tablero.sincronizaMonday && c.mondayColumnId && (
           <span className="rounded px-1 text-[0.6rem] font-bold text-[var(--text-muted)]" style={{ border: "1px solid var(--border)" }} title="Viene de Monday: sus valores se cambian en Monday y llegan con la sincronización">M</span>
         )}
@@ -442,6 +456,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         )}
         {puedeDatosFaltantes && (
           <Boton onClick={() => setModal("faltantes")} title="Qué le falta a este proyecto para medirse bien en las métricas">Datos faltantes</Boton>
+        )}
+        {tablero.categoria === "proyecto" && (tieneAccionTableros(me?.permissions, "presupuesto_administrar") || tieneAccionTableros(me?.permissions, "presupuesto_aprobar")) && (
+          <Boton onClick={() => setModal("presupuesto")} title="Presupuesto aprobado, costo real (horas × costo por hora + costos directos) y alertas de consumo">Presupuesto</Boton>
         )}
         {puedeActualizarPlantilla && (
           <Boton onClick={() => setModal("actualizar")} title="Este tablero es una copia de su plantilla: trae lo nuevo que la plantilla tenga (opcional; no borra nada)">Actualizar a la plantilla</Boton>
@@ -633,12 +650,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                         <td colSpan={colsItem.length + 1 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px" }}>
                           <div className="flex items-center gap-2">
                             <div className="flex-1"><NuevoElemento etiqueta="Agregar elemento" onCrear={(nombre) => hacer({ op: "elemento.crear", grupoId: g.id, nombre })} /></div>
-                            {conEntregables && (
-                              <button type="button" onClick={() => setEntregable({ id: g.id, titulo: g.titulo })} title="Crea un entregable; si es de desarrollo, con sus pasos como subelementos"
-                                className="shrink-0 rounded-lg border px-2.5 py-1 text-[0.78rem] font-semibold text-[var(--accent)] hover:bg-[var(--bg-hover)]" style={{ borderColor: "var(--accent)" }}>
-                                + Entregable
-                              </button>
-                            )}
                           </div>
                         </td>
                       </tr>
@@ -714,17 +725,18 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       )}
 
       {entregable && (
-        <NuevoEntregableModal
-          grupo={entregable.titulo} pasos={data.pasosEntregable ?? []} onCerrar={() => setEntregable(null)}
-          onCrear={async (d) => {
-            const r = (await op({ op: "entregable.crear", grupoId: entregable.id, nombre: d.nombre, desarrollo: d.desarrollo })) as { id: string };
-            setAbiertos((s) => new Set(s).add(r.id)); // se ven sus pasos de una vez
+        <PasosEntregableModal
+          nombre={entregable.nombre} pasos={data.pasosEntregable ?? []} onCerrar={() => setEntregable(null)}
+          onAceptar={async () => {
+            await op({ op: "entregable.pasos", elementoId: entregable.id });
+            setAbiertos((s) => new Set(s).add(entregable.id)); // se ven sus pasos de una vez
           }}
         />
       )}
       {modal === "faltantes" && (
         <DatosFaltantesModal url={`${url}/datos-faltantes`} etiqueta={`${tablero.codigo ? `${tablero.codigo} · ` : ""}${tablero.nombre}`} puedeAbrirTablero={false} onCerrar={() => setModal(null)} />
       )}
+      {modal === "presupuesto" && <PresupuestoModal url={`${url}/presupuesto`} puedeAprobar={tieneAccionTableros(me?.permissions, "presupuesto_aprobar")} onCerrar={() => setModal(null)} />}
       {modal === "actualizar" && <ActualizarPlantillaModal url={url} onActualizado={recargar} onCerrar={() => setModal(null)} />}
       {modal === "comparar" && <CompararModal tableroId={tablero.id} onCerrar={() => setModal(null)} />}
       {modal === "plantilla" && (

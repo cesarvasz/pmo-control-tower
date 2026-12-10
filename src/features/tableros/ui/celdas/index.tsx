@@ -8,7 +8,7 @@ import { tipoColumna } from "../../dominio/tipos-columna";
 import { textoCelda } from "../../dominio/tablero";
 import { CeldaCheckbox, CeldaFecha, CeldaNumero, CeldaTexto, CeldaTimeline } from "./basicas";
 import { CeldaDropdown, CeldaPersona, CeldaStatus } from "./listas";
-import { CeldaAlertas, CeldaArchivo, CeldaEspejo, CeldaFormula, CeldaRelacion } from "./calculadas";
+import { CeldaAlertas, CeldaArchivo, CeldaCostoCpm, CeldaCostoHoras, CeldaEspejo, CeldaFormula, CeldaRelacion } from "./calculadas";
 import { claseCelda, type PropsCelda } from "./comun";
 
 export const EDITORES_CELDA: Record<string, ComponentType<PropsCelda<never, never>>> = {
@@ -23,7 +23,11 @@ export const EDITORES_CELDA: Record<string, ComponentType<PropsCelda<never, neve
   formula: CeldaFormula,
   espejo: CeldaEspejo,
   app: CeldaEspejo, // «Calculada por la app»: solo lectura, igual que un espejo
+  wbs: CeldaEspejo, // «Código EDT»: solo lectura, lo calcula la app
   alertas: CeldaAlertas,
+  costo_horas: CeldaCostoHoras,
+  costo_cpm: CeldaCostoCpm,
+  horas_plan: CeldaCostoHoras,
   relacion: CeldaRelacion,
   archivo: CeldaArchivo,
 } as Record<string, ComponentType<PropsCelda<never, never>>>;

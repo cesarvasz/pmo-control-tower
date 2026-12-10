@@ -37,10 +37,6 @@ export function CamposPanel({ campos, puedeAdministrar, onCambio }: {
 
   return (
     <Tarjeta titulo="Campos propios del directorio">
-      <p className="text-[0.8rem] text-[var(--text-muted)]">
-        Además de los campos que trae el Directorio RH, puedes agregar los tuyos (p. ej. País o Área) y llenarlos aquí por persona.
-        En un tablero se muestran con una columna <strong>Espejo</strong> sobre una columna Persona. La sincronización con Monday no los toca.
-      </p>
       {fallo && <div className="mt-2"><Nota tono="mal">{fallo}</Nota></div>}
       {campos.length > 0 && (
         <ul className="mt-3 flex flex-col gap-1.5">

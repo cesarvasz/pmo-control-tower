@@ -1,6 +1,7 @@
 "use client";
 
-import { ASUETOS_2026 } from "@/lib/holidays";
+import { useState } from "react";
+import { ASUETOS_POR_ANIO } from "@/lib/holidays";
 import Modal from "@/components/Modal";
 
 // Formatea "2026-01-01" → { dia: "Jue", fecha: "1 ene" } en es-GT, sin desfase de zona horaria.
@@ -13,6 +14,12 @@ function fmtAsueto(iso: string): { dia: string; fecha: string } {
 }
 
 export default function AsuetosModal({ onClose }: { onClose: () => void }) {
+  // Pestaña inicial: el año en curso si está cargado; si no, el primero.
+  const anioActual = new Date().getFullYear();
+  const [anio, setAnio] = useState(
+    ASUETOS_POR_ANIO.some((g) => g.anio === anioActual) ? anioActual : ASUETOS_POR_ANIO[0].anio,
+  );
+  const grupo = ASUETOS_POR_ANIO.find((g) => g.anio === anio) ?? ASUETOS_POR_ANIO[0];
   return (
     <Modal open onClose={onClose} width={448}>
         {/* Header */}
@@ -25,7 +32,7 @@ export default function AsuetosModal({ onClose }: { onClose: () => void }) {
               🌴 Guatemala
             </div>
             <div className="mt-0.5 text-[1.1rem] font-bold text-[var(--text-primary)]">
-              Asuetos Oficiales 2026
+              Asuetos Oficiales
             </div>
           </div>
           <button
@@ -36,10 +43,32 @@ export default function AsuetosModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
+        {/* Pestañas por año */}
+        <div className="flex shrink-0 gap-1 border-b px-6 pt-3" style={{ borderColor: "var(--border)" }} role="tablist">
+          {ASUETOS_POR_ANIO.map((g) => {
+            const activa = g.anio === anio;
+            return (
+              <button
+                key={g.anio}
+                role="tab"
+                aria-selected={activa}
+                onClick={() => setAnio(g.anio)}
+                className="-mb-px rounded-t-lg border-b-2 px-4 py-1.5 text-[0.8rem] font-semibold transition-colors"
+                style={{
+                  borderColor: activa ? "var(--accent)" : "transparent",
+                  color: activa ? "var(--text-primary)" : "var(--text-muted)",
+                }}
+              >
+                {g.anio}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 py-5">
           <div className="overflow-hidden rounded-xl border" style={{ borderColor: "var(--border)" }}>
-            {ASUETOS_2026.map((a, i) => {
+            {grupo.asuetos.map((a, i) => {
               const { dia, fecha } = fmtAsueto(a.date);
               return (
                 <div

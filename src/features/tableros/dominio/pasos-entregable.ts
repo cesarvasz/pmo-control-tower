@@ -1,6 +1,7 @@
 // Los PASOS de un entregable de desarrollo (2026-12-09). Lógica PURA.
 //
-// En un tablero creado desde una plantilla, «Agregar entregable» crea un item y, si es de desarrollo, le agrega estos pasos como subelementos.
+// En un tablero creado desde una plantilla, al elegir el Tipo «Entregable» en un item (columna con rol tipo_elemento) sale un popup:
+// si es de desarrollo, se le agregan estos pasos como subelementos (2026-12-11: antes era un botón «+ Entregable»).
 // La lista vive en la PLANTILLA (`definicion.pasosEntregable`) y se edita en Plantillas → Estructura; si la plantilla no la trae, rige la base.
 // Cada entregable ya creado puede reordenar sus pasos y agregar los suyos con los controles normales de subelementos.
 
@@ -54,4 +55,15 @@ export function errorPasos(pasos: string[]): string | null {
   if (new Set(k).size !== k.length) return "Hay pasos repetidos.";
   if (pasos.length > MAX_PASOS) return `Máximo ${MAX_PASOS} pasos.`;
   return null;
+}
+
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+/** ¿El valor que se acaba de elegir en esta columna es el Tipo «Entregable»? Solo la columna con rol tipo_elemento (lista o status); sin importar mayúsculas ni tildes. */
+export function eligioEntregable(columna: { rol: string | null; tipo: string; config: unknown }, valor: unknown): boolean {
+  if (columna.rol !== "tipo_elemento" || (columna.tipo !== "dropdown" && columna.tipo !== "status")) return false;
+  const cfg = (columna.config ?? {}) as { opciones?: { id: unknown; texto: unknown }[]; etiquetas?: { id: unknown; texto: unknown }[] };
+  const lista = columna.tipo === "dropdown" ? cfg.opciones : cfg.etiquetas;
+  const ids = (Array.isArray(valor) ? valor : [valor]).map(String);
+  return (lista ?? []).some((o) => ids.includes(String(o.id)) && typeof o.texto === "string" && sinTildes(o.texto) === "entregable");
 }

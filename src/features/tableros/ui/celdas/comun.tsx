@@ -15,6 +15,8 @@ export interface EntornoCelda {
   archivos: ArchivoCelda[];
   /** columnaId → error de su fórmula */
   errores: Map<string, string>;
+  /** `${elementoId}:${columnaId}` → cuánto pasó el Costo de lo planeado (se pinta en rojo). */
+  sobrecostos?: Map<string, number>;
   subir(elementoId: string, columnaId: string, archivo: File): Promise<void>;
   descargar(archivoId: string): Promise<void>;
   borrarArchivo(archivoId: string): Promise<void>;

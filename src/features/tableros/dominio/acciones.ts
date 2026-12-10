@@ -17,6 +17,8 @@ export const ACCIONES_TABLEROS: AccionTableros[] = [
   { clave: "tableros_crear", etiqueta: "Crear tableros", descripcion: "Crear tableros nuevos, en blanco o desde una plantilla." },
   { clave: "plantillas_administrar", etiqueta: "Administrar plantillas", descripcion: "Guardar tableros como plantilla, editarlas y archivarlas." },
   { clave: "directorio_administrar", etiqueta: "Administrar el directorio", descripcion: "Importar y editar las personas del directorio y ligarlas a usuarios." },
+  { clave: "presupuesto_administrar", etiqueta: "Presupuesto del proyecto", descripcion: "Ver el presupuesto y el costo real de un proyecto, editar el borrador y registrar costos directos." },
+  { clave: "presupuesto_aprobar", etiqueta: "Aprobar presupuesto y validar costos", descripcion: "Aprobar el presupuesto de un proyecto y validar o rechazar los costos directos registrados." },
   { clave: "permisos_tableros_administrar", etiqueta: "Administrar permisos de tableros", descripcion: "Decidir qué rol ve y edita qué tablero o categoría." },
 ];
 

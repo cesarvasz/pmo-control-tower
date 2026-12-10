@@ -265,6 +265,189 @@ export type Database = {
         }
         Relationships: []
       }
+      categorias_costo: {
+        Row: {
+          clave: string
+          es_rh: boolean
+          etiqueta: string
+          orden: number
+        }
+        Insert: {
+          clave: string
+          es_rh?: boolean
+          etiqueta: string
+          orden?: number
+        }
+        Update: {
+          clave?: string
+          es_rh?: boolean
+          etiqueta?: string
+          orden?: number
+        }
+        Relationships: []
+      }
+      costos_reales: {
+        Row: {
+          categoria: string
+          creado_at: string
+          documento: string | null
+          elemento_id: string | null
+          estado: string
+          fecha: string
+          id: string
+          monto: number
+          nota: string | null
+          proveedor: string | null
+          registrado_por: string | null
+          tablero_id: string
+          validado_at: string | null
+          validado_por: string | null
+        }
+        Insert: {
+          categoria: string
+          creado_at?: string
+          documento?: string | null
+          elemento_id?: string | null
+          estado?: string
+          fecha: string
+          id?: string
+          monto: number
+          nota?: string | null
+          proveedor?: string | null
+          registrado_por?: string | null
+          tablero_id: string
+          validado_at?: string | null
+          validado_por?: string | null
+        }
+        Update: {
+          categoria?: string
+          creado_at?: string
+          documento?: string | null
+          elemento_id?: string | null
+          estado?: string
+          fecha?: string
+          id?: string
+          monto?: number
+          nota?: string | null
+          proveedor?: string | null
+          registrado_por?: string | null
+          tablero_id?: string
+          validado_at?: string | null
+          validado_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "costos_reales_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: false
+            referencedRelation: "categorias_costo"
+            referencedColumns: ["clave"]
+          },
+          {
+            foreignKeyName: "costos_reales_elemento_id_fkey"
+            columns: ["elemento_id"]
+            isOneToOne: false
+            referencedRelation: "elementos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "costos_reales_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      presupuesto_partidas: {
+        Row: {
+          categoria: string
+          fase: string | null
+          horas: number | null
+          id: string
+          monto: number
+          presupuesto_id: string
+        }
+        Insert: {
+          categoria: string
+          fase?: string | null
+          horas?: number | null
+          id?: string
+          monto: number
+          presupuesto_id: string
+        }
+        Update: {
+          categoria?: string
+          fase?: string | null
+          horas?: number | null
+          id?: string
+          monto?: number
+          presupuesto_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presupuesto_partidas_categoria_fkey"
+            columns: ["categoria"]
+            isOneToOne: false
+            referencedRelation: "categorias_costo"
+            referencedColumns: ["clave"]
+          },
+          {
+            foreignKeyName: "presupuesto_partidas_presupuesto_id_fkey"
+            columns: ["presupuesto_id"]
+            isOneToOne: false
+            referencedRelation: "presupuestos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      presupuestos: {
+        Row: {
+          aprobado_at: string | null
+          aprobado_por: string | null
+          creado_at: string
+          creado_por: string | null
+          estado: string
+          id: string
+          monto_total: number
+          nota: string | null
+          tablero_id: string
+          version: number
+        }
+        Insert: {
+          aprobado_at?: string | null
+          aprobado_por?: string | null
+          creado_at?: string
+          creado_por?: string | null
+          estado: string
+          id?: string
+          monto_total?: number
+          nota?: string | null
+          tablero_id: string
+          version: number
+        }
+        Update: {
+          aprobado_at?: string | null
+          aprobado_por?: string | null
+          creado_at?: string
+          creado_por?: string | null
+          estado?: string
+          id?: string
+          monto_total?: number
+          nota?: string | null
+          tablero_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presupuestos_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       directorio_campos: {
         Row: {
           archivado_at: string | null
@@ -295,6 +478,27 @@ export type Database = {
           orden?: number
           tipo?: string
           titulo?: string
+        }
+        Relationships: []
+      }
+      directorio_costos_rol: {
+        Row: {
+          actualizado_at: string
+          actualizado_por: string | null
+          costo_hora: number
+          rol: string
+        }
+        Insert: {
+          actualizado_at?: string
+          actualizado_por?: string | null
+          costo_hora: number
+          rol: string
+        }
+        Update: {
+          actualizado_at?: string
+          actualizado_por?: string | null
+          costo_hora?: number
+          rol?: string
         }
         Relationships: []
       }
@@ -1748,6 +1952,14 @@ export type Database = {
       mirror_guardar_board: {
         Args: { p_board: Json; p_items: Json }
         Returns: Json
+      }
+      pmis_aprobar_presupuesto: {
+        Args: { p_autor: string; p_id: string }
+        Returns: undefined
+      }
+      pmis_guardar_presupuesto: {
+        Args: { p_autor: string; p_nota: string; p_partidas: Json; p_tablero: string }
+        Returns: string
       }
       reabrir_encuesta: { Args: { p_token: string }; Returns: undefined }
       responder_encuesta: {

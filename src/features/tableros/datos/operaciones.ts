@@ -472,26 +472,28 @@ const OPERACIONES: OperacionDef[] = [
       return await crearElemento(ctx, d);
     },
   },
-  // «Agregar entregable» (solo en tableros creados desde una plantilla): un item que pide el nombre y, si es de DESARROLLO, lleva de una vez los
-  // pasos de la plantilla como subelementos (dominio/pasos-entregable.ts). Después se reordenan y se les agregan otros como a cualquier subelemento.
+  // Entregable DE DESARROLLO (solo en tableros creados desde una plantilla): al elegir el Tipo «Entregable» en un item, la pantalla pregunta si es de
+  // desarrollo y, si lo es, llama a esta op, que le agrega los pasos de la plantilla como subelementos (dominio/pasos-entregable.ts). Después se
+  // reordenan y se les agregan otros como a cualquier subelemento. Un item que ya tiene subelementos no se toca.
   {
-    clave: "entregable.crear",
+    clave: "entregable.pasos",
     async ejecutar(ctx, d) {
-      exigir(ctx, "editar_valor");
+      const item = await elemento(ctx, id(d, "elementoId"));
+      exigir(ctx, "editar_valor", { elemento: item });
       if (!ctx.tablero.plantillaId) throw new ErrorTablero(409, "«Entregable» solo está en los tableros creados desde una plantilla.");
-      const nombre = limpiarTexto(d.nombre, MAX_NOMBRE);
-      if (!nombre) throw new ErrorTablero(400, "El entregable necesita un nombre");
-      const desarrollo = d.desarrollo === true;
-      const pasos = desarrollo ? await pasosDelTablero(ctx.tablero) : [];
-      const item = await crearElemento(ctx, { nombre, grupoId: d.grupoId });
+      if (item.parentId) throw new ErrorTablero(400, "Solo un elemento (no un subelemento) puede ser un entregable");
+      const existentes = unwrap(await db().from("elementos").select("id").eq("parent_id", item.id).is("archivado_at", null)) ?? [];
+      if (existentes.length) throw new ErrorTablero(409, "El entregable ya tiene subelementos");
+      const pasos = await pasosDelTablero(ctx.tablero);
+      const creados: string[] = [];
       try {
-        for (const paso of pasos) await crearElemento(ctx, { nombre: paso, parentId: item.id }); // de uno en uno: el ID automático sube en orden
+        for (const paso of pasos) creados.push((await crearElemento(ctx, { nombre: paso, parentId: item.id })).id); // de uno en uno: el ID automático sube en orden
       } catch (e) {
-        // No dejar un entregable a medias: se archiva y se avisa del error.
-        await archivarElemento(ctx, await elemento(ctx, item.id)).catch(() => {});
+        // No dejar el entregable a medias: se archivan los pasos que alcanzaron a crearse y se avisa del error.
+        for (const sid of creados) await archivarElemento(ctx, await elemento(ctx, sid)).catch(() => {});
         throw e;
       }
-      await historial(ctx, item.id, "entregable", null, { desarrollo, pasos: pasos.length });
+      await historial(ctx, item.id, "entregable", null, { desarrollo: true, pasos: pasos.length });
       return { id: item.id, pasos: pasos.length };
     },
   },

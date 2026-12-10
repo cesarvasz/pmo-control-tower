@@ -1,4 +1,4 @@
-// «Agregar entregable» DE PUNTA A PUNTA contra la base real (lee .env.local): un tablero creado desde una plantilla chica, un entregable de
+// Entregable de desarrollo (pasos al elegir el Tipo «Entregable») DE PUNTA A PUNTA contra la base real (lee .env.local): un tablero creado desde una plantilla chica, un entregable de
 // desarrollo con sus pasos, reordenarlos, agregar uno, y que la lista de la plantilla mande (y sobreviva a guardar el tablero como plantilla).
 // Borra lo que crea (también si falla). No corre en `npm test` ni en CI:
 //   TABLEROS_IT=1 npx vitest run src/features/tableros/datos/entregable.integration.test.ts
@@ -49,9 +49,12 @@ describe.skipIf(!ACTIVO)("Tableros · entregable con pasos (integración)", { ti
     const t0 = (await leerTablero(tableroId, acceso))!;
     const grupoId = t0.grupos[0].id;
     const op = (datos: Record<string, unknown>) => ejecutarOperacion(admin, acceso, t0.tablero, datos) as Promise<{ id: string; pasos: number }>;
+    // El item ya existe (la pantalla lo crea normal y le pone el Tipo «Entregable»); esta op le agrega los pasos.
+    const crearItem = async (nombre: string) => (await op({ op: "elemento.crear", grupoId, nombre })).id;
     const hijos = async (padre: string) => (await leerTablero(tableroId, acceso))!.elementos.filter((e) => e.parentId === padre).sort((a, b) => a.orden - b.orden);
 
-    const dev = await op({ op: "entregable.crear", grupoId, nombre: "  Módulo de pagos ", desarrollo: true });
+    const devId = await crearItem("Módulo de pagos");
+    const dev = await op({ op: "entregable.pasos", elementoId: devId });
     expect(dev.pasos).toBe(PASOS_ENTREGABLE_BASE.length);
     const item = (await leerTablero(tableroId, acceso))!.elementos.find((e) => e.id === dev.id)!;
     expect(item).toMatchObject({ nombre: "Módulo de pagos", parentId: null, grupoId });
@@ -70,15 +73,13 @@ describe.skipIf(!ACTIVO)("Tableros · entregable con pasos (integración)", { ti
     expect((await hijos(dev.id)).map((e) => e.nombre).at(-1)).toBe("Paso extra");
     expect(await hijos(dev.id)).toHaveLength(PASOS_ENTREGABLE_BASE.length + 1);
 
-    // Un entregable que no es de desarrollo no lleva pasos.
-    const otro = await op({ op: "entregable.crear", grupoId, nombre: "Documento", desarrollo: false });
-    expect(otro.pasos).toBe(0);
-    expect(await hijos(otro.id)).toHaveLength(0);
-
-    // Sin nombre, o en un tablero que no nació de una plantilla: no se crea.
-    await expect(op({ op: "entregable.crear", grupoId, nombre: "  ", desarrollo: true })).rejects.toThrow(/nombre/);
-    await expect(ejecutarOperacion(admin, acceso, { ...t0.tablero, plantillaId: null }, { op: "entregable.crear", grupoId, nombre: "X", desarrollo: true }))
-      .rejects.toThrow(/plantilla/);
+    // Un entregable que ya tiene subelementos no se toca; un subelemento no puede ser entregable; sin plantilla no hay pasos.
+    await expect(op({ op: "entregable.pasos", elementoId: devId })).rejects.toThrow(/ya tiene subelementos/);
+    const hijo = (await hijos(devId))[0];
+    await expect(op({ op: "entregable.pasos", elementoId: hijo.id })).rejects.toThrow(/subelemento/);
+    const suelto = await crearItem("Documento");
+    await expect(ejecutarOperacion(admin, acceso, { ...t0.tablero, plantillaId: null }, { op: "entregable.pasos", elementoId: suelto })).rejects.toThrow(/plantilla/);
+    expect(await hijos(suelto)).toHaveLength(0);
   });
 
   it("la lista de pasos de la plantilla manda y sobrevive a guardar el tablero como plantilla", async () => {
@@ -91,7 +92,8 @@ describe.skipIf(!ACTIVO)("Tableros · entregable con pasos (integración)", { ti
     expect((await leerDefinicionPlantilla(plantillaId)).definicion.pasosEntregable).toEqual(["Primero", "Segundo"]); // limpia
 
     // Aunque el tablero ya existía, el próximo entregable usa la lista nueva.
-    const r = (await ejecutarOperacion(admin, acceso, t0.tablero, { op: "entregable.crear", grupoId, nombre: "Con lista nueva", desarrollo: true })) as { id: string; pasos: number };
+    const nuevoId = ((await ejecutarOperacion(admin, acceso, t0.tablero, { op: "elemento.crear", grupoId, nombre: "Con lista nueva" })) as { id: string }).id;
+    const r = (await ejecutarOperacion(admin, acceso, t0.tablero, { op: "entregable.pasos", elementoId: nuevoId })) as { id: string; pasos: number };
     expect(r.pasos).toBe(2);
 
     // Guardar el tablero con el mismo nombre de la plantilla no le pierde los pasos.
@@ -100,7 +102,8 @@ describe.skipIf(!ACTIVO)("Tableros · entregable con pasos (integración)", { ti
 
     // Lista vacía = sin pasos.
     await editarPlantilla(plantillaId, { definicion: { ...(await leerDefinicionPlantilla(plantillaId)).definicion, pasosEntregable: [] } });
-    const vacio = (await ejecutarOperacion(admin, acceso, t0.tablero, { op: "entregable.crear", grupoId, nombre: "Sin pasos", desarrollo: true })) as { pasos: number };
+    const sinPasosId = ((await ejecutarOperacion(admin, acceso, t0.tablero, { op: "elemento.crear", grupoId, nombre: "Sin pasos" })) as { id: string }).id;
+    const vacio = (await ejecutarOperacion(admin, acceso, t0.tablero, { op: "entregable.pasos", elementoId: sinPasosId })) as { pasos: number };
     expect(vacio.pasos).toBe(0);
   });
 });

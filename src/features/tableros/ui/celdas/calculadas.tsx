@@ -5,6 +5,9 @@
 
 import { useRef, useState } from "react";
 import { formula, type ConfigFormula } from "../../dominio/tipos-columna/formula";
+import { costoHoras } from "../../dominio/tipos-columna/costo-horas";
+import type { ConfigCostoCpm } from "../../dominio/tipos-columna/costo-cpm";
+import type { ConfigNumero } from "../../dominio/tipos-columna/numero";
 import type { ConfigRelacion } from "../../dominio/tipos-columna/relacion";
 import { claveNombre } from "../../dominio/personas";
 import { anclaDe, BotonCelda, claseCelda, Popover, vacio, type PropsCelda } from "./comun";
@@ -15,6 +18,24 @@ export function CeldaFormula({ valor, config, columna, entorno }: PropsCelda<num
   const texto = valor === null ? "" : formula.valor.texto(valor, config);
   return (
     <span className={`${claseCelda} ${config.formato === "numero" ? "text-right" : ""}`} title={texto}>
+      {texto || vacio}
+    </span>
+  );
+}
+
+/** «Costo por horas»: solo lectura, con la unidad y los decimales de la columna. */
+export function CeldaCostoHoras({ valor, config }: PropsCelda<number, ConfigNumero>) {
+  const texto = valor === null ? "" : costoHoras.valor.texto(valor, config);
+  return <span className={`${claseCelda} text-right`} title={texto}>{texto || vacio}</span>;
+}
+
+/** «Costo por CPM»: solo lectura; en rojo (y con el exceso en el título) cuando el costo con las fechas reales pasa del plan. */
+export function CeldaCostoCpm({ valor, config, columna, elementoId, entorno }: PropsCelda<number, ConfigCostoCpm>) {
+  const texto = valor === null ? "" : costoHoras.valor.texto(valor, config);
+  const exceso = elementoId ? entorno?.sobrecostos?.get(`${elementoId}:${columna.id}`) : undefined;
+  const titulo = exceso ? `${texto} · sobrecosto de ${costoHoras.valor.texto(exceso, config)} sobre el plan` : texto;
+  return (
+    <span className={`${claseCelda} text-right${exceso ? " font-semibold" : ""}`} style={exceso ? { color: "var(--bad)" } : undefined} title={titulo}>
       {texto || vacio}
     </span>
   );

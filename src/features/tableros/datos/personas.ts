@@ -9,6 +9,7 @@ import type { Json, Tables, TablesInsert, TablesUpdate } from "@/types/supabase"
 import {
   ligarPorEmail, normalizarEmail, personaDesdeRh, validarCampoPersona, validarPersonaNueva, CAMPOS_PERSONA, type CampoPersona, type Persona,
 } from "../dominio/personas";
+import { claveRol, validarCostoHora, type CostoRol } from "../dominio/costos-rol";
 import { validarDefinicionCampo, validarValorCampo, type CampoDirectorio, type TipoCampoDirectorio } from "../dominio/directorio-campos";
 import { ErrorTablero } from "./errores";
 
@@ -275,4 +276,28 @@ export async function editarCampoPersona(personaId: string, campo: unknown, valo
   }
   unwrap(await db.from("personas").update(cambios).eq("id", personaId));
   return limpio;
+}
+
+// ---------- Costo por hora por rol ----------
+
+/** Los costos por hora asignados a cada rol. */
+export async function listarCostosRol(): Promise<CostoRol[]> {
+  const filas = unwrap(await getSupabaseAdmin().from("directorio_costos_rol").select("rol, costo_hora").order("rol")) ?? [];
+  return filas.map((r) => ({ rol: r.rol, costoHora: Number(r.costo_hora) }));
+}
+
+/** Guarda el costo por hora de un rol (vacío = se quita). Devuelve el costo guardado (null si se quitó). */
+export async function guardarCostoRol(rol: unknown, costo: unknown, autor: string): Promise<number | null> {
+  const clave = claveRol(rol);
+  if (!clave) throw new ErrorTablero(400, "Falta el rol");
+  const v = validarCostoHora(costo);
+  if ("error" in v) throw new ErrorTablero(400, v.error);
+  const db = getSupabaseAdmin();
+  if (v.costoHora === null) {
+    unwrap(await db.from("directorio_costos_rol").delete().eq("rol", clave));
+    return null;
+  }
+  unwrap(await db.from("directorio_costos_rol")
+    .upsert({ rol: clave, costo_hora: v.costoHora, actualizado_at: new Date().toISOString(), actualizado_por: autor }));
+  return v.costoHora;
 }

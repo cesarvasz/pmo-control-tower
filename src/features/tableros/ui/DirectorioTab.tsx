@@ -3,6 +3,7 @@
 // Directorio: las personas que se pueden poner en una columna Persona. Antes del corte se importan del Directorio RH de
 // Monday; después del corte (cortado) se dan de alta y se editan aquí. Cada una se liga a su usuario de la app por correo
 // (eso es lo que hace funcionar "solo lo mío"). Además tiene campos PROPIOS que se agregan y llenan aquí (DirectorioCampos.tsx).
+// El Admin además ve y edita el costo por hora por rol (DirectorioCostosRol.tsx).
 // Se ve en la página «Directorio» del menú y en la pestaña de /tableros.
 
 import { useMemo, useState } from "react";
@@ -14,6 +15,7 @@ import type { PersonaConUsuario, ResultadoImportacion } from "../datos/personas"
 import { Boton, enviar, estiloControl, Nota, useCarga } from "./comun";
 import type { CampoDirectorio } from "../dominio/directorio-campos";
 import { CamposPanel, CeldaCampo } from "./DirectorioCampos";
+import { CostosRolModal } from "./DirectorioCostosRol";
 import { ActivoPersona, CeldaPersona, NuevaPersona } from "./DirectorioPersona";
 
 interface Respuesta {
@@ -37,6 +39,7 @@ export default function DirectorioTab() {
   const [resultado, setResultado] = useState<ResultadoImportacion | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
   const [nueva, setNueva] = useState(false);
+  const [costos, setCostos] = useState(false);
 
   const personas = useMemo(() => data?.personas ?? [], [data]);
   const campos = data?.campos ?? [];
@@ -82,21 +85,17 @@ export default function DirectorioTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-2xl text-[0.82rem] text-[var(--text-muted)]">
-          Las personas que se asignan en las columnas <strong>Persona</strong> de los tableros y que usan las métricas (rol, grupo, horas).{" "}
-          {cortado
-            ? <>Ya no dependen de Monday: se dan de alta y se editan aquí.</>
-            : <>Se importan del Directorio RH de Monday.</>}{" "}
-          Se ligan a su usuario de la app por correo; así cada quien puede ver «solo lo mío».
-        </p>
-        {editaFijos && !nueva && <Boton primario onClick={() => setNueva(true)}>+ Nueva persona</Boton>}
-        {puedeAdministrar && !cortado && (
-          <Boton primario onClick={importar} disabled={importando}>
-            {importando ? "Importando…" : personas.length ? "↻ Volver a importar del Directorio RH" : "Importar del Directorio RH"}
-          </Boton>
-        )}
-      </div>
+      {puedeAdministrar && (
+        <div className="flex flex-wrap items-center gap-2">
+          {editaFijos && !nueva && <Boton primario onClick={() => setNueva(true)}>+ Nueva persona</Boton>}
+          <Boton onClick={() => setCostos(true)}>Costo Hora</Boton>
+          {!cortado && (
+            <Boton primario onClick={importar} disabled={importando}>
+              {importando ? "Importando…" : personas.length ? "↻ Volver a importar del Directorio RH" : "Importar del Directorio RH"}
+            </Boton>
+          )}
+        </div>
+      )}
 
       {resultado && (
         <Nota tono="ok">
@@ -113,6 +112,7 @@ export default function DirectorioTab() {
       <datalist id="dir-roles">{roles.map((r) => <option key={r} value={r} />)}</datalist>
 
       <CamposPanel campos={campos} puedeAdministrar={puedeAdministrar} onCambio={recargar} />
+      {costos && <CostosRolModal personas={personas} onCerrar={() => setCostos(false)} />}
 
       {personas.length === 0 ? (
         <EmptyRow msg={cortado ? "Todavía no hay personas. Agrega la primera con «+ Nueva persona»." : "Todavía no hay personas. Importa el Directorio RH para empezar."} />

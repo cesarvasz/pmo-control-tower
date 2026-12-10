@@ -35,7 +35,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const calculadas = await valoresApp(completo, new Map(personas.map((p) => [p.id, p])));
     // Los pasos que lleva un «Entregable» de desarrollo (solo en tableros nacidos de una plantilla).
     const pasosEntregable = await pasosDelTablero(completo.tablero);
-    return NextResponse.json({ ...completo, ...(await leerExtras(completo, acceso)), personas, camposDirectorio, valoresApp: calculadas, pasosEntregable, acceso });
+    // El costo por hora de cada rol solo viaja al navegador si el tablero tiene una columna «Costo por horas» (la calcula allá mismo).
+    const usaCostoHoras = completo.columnas.some((c) => c.tipo === "costo_horas" || c.tipo === "costo_cpm");
+    const personasVista = usaCostoHoras ? personas : personas.map((p) => ({ ...p, costoHora: null }));
+    return NextResponse.json({ ...completo, ...(await leerExtras(completo, acceso)), personas: personasVista, camposDirectorio, valoresApp: calculadas, pasosEntregable, acceso });
   } catch (err) {
     return respuestaDeError(err);
   }

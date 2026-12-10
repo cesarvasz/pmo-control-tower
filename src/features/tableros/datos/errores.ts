@@ -16,6 +16,7 @@ const DE_LA_BASE: Record<string, [number, string]> = {
   "elemento-no-encontrado": [404, "El elemento ya no existe"],
   "columna-no-encontrada": [404, "La columna ya no existe"],
   "tablero-sin-nombre": [400, "El tablero necesita un nombre"],
+  "presupuesto-no-es-borrador": [409, "Ese presupuesto ya no es un borrador"],
 };
 
 export function respuestaDeError(err: unknown): NextResponse {

@@ -1,25 +1,24 @@
 "use client";
 
-// «Agregar entregable»: pide el nombre y si es de DESARROLLO. Si lo es, el entregable nace con los pasos de la plantilla como subelementos
-// (dominio/pasos-entregable.ts); después se reordenan y se les agregan otros como a cualquier subelemento.
+// Sale al elegir el Tipo «Entregable» en un item: pregunta si es de DESARROLLO. Si lo es, el entregable recibe los pasos de la plantilla como
+// subelementos (dominio/pasos-entregable.ts); después se reordenan y se les agregan otros como a cualquier subelemento.
 
 import { useState } from "react";
 import Modal from "@/components/Modal";
-import { Boton, estiloControl, Nota } from "../comun";
+import { Boton, Nota } from "../comun";
 
-export default function NuevoEntregableModal({ grupo, pasos, onCrear, onCerrar }: {
-  grupo: string; pasos: string[]; onCrear(d: { nombre: string; desarrollo: boolean }): Promise<void>; onCerrar(): void;
+export default function PasosEntregableModal({ nombre, pasos, onAceptar, onCerrar }: {
+  nombre: string; pasos: string[]; onAceptar(): Promise<void>; onCerrar(): void;
 }) {
-  const [nombre, setNombre] = useState("");
   const [desarrollo, setDesarrollo] = useState(true);
   const [creando, setCreando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
 
-  async function crear() {
-    if (!nombre.trim()) { setFallo("El entregable necesita un nombre."); return; }
+  async function aceptar() {
+    if (!desarrollo) { onCerrar(); return; } // «Otro»: no lleva subelementos, no hay nada que crear
     setCreando(true); setFallo(null);
     try {
-      await onCrear({ nombre: nombre.trim(), desarrollo });
+      await onAceptar();
       onCerrar();
     } catch (e) {
       setFallo(e instanceof Error ? e.message : "Error");
@@ -36,16 +35,12 @@ export default function NuevoEntregableModal({ grupo, pasos, onCrear, onCerrar }
   );
 
   return (
-    <Modal open onClose={onCerrar} width={520} label="Agregar entregable">
+    <Modal open onClose={onCerrar} width={520} label="Tipo de entregable">
       <div className="flex flex-col gap-3 p-5">
-        <h2 className="text-base font-semibold text-[var(--text-primary)]">Agregar entregable <span className="text-[0.8rem] font-normal text-[var(--text-muted)]">en «{grupo}»</span></h2>
-        <label className="flex flex-col gap-1 text-[0.75rem] font-semibold text-[var(--text-secondary)]">Nombre del entregable
-          <input autoFocus value={nombre} maxLength={255} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void crear(); }}
-            {...estiloControl} className={`${estiloControl.className} py-1.5`} />
-        </label>
+        <h2 className="text-base font-semibold text-[var(--text-primary)]">Entregable <span className="text-[0.8rem] font-normal text-[var(--text-muted)]">«{nombre}»</span></h2>
         <div className="flex flex-col gap-1.5">
-          {opcion(true, "De desarrollo", pasos.length ? `Se agregan ${pasos.length} pasos como subelementos.` : "La plantilla no tiene pasos definidos: se crea sin subelementos.")}
-          {opcion(false, "Otro", "Se crea solo el entregable, sin subelementos.")}
+          {opcion(true, "De desarrollo", pasos.length ? `Se agregan ${pasos.length} pasos como subelementos.` : "La plantilla no tiene pasos definidos: queda sin subelementos.")}
+          {opcion(false, "Otro", "Queda solo el entregable, sin subelementos.")}
         </div>
         {desarrollo && pasos.length > 0 && (
           <ol className="list-decimal rounded-lg border py-2 pl-8 pr-3 text-[0.8rem] text-[var(--text-secondary)]" style={{ borderColor: "var(--border-subtle)" }}>
@@ -57,8 +52,8 @@ export default function NuevoEntregableModal({ grupo, pasos, onCrear, onCerrar }
         </p>
         {fallo && <Nota tono="mal">{fallo}</Nota>}
         <div className="flex justify-end gap-2">
-          <Boton onClick={onCerrar}>Cancelar</Boton>
-          <Boton primario onClick={() => { void crear(); }} disabled={creando}>{creando ? "Creando…" : "Crear entregable"}</Boton>
+          <Boton onClick={onCerrar}>Ahora no</Boton>
+          <Boton primario onClick={() => { void aceptar(); }} disabled={creando}>{creando ? "Agregando…" : "Aceptar"}</Boton>
         </div>
       </div>
     </Modal>

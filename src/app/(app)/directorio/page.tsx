@@ -9,8 +9,7 @@ import DirectorioTab from "@/features/tableros/ui/DirectorioTab";
 export default function DirectorioPage() {
   return (
     <div>
-      <h1 className="mb-1 text-lg font-bold text-[var(--text-primary)]">Directorio</h1>
-      <p className="mb-4 text-[0.82rem] text-[var(--text-muted)]">Las personas del equipo y sus datos para tableros y métricas.</p>
+      <h1 className="mb-4 text-lg font-bold text-[var(--text-primary)]">Directorio</h1>
       <DirectorioTab />
     </div>
   );

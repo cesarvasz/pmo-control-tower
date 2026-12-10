@@ -8,6 +8,7 @@ import { CATEGORIAS_STATUS, categoriaStatus } from "../../dominio/estados";
 import type { ConfigStatus } from "../../dominio/tipos-columna/status";
 import type { ConfigDropdown } from "../../dominio/tipos-columna/dropdown";
 import type { ConfigNumero } from "../../dominio/tipos-columna/numero";
+import type { ConfigCostoCpm } from "../../dominio/tipos-columna/costo-cpm";
 import type { ConfigTexto } from "../../dominio/tipos-columna/texto";
 import type { ConfigPersona } from "../../dominio/tipos-columna/persona";
 import { estiloControl } from "../comun";
@@ -84,6 +85,20 @@ function ConfigNumeroEd({ config, onCambiar }: PropsConfig<ConfigNumero>) {
   );
 }
 
+function ConfigCostoCpmEd({ config, onCambiar, contexto }: PropsConfig<ConfigCostoCpm>) {
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="flex items-center gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">Calcula
+        <select value={config.modo} onChange={(x) => onCambiar({ ...config, modo: x.target.value === "plan" ? "plan" : "real" })} {...estiloControl} className={estiloControl.className}>
+          <option value="real">Con fechas reales (Fecha Done, Nueva fecha límite; rojo si pasa del plan)</option>
+          <option value="plan">Solo el plan (CPM)</option>
+        </select>
+      </label>
+      <ConfigNumeroEd config={config} onCambiar={(c) => onCambiar({ ...config, ...c })} contexto={contexto} />
+    </div>
+  );
+}
+
 function ConfigTextoEd({ config, onCambiar }: PropsConfig<ConfigTexto>) {
   return (
     <label className="flex items-center gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">
@@ -104,6 +119,9 @@ export const EDITORES_CONFIG: Record<string, ComponentType<PropsConfig<never>>> 
   status: ConfigStatusEd,
   dropdown: ConfigDropdownEd,
   numero: ConfigNumeroEd,
+  costo_horas: ConfigNumeroEd,
+  costo_cpm: ConfigCostoCpmEd,
+  horas_plan: ConfigNumeroEd,
   texto: ConfigTextoEd,
   persona: ConfigPersonaEd,
   formula: ConfigFormulaEd,
