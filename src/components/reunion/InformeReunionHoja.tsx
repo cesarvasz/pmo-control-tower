@@ -1,7 +1,7 @@
 "use client";
 
 // Hoja del informe de la Reunión Diaria PMO — el mismo formato del Excel/PDF de la reunión: Buenas noticias,
-// Indicadores críticos, Prioridades y Atascos. Es una hoja "de papel": colores LITERALES (no del tema) para
+// Indicadores críticos, Necesidades de Ayuda y Atascos. Es una hoja "de papel": colores LITERALES (no del tema) para
 // que en pantalla, impresa y en PDF se vea igual con tema claro u oscuro (como el Status Ejecutivo, ver
 // lib/reportTheme.ts). Con `edicion` aparecen los controles para escribir (no se imprimen).
 
@@ -121,17 +121,17 @@ export default function InformeReunionHoja({ informe, edicion, pie, previo }: {
         })}
       </Tabla>
 
-      {/* Prioridades */}
+      {/* Necesidades de Ayuda (internamente: prioridades) */}
       <Tabla
-        titulo="Prioridades"
+        titulo="Necesidades de Ayuda"
         columnas={[
-          { label: "Proyecto / Prioridad", sub: "Entregables atrasados", w: "27%" }, { label: "PM", w: "12%" },
+          { label: "Proyecto / Necesidad", sub: "Entregables atrasados", w: "27%" }, { label: "PM", w: "12%" },
           { label: "Plan de Acción", sub: "Acción · Responsable · Fecha" }, { label: "% Avance", w: "8%", right: true }, { label: "Estado", w: "12%" },
         ]}
         conAcciones={!!edicion}
         onAgregar={edicion && (() => edicion.onAgregar("prioridad"))}
-        textoAgregar="Agregar prioridad"
-        vacio={informe.prioridades.length === 0 ? "Sin prioridades registradas." : null}
+        textoAgregar="Agregar necesidad de ayuda"
+        vacio={informe.prioridades.length === 0 ? "Sin necesidades de ayuda registradas." : null}
         ocupado={edicion?.ocupado}
       >
         {informe.prioridades.map((p, i) => (
@@ -217,7 +217,7 @@ function InformaTexto({ informe }: { informe: InformeReunion }) {
   );
 }
 
-/** Debajo del título de una prioridad: los entregables atrasados de su proyecto, uno por renglón, con su ID del tablero. */
+/** Debajo del título de una necesidad de ayuda: los entregables atrasados de su proyecto, uno por renglón, con su ID del tablero. */
 function EntregablesAtrasados({ lista }: { lista?: PrioridadFila["atrasados"] }) {
   if (!lista || lista.length === 0) return null;
   return (

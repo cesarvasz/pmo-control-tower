@@ -55,7 +55,7 @@ export const PAGES: PageDef[] = [
   { key: "req",         label: "PML",           href: "/req",      icon: "◇" },
   { key: "proyectos",   label: "Proyectos",     href: "/proyectos", icon: "▤" },
   { key: "resumen-ejecutivo", label: "Resumen Ejecutivo", href: "/resumen-ejecutivo", icon: "🧭" },
-  // Informe de la reunión diaria del PMO (indicadores, prioridades, atascos). Verla: esta página;
+  // Informe de la reunión diaria del PMO (indicadores, necesidades de ayuda, atascos). Verla: esta página;
   // escribir y cerrar la reunión: la acción edit_reunion_diaria.
   { key: "reunion-diaria", label: "Reunión Diaria", href: "/reunion-diaria", icon: "☀" },
   { key: "portafolio",  label: "Portafolio",    href: "/portafolio", icon: "📊" },
@@ -77,7 +77,7 @@ export const ACTIONS: ActionDef[] = [
   { key: "edit_on_hold", label: "Poner Proyectos y PML en On Hold", description: "Pausar un Proyecto o un PML (On Hold) y reactivarlo. Mientras está en On Hold no cuenta en ninguna métrica." },
   { key: "edit_clasificacion", label: "Clasificar Proyectos y PML (Clase A, B o C)", description: "Asignar la Clase A, B o C de cada Proyecto y PML desde la pestaña Clasificación de Calidad & Cumplimiento." },
   { key: "edit_implementacion_metas", label: "Editar cumplimiento de Implementación", description: "Capturar y modificar el cumplimiento por cliente (Vol y CM1) y el % a alcanzar por mes de la pestaña Implementación en ROI." },
-  { key: "edit_reunion_diaria", label: "Editar la Reunión Diaria", description: "Elegir el backup de quien informa, escribir las buenas noticias, las prioridades y los atascos de la Reunión Diaria, y cerrar la reunión del día (guarda la foto del informe)." },
+  { key: "edit_reunion_diaria", label: "Editar la Reunión Diaria", description: "Elegir el backup de quien informa, escribir las buenas noticias, las necesidades de ayuda y los atascos de la Reunión Diaria, y cerrar la reunión del día (guarda la foto del informe)." },
   { key: "schedule_meetings", label: "Agendar reuniones de Iniciativas (Google Calendar)", description: "Agendar, reprogramar y cancelar la Meeting 1 y la Meeting 2 de una iniciativa desde la app, en el Google Calendar del propio usuario (con Meet e invitaciones por correo). Un PM solo agenda las iniciativas donde es el PM; Admin, cualquiera." },
 ];
 

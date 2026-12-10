@@ -489,7 +489,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
             {cierreHoy?.cerradaAt ? "Volver a cerrar la reunión" : "Cerrar la reunión de hoy"}
           </div>
           <div className="px-6 py-4 text-[0.88rem] text-[var(--text-secondary)]">
-            Se guarda la foto del informe tal como se ve ahora (quién informa, indicadores, prioridades y atascos) para
+            Se guarda la foto del informe tal como se ve ahora (quién informa, indicadores, necesidades de ayuda y atascos) para
             volver a verlo o imprimirlo después desde el selector de días.
             {cierreHoy?.cerradaAt && <> La foto de las {horaDe(cierreHoy.cerradaAt)} se reemplaza.</>}
             {roi.estado === "error" && <div className="mt-2" style={{ color: "var(--warn)" }}>El Beneficio confirmado (ROI) no cargó: quedará como «—».</div>}

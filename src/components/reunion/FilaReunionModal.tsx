@@ -1,6 +1,6 @@
 "use client";
 
-// Alta / edición de una fila de la Reunión Diaria: Prioridad o Atasco (manual; en el orden del informe: Proyecto,
+// Alta / edición de una fila de la Reunión Diaria: Necesidad de ayuda (tipo interno «prioridad») o Atasco (manual; en el orden del informe: Proyecto,
 // Entregable, Desde → Días, Atasco, Plan de Acción). El Plan de Acción de los atascos automáticos va en PlanAtascoModal.
 // Una prioridad SIEMPRE se enlaza a un Proyecto o PML: su PM es el de ese proyecto y el % Avance sale de los
 // datos si se deja vacío; el Estado (el de la prioridad) y el Plan de Acción se escriben (ver resolverPrioridades).
@@ -16,7 +16,7 @@ import {
 
 export interface OpcionEnlace { tipo: "proyecto" | "pml"; id: string; etiqueta: string; pm: string }
 
-const TITULO: Record<TipoItem, string> = { prioridad: "Prioridad", atasco: "Atasco" };
+const TITULO: Record<TipoItem, string> = { prioridad: "Necesidad de ayuda", atasco: "Atasco" };
 /** Pausa al escribir antes de guardar. */
 const ESPERA_MS = 700;
 
@@ -99,7 +99,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
 
   const nueva = !id;
   const aviso = !principal
-    ? (nueva ? (tipo === "prioridad" ? "Elige el Proyecto o PML y escribe la prioridad para que se guarde." : "Escribe el atasco para que se guarde.")
+    ? (nueva ? (tipo === "prioridad" ? "Elige el Proyecto o PML y escribe la necesidad de ayuda para que se guarde." : "Escribe el atasco para que se guarde.")
       : "Sin el dato principal no se guardan los cambios.")
     : estado === "guardando" || cerrando ? "Guardando…"
     : estado === "error" ? err
@@ -153,7 +153,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
                   </optgroup>
                 </select>
               </Campo>
-              <Campo label="Proyecto / Prioridad *">
+              <Campo label="Proyecto / Necesidad *">
                 <input className={campo} style={estiloCampo} value={p.titulo} onChange={(e) => set("titulo", e.target.value)} autoFocus={!!p.enlace} maxLength={300} />
               </Campo>
               <div className="grid grid-cols-[1fr_120px_1fr] gap-3">
@@ -168,7 +168,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
                     placeholder="Auto"
                     onChange={(e) => set("avance", e.target.value === "" ? null : Number(e.target.value))} />
                 </Campo>
-                <Campo label="Estado" ayuda="El de la prioridad (no la salud del proyecto).">
+                <Campo label="Estado" ayuda="El de la necesidad de ayuda (no la salud del proyecto).">
                   <select className={campo} style={estiloCampo} value={p.estado} onChange={(e) => set("estado", e.target.value)}>
                     <option value="">—</option>
                     {estados.map((s) => <option key={s} value={s}>{s}</option>)}
