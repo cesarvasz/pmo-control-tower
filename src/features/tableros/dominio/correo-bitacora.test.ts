@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  cuerpoSinCitas, direccionDeBitacora, direccionesEn, leerDireccion, parteDeIniId, remitentePermitido, textoDeCorreo,
+  cuerpoSinCitas, direccionDeBitacora, direccionesEn, leerDireccion, parteDeId, piezasDeId, remitentePermitido, textoDeCorreo,
 } from "./correo-bitacora";
 
 const BASE = "pmo@c807.com";
@@ -11,10 +11,20 @@ describe("dirección de la bitácora", () => {
     expect(direccionDeBitacora("PMO@C807.com", " IN 12 ", "abcdef")).toBe("pmo+in-12.abcdef@c807.com");
     expect(direccionDeBitacora("no-es-correo", "IN-1", "abcdef")).toBeNull();
     expect(direccionDeBitacora(BASE, "  ", "abcdef")).toBeNull();
-    expect(parteDeIniId("PML-31")).toBe("pml-31");
+    expect(parteDeId("PML-31")).toBe("pml-31");
+  });
+  it("un entregable o actividad de proyecto: su ID del proyecto (PM-024-007)", () => {
+    expect(direccionDeBitacora(BASE, "PM-024-007", "h3m9xa")).toBe("pmo+pm-024-007.h3m9xa@c807.com");
+    expect(leerDireccion("pmo+pm-024-007.h3m9xa@c807.com", BASE)).toEqual({ id: "pm-024-007", etiqueta: "h3m9xa" });
+  });
+  it("las piezas del ID: lo de antes (el código del proyecto) y el número final", () => {
+    expect(piezasDeId("pm-024-007")).toEqual({ prefijo: "pm-024", numero: "007" });
+    expect(piezasDeId("in-120")).toEqual({ prefijo: "in", numero: "120" });
+    expect(piezasDeId("123")).toEqual({ prefijo: "", numero: "123" });
+    expect(piezasDeId("pm-024-abc")).toBeNull();
   });
   it("se lee de vuelta (sin importar mayúsculas); otra cuenta, otro dominio o mal formada → null", () => {
-    expect(leerDireccion("PMO+IN-095.K7F3Q2@c807.com", BASE)).toEqual({ iniId: "in-095", etiqueta: "k7f3q2" });
+    expect(leerDireccion("PMO+IN-095.K7F3Q2@c807.com", BASE)).toEqual({ id: "in-095", etiqueta: "k7f3q2" });
     expect(leerDireccion("otra+in-095.k7f3q2@c807.com", BASE)).toBeNull();
     expect(leerDireccion("pmo+in-095.k7f3q2@otro.com", BASE)).toBeNull();
     expect(leerDireccion("pmo@c807.com", BASE)).toBeNull();

@@ -108,12 +108,23 @@ function Ojo() {
   );
 }
 
-/** Ícono de la burbujita (bitácora e historial del elemento). */
-function Burbuja() {
+/** Ícono de la burbujita (bitácora e historial del elemento) con cuántos mensajes tiene su bitácora en un globito encima,
+ *  como en Monday (actualizaciones + respuestas, también las que llegaron por correo). Sin mensajes: solo la burbuja gris. */
+function Burbuja({ mensajes }: { mensajes: number }) {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20.5l1.4-4.6A8.1 8.1 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z" />
-    </svg>
+    <span className="relative inline-flex items-center" style={mensajes ? { color: "var(--accent)" } : undefined}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.8-.8L3 20.5l1.4-4.6A8.1 8.1 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z" />
+      </svg>
+      {mensajes > 0 && (
+        <span
+          className="absolute -right-2 -top-1.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full px-[3px] text-[0.6rem] font-bold leading-none text-white"
+          style={{ background: "var(--accent)", boxShadow: "0 0 0 1.5px var(--bg-surface)" }}
+        >
+          {mensajes > 99 ? "99+" : mensajes}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -427,18 +438,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   function nombreElemento(e: Elemento) {
     const editable = puede(u, "editar_valor", tablero, R, { elemento: e, columna: NOMBRE }) && !esDatoDeMonday(tablero, e);
+    const mensajes = data!.comentarios[e.id] ?? 0;
     return (
       <div className="flex items-center gap-1">
         <TextoEditable valor={e.nombre} editable={editable} className="flex-1 truncate text-[0.84rem]" onGuardar={(n) => hacer({ op: "elemento.renombrar", elementoId: e.id, nombre: n })} />
         <button
-          type="button" className={botonMini} onClick={() => setPanel(e.id)}
-          title={data!.comentarios[e.id] ? `Bitácora (${data!.comentarios[e.id]}) e historial de cambios` : "Bitácora e historial de cambios"}
-          aria-label={`Bitácora e historial de ${e.nombre}`}
+          type="button" className={`${botonMini} py-0.5 pr-2.5`} onClick={() => setPanel(e.id)}
+          title={mensajes ? `Bitácora: ${mensajes} ${mensajes === 1 ? "mensaje" : "mensajes"} · e historial de cambios` : "Bitácora e historial de cambios"}
+          aria-label={`Bitácora e historial de ${e.nombre}${mensajes ? ` (${mensajes} ${mensajes === 1 ? "mensaje" : "mensajes"})` : ""}`}
         >
-          <span className="inline-flex items-center gap-0.5" style={data!.comentarios[e.id] ? { color: "var(--accent)" } : undefined}>
-            <Burbuja />
-            {data!.comentarios[e.id] ? <span className="text-[0.7rem] font-semibold">{data!.comentarios[e.id]}</span> : null}
-          </span>
+          <Burbuja mensajes={mensajes} />
         </button>
         {puedeEliminar(e) && (
           <button type="button" className={botonMini} onClick={() => { void eliminar(e); }} title="Eliminar" aria-label={`Eliminar ${e.nombre}`}>🗑</button>

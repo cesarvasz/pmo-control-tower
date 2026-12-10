@@ -9,6 +9,7 @@ import type { Json, TablesInsert } from "@/types/supabase";
 import { tipoColumna } from "../dominio/tipos-columna";
 import { categoriaValida, limpiarTexto, MAX_NOMBRE } from "../dominio/tablero";
 import type { ColumnaDef, DefinicionTablero } from "../dominio/definicion";
+import { asegurarIdsElementos } from "./ids-elemento";
 
 export interface DatosTableroNuevo {
   nombre: unknown;
@@ -104,6 +105,8 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
     for (const lote of enTrozos(filas.filter((f) => !f.parent_id), 500)) unwrap(await db.from("elementos").insert(lote));
     for (const lote of enTrozos(filas.filter((f) => f.parent_id), 500)) unwrap(await db.from("elementos").insert(lote));
     unwrap(await db.rpc("tablero_recalcular_responsables", { p_tablero: tableroId }));
+    // Un proyecto que no viene de Monday nace con su «ID» (PM-024-001) en cada entregable y actividad.
+    await asegurarIdsElementos(tableroId);
   } catch (e) {
     await db.from("tableros").delete().eq("id", tableroId);
     throw e;

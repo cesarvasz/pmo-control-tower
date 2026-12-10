@@ -1,7 +1,7 @@
-// SOLO SERVIDOR. Correo de la bitácora de Iniciativas (reglas en dominio/correo-bitacora.ts).
-// Un Apps Script en la cuenta del PMO (apps-script/bitacora-correo.gs) revisa Gmail cada minuto y manda cada correo nuevo
-// dirigido a una dirección «cuenta+in-120.k7f3q2@…» a POST /api/bitacora-correo:
-//   1. recibirCorreo: valida dirección (Ini ID + etiqueta firmada) y remitente (@c807.com), evita duplicados por Message-ID
+// SOLO SERVIDOR. Correo de la bitácora de las iniciativas y de los entregables y actividades de los proyectos (reglas en
+// dominio/correo-bitacora.ts). Un Apps Script en la cuenta del PMO (apps-script/bitacora-correo.gs) revisa Gmail cada minuto
+// y manda cada correo nuevo dirigido a una dirección «cuenta+in-120.k7f3q2@…» o «cuenta+pm-024-007.h3m9xa@…» a POST /api/bitacora-correo:
+//   1. recibirCorreo: valida dirección (ID + etiqueta firmada) y remitente (@c807.com), evita duplicados por Message-ID
 //      (tabla bitacora_correos), crea la entrada de la bitácora a nombre de quien lo mandó y devuelve una URL firmada por
 //      adjunto (el script los sube directo a Storage: Vercel no acepta peticiones de más de 4.5 MB).
 //   2. confirmarAdjuntos: cuando el script terminó de subirlos, quedan visibles.
@@ -12,13 +12,14 @@ import { getSupabaseAdmin, PG, unwrap } from "@/lib/supabase-admin";
 import { appUserPorEmail } from "@/lib/users";
 import { MAX_ADJUNTOS_COMENTARIO, MAX_COMENTARIO } from "../dominio/bitacora";
 import {
-  ALFABETO_ETIQUETA, direccionDeBitacora, LARGO_ETIQUETA, leerDireccion, parteDeIniId, remitentePermitido, textoDeCorreo,
+  ALFABETO_ETIQUETA, direccionDeBitacora, LARGO_ETIQUETA, leerDireccion, parteDeId, piezasDeId, remitentePermitido, textoDeCorreo,
 } from "../dominio/correo-bitacora";
+import { prefijoIdProyecto, ROL_ID_ELEMENTO } from "../dominio/id-elemento";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
-import { textoCelda, type TableroCompleto } from "../dominio/tablero";
+import { textoCelda, type Columna, type Elemento, type Tablero, type TableroCompleto } from "../dominio/tablero";
 import { tableroDeIniciativas } from "./iniciativas-app";
 import { ejecutarOperacion, prepararAdjuntoAComentario, confirmarAdjuntoDeServidor, reintentarAdjunto, type Actor } from "./operaciones";
-import { aColumna, aElemento, leerTableroFila, type Acceso } from "./tableros";
+import { aColumna, aElemento, aTablero, leerTableroFila, type Acceso } from "./tableros";
 import { ErrorTablero } from "./errores";
 
 /** El correo actúa con acceso de sistema: la puerta es la dirección firmada + el remitente de la empresa. */
@@ -57,15 +58,25 @@ export function etiquetaDe(elementoId: string): string {
 
 const mismaEtiqueta = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** La dirección de la bitácora de un elemento, para mostrarla. Por ahora solo las iniciativas del tablero oficial. */
+/** La columna de la que sale el ID de la dirección: en el tablero oficial de Iniciativas, el Ini ID (solo las iniciativas, no
+ *  sus subelementos); en un proyecto, su «ID» (entregables y actividades, cada nivel con la suya). null = no tiene dirección. */
+async function columnaDeId(t: TableroCompleto, e: Elemento): Promise<Columna | null> {
+  if (t.tablero.categoria === "iniciativas") {
+    if (e.parentId || (await tableroDeIniciativas()) !== t.tablero.id) return null;
+    return columnasNuevaIni(t.columnas).iniId ?? null;
+  }
+  if (t.tablero.categoria !== "proyecto") return null;
+  return t.columnas.find((c) => c.rol === ROL_ID_ELEMENTO && c.nivel === (e.parentId ? "sub" : "item")) ?? null;
+}
+
+/** La dirección de la bitácora de un elemento, para mostrarla: las iniciativas del tablero oficial y lo de los proyectos. */
 export async function correoDeElemento(t: TableroCompleto, elementoId: string): Promise<string | null> {
   const cuenta = cuentaBitacora();
-  if (!cuenta || t.tablero.categoria !== "iniciativas") return null;
   const e = t.elementos.find((x) => x.id === elementoId);
-  const col = columnasNuevaIni(t.columnas).iniId;
-  if (!e || e.parentId || !col || (await tableroDeIniciativas()) !== t.tablero.id) return null;
-  const iniId = textoCelda(col, e.valores[col.id]);
-  return iniId ? direccionDeBitacora(cuenta, iniId, etiquetaDe(e.id)) : null;
+  if (!cuenta || !e) return null;
+  const col = await columnaDeId(t, e);
+  const id = col ? textoCelda(col, e.valores[col.id]) : "";
+  return id ? direccionDeBitacora(cuenta, id, etiquetaDe(e.id)) : null;
 }
 
 // ── Recibir ─────────────────────────────────────────────────────────────────────────────────
@@ -85,7 +96,8 @@ export interface ResultadoCorreo {
   direccion: string;
   estado: "creado" | "repetido" | "ignorado";
   motivo?: string;
-  iniciativa?: string;
+  /** A qué elemento fue («IN-120 · nombre» o «PM-024-007 · nombre»). */
+  elemento?: string;
   /** Adjuntos que el script tiene que subir (PUT a `url`) y luego confirmar. */
   subidas: { indice: number; archivoId: string; url: string }[];
   /** Adjuntos que no se guardan (y por qué). */
@@ -115,31 +127,61 @@ export async function recibirCorreo(c: CorreoEntrante): Promise<ResultadoCorreo[
     return direcciones.map((x) => ignorado(x.direccion, "el remitente no es de la empresa"));
   }
 
-  const tableroId = await tableroDeIniciativas();
-  const tablero = tableroId ? await leerTableroFila(tableroId) : null;
-  if (!tablero) throw new ErrorTablero(503, "No encontré el tablero de Iniciativas");
-  const columnas = (unwrap(await db().from("tablero_columnas").select("*").eq("tablero_id", tablero.id).is("archivada_at", null)) ?? []).map(aColumna);
-  const col = columnasNuevaIni(columnas).iniId;
-  if (!col) throw new ErrorTablero(503, "El tablero de Iniciativas no tiene columna de Ini ID");
+  const iniciativas = await lugarIniciativas();
   const autor = await autorDe(c.de);
 
   const out: ResultadoCorreo[] = [];
   for (const { direccion, d } of direcciones) {
-    // El Ini ID de la dirección («in-120») → la iniciativa cuyo Ini ID termina en ese número y cuya etiqueta cuadra.
-    const numero = d.iniId.match(/(\d+)$/)?.[1];
-    const filas = numero
-      ? unwrap(await db().from("elementos").select("*").eq("tablero_id", tablero.id).is("archivado_at", null).is("parent_id", null)
-        .ilike(`valores->>${col.id}`, `%${numero}`)) ?? []
-      : [];
-    const e = filas.map(aElemento).find((x) => parteDeIniId(textoCelda(col, x.valores[col.id])) === d.iniId && mismaEtiqueta(etiquetaDe(x.id), d.etiqueta));
-    if (!e) { out.push(ignorado(direccion, "la dirección no corresponde a ninguna iniciativa vigente")); continue; }
-    const iniciativa = `${textoCelda(col, e.valores[col.id])} · ${e.nombre}`;
-    out.push({ ...(await pasarCorreo(c, autor, tablero, e.id, direccion)), iniciativa });
+    // El ID de la dirección («in-120», «pm-024-007») → el elemento cuyo ID es ese y cuya etiqueta cuadra.
+    const piezas = piezasDeId(d.id);
+    const lugares = piezas ? [iniciativas, ...(await lugaresDeProyecto(piezas.prefijo))] : [];
+    let destino: { lugar: LugarDeId; e: Elemento } | null = null;
+    for (const lugar of lugares) {
+      const e = await buscarEn(lugar, d, piezas!.numero);
+      if (e) { destino = { lugar, e }; break; }
+    }
+    if (!destino) { out.push(ignorado(direccion, "la dirección no corresponde a ninguna iniciativa ni elemento de proyecto vigente")); continue; }
+    const { lugar, e } = destino;
+    const elemento = `${textoCelda(lugar.columna, e.valores[lugar.columna.id])} · ${e.nombre}`;
+    out.push({ ...(await pasarCorreo(c, autor, lugar.tablero, e.id, direccion)), elemento });
   }
   return out;
 }
 
-async function pasarCorreo(c: CorreoEntrante, autor: Actor, tablero: NonNullable<Awaited<ReturnType<typeof leerTableroFila>>>, elementoId: string, direccion: string): Promise<ResultadoCorreo> {
+/** Un tablero y la columna donde está el ID de sus direcciones. */
+interface LugarDeId { tablero: Tablero; columna: Columna; soloItems: boolean }
+
+/** El tablero oficial de Iniciativas y su Ini ID (solo iniciativas, no subelementos). Si falta, es configuración: 503 (el script reintenta). */
+async function lugarIniciativas(): Promise<LugarDeId> {
+  const tableroId = await tableroDeIniciativas();
+  const tablero = tableroId ? await leerTableroFila(tableroId) : null;
+  if (!tablero) throw new ErrorTablero(503, "No encontré el tablero de Iniciativas");
+  const columnas = (unwrap(await db().from("tablero_columnas").select("*").eq("tablero_id", tablero.id).is("archivada_at", null)) ?? []).map(aColumna);
+  const columna = columnasNuevaIni(columnas).iniId;
+  if (!columna) throw new ErrorTablero(503, "El tablero de Iniciativas no tiene columna de Ini ID");
+  return { tablero, columna, soloItems: true };
+}
+
+/** Los proyectos vigentes cuyo código es el inicio del ID («pm-024») y sus columnas «ID» (entregables y actividades). */
+async function lugaresDeProyecto(prefijo: string): Promise<LugarDeId[]> {
+  if (!prefijo) return [];
+  const proyectos = (unwrap(await db().from("tableros").select("*").eq("categoria", "proyecto").is("archivado_at", null)) ?? []).map(aTablero)
+    .filter((t) => parteDeId(prefijoIdProyecto(t.codigo, t.nombre) ?? "") === prefijo);
+  if (!proyectos.length) return [];
+  const columnas = unwrap(await db().from("tablero_columnas").select("*").in("tablero_id", proyectos.map((t) => t.id))
+    .eq("rol", ROL_ID_ELEMENTO).is("archivada_at", null)) ?? [];
+  return columnas.map((c) => ({ tablero: proyectos.find((t) => t.id === c.tablero_id)!, columna: aColumna(c), soloItems: false }));
+}
+
+/** El elemento vigente de ese lugar cuyo ID (en minúsculas) es el de la dirección y cuya etiqueta cuadra. */
+async function buscarEn(lugar: LugarDeId, d: { id: string; etiqueta: string }, numero: string): Promise<Elemento | null> {
+  let q = db().from("elementos").select("*").eq("tablero_id", lugar.tablero.id).is("archivado_at", null).ilike(`valores->>${lugar.columna.id}`, `%${numero}`);
+  if (lugar.soloItems) q = q.is("parent_id", null);
+  const filas = (unwrap(await q) ?? []).map(aElemento);
+  return filas.find((x) => parteDeId(textoCelda(lugar.columna, x.valores[lugar.columna.id])) === d.id && mismaEtiqueta(etiquetaDe(x.id), d.etiqueta)) ?? null;
+}
+
+async function pasarCorreo(c: CorreoEntrante, autor: Actor, tablero: Tablero, elementoId: string, direccion: string): Promise<ResultadoCorreo> {
   // Primero se aparta el Message-ID: si ya estaba, es el mismo correo otra vez (el script reintentó).
   const apartado = await db().from("bitacora_correos").insert({
     mensaje_id: c.mensajeId.slice(0, 500), elemento_id: elementoId, remitente: autor.email, asunto: c.asunto.slice(0, 500) || null,

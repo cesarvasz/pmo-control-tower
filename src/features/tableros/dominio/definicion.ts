@@ -7,6 +7,7 @@
 
 import { tipoColumna } from "./tipos-columna";
 import { limpiarPasos } from "./pasos-entregable";
+import { ROL_ID_ELEMENTO } from "./id-elemento";
 import { FASES_VALOR, porOrden, type FaseValor, type Nivel, type TableroCompleto } from "./tablero";
 
 export interface GrupoDef {
@@ -59,7 +60,9 @@ const TIPOS_QUE_VAN_EN_PLANTILLA = new Set(["texto", "dropdown", "numero"]);
  */
 export function tableroADefinicion(t: TableroCompleto, conElementos: boolean): DefinicionTablero {
   const grupos = [...t.grupos].sort(porOrden);
-  const columnas = [...t.columnas].sort((a, b) => (a.nivel === b.nivel ? porOrden(a, b) : a.nivel === "item" ? -1 : 1));
+  // El «ID» de un proyecto (PM-024-001) no va: lleva el código de ESE proyecto; cada tablero nuevo recibe el suyo (datos/ids-elemento.ts).
+  const columnas = t.columnas.filter((c) => c.rol !== ROL_ID_ELEMENTO)
+    .sort((a, b) => (a.nivel === b.nivel ? porOrden(a, b) : a.nivel === "item" ? -1 : 1));
   const copiables = new Set(columnas.filter((c) => TIPOS_QUE_VAN_EN_PLANTILLA.has(c.tipo)).map((c) => c.id));
   const items = t.elementos.filter((e) => !e.parentId).sort(porOrden);
   const subs = t.elementos.filter((e) => e.parentId).sort(porOrden);

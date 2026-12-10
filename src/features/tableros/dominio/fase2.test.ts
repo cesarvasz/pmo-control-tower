@@ -122,6 +122,18 @@ describe("plantillas", () => {
     expect(con.elementos.map((e) => [e.nombre, e.valores])).toEqual([["i1", { c: 100 }], ["s1", {}]]);
   });
 
+  it("el «ID» del proyecto (PM-099-001) no pasa a la plantilla: cada tablero nuevo recibe el suyo", () => {
+    const conId: TableroCompleto = {
+      ...tablero,
+      columnas: [...tablero.columnas, col("id", "item", "ID", "autonumero", "id_elemento", { prefijo: "PM-099-", digitos: 3 }), col("ids", "sub", "ID", "autonumero", "id_elemento", { prefijo: "PM-099-", digitos: 3 })],
+      elementos: [el("i1", "g", null, { ...tablero.elementos[0].valores, id: "PM-099-001" }), el("s1", null, "i1", { ids: "PM-099-002" })],
+    };
+    const d = tableroADefinicion(conId, true);
+    expect(d.columnas).toHaveLength(8);
+    expect(d.columnas.some((c) => c.rol === "id_elemento")).toBe(false);
+    expect(d.elementos.map((e) => e.valores)).toEqual([{ c: 100 }, {}]);
+  });
+
   it("validarDefinicion descarta lo inválido en vez de fallar", () => {
     const d = validarDefinicion({
       grupos: [{ clave: "a", titulo: "A", fase: "Z" }],

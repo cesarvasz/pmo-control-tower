@@ -11,6 +11,7 @@ import { validarDefinicion, type DefinicionTablero } from "../dominio/definicion
 import type { Tablero } from "../dominio/tablero";
 import { ErrorTablero } from "./errores";
 import { configConIds, valoresConIds } from "./materializar";
+import { asegurarIdsElementos } from "./ids-elemento";
 
 export interface RevisionPlantilla {
   plantilla: { id: string; nombre: string; version: number };
@@ -29,7 +30,7 @@ async function calcular(tablero: Tablero) {
   const db = getSupabaseAdmin();
   const { plantilla, definicion } = await leerPlantilla(tablero);
   const [grupos, columnas, elementos] = await Promise.all([
-    db.from("tablero_grupos").select("id, titulo, orden, archivado_at").eq("tablero_id", tablero.id),
+    db.from("tablero_grupos").select("id, titulo, orden, fase, archivado_at").eq("tablero_id", tablero.id),
     db.from("tablero_columnas").select("id, nivel, titulo, tipo, rol, orden, config, archivada_at").eq("tablero_id", tablero.id),
     selectAll<{ id: string; grupo_id: string | null; parent_id: string | null; nombre: string; orden: number; archivado_at: string | null; valores: Json }>((d, h) => db
       .from("elementos").select("id, grupo_id, parent_id, nombre, orden, archivado_at, valores").eq("tablero_id", tablero.id).order("id").range(d, h)),
@@ -48,7 +49,7 @@ async function calcular(tablero: Tablero) {
   }
   const plan = planActualizacion(definicion, {
     uso,
-    grupos: g.map((x) => ({ id: x.id, titulo: x.titulo, archivado: !!x.archivado_at })),
+    grupos: g.map((x) => ({ id: x.id, titulo: x.titulo, fase: x.fase, archivado: !!x.archivado_at })),
     columnas: c.map((x) => ({ id: x.id, nivel: x.nivel === "sub" ? "sub" : "item", titulo: x.titulo, tipo: x.tipo, rol: x.rol, archivada: !!x.archivada_at, config: x.config, orden: x.orden })),
     elementos: elementos.map((x) => ({ id: x.id, grupoId: x.grupo_id, parentId: x.parent_id, nombre: x.nombre, archivado: !!x.archivado_at })),
   });
@@ -101,6 +102,8 @@ export async function aplicarActualizacion(tablero: Tablero, me: { uid: string |
       id: grupoNuevo.get(g.clave)!, tablero_id: tablero.id, titulo: g.titulo, color: g.color, fase: g.fase, orden: orden0 + i,
     }))));
   }
+  // Grupos que la plantilla renombró (emparejados por su fase): el tablero los renombra; sus elementos no se tocan.
+  for (const r of plan.gruposRenombrados) unwrap(await db.from("tablero_grupos").update({ titulo: r.a }).eq("id", r.grupoId).eq("tablero_id", tablero.id));
 
   // Columnas: las nuevas al final de su nivel; las fórmulas y espejos apuntan a las columnas del tablero (las que ya estaban o las nuevas).
   const columnaId = new Map<string, string>(plan.columnaExistente);
@@ -155,6 +158,8 @@ export async function aplicarActualizacion(tablero: Tablero, me: { uid: string |
   }
 
   unwrap(await db.rpc("tablero_recalcular_responsables", { p_tablero: tablero.id }));
+  // Lo que la plantilla agregó recibe su «ID» (PM-024-0XX), y si el proyecto aún no tenía esa columna, se crea.
+  await asegurarIdsElementos(tablero.id);
   unwrap(await db.from("tableros").update({ actualizado_at: ahora }).eq("id", tablero.id));
   return { plantilla, resumen, plan };
 }

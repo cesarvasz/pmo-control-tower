@@ -1,17 +1,21 @@
-# Apps Script — Correo a la bitácora de Iniciativas
+# Apps Script — Correo a la bitácora (Iniciativas y proyectos)
 
-Como el «email del item» de Monday: cada iniciativa tiene **su propia dirección** y lo que se manda ahí aparece en su
-bitácora (asunto, texto y adjuntos), a nombre de quien lo mandó.
+Como el «email del item» de Monday: cada iniciativa y cada entregable y actividad de un proyecto (desde 2026-12-10)
+tiene **su propia dirección**, y lo que se manda ahí aparece en su bitácora (asunto, texto y adjuntos), a nombre de quien
+lo mandó.
 
 - La dirección es **la cuenta del PMO con «+»**: `pmo+in-120.k7f3q2@c807.com`. Gmail entrega en la misma cuenta todo lo
   que va a `pmo+cualquiercosa@c807.com`, así que no hace falta pedir nada al admin de Workspace.
-  - `in-120` = el Ini ID; `k7f3q2` = una etiqueta firmada para que nadie pueda adivinar la dirección de otra iniciativa.
-  - La app la muestra en la bitácora de cada iniciativa (Gestión de Iniciativas) con un botón **Copiar**.
+  - `in-120` = el Ini ID; en un proyecto va el ID del elemento (`pm-024-007`, la columna «ID» del tablero).
+  - `k7f3q2` = una etiqueta firmada para que nadie pueda adivinar la dirección de otro elemento.
+  - La app la muestra en la bitácora (Gestión de Iniciativas, o la burbujita 💬 de cada fila del proyecto) con un botón **Copiar**.
+- **El script es el mismo para los dos**: manda a la app todo lo que llega a `pmo+…`, y la app decide a qué elemento va.
+  Extenderlo a los proyectos no requirió tocar el script (solo publicar la app).
 - **Solo remitentes @c807.com** (decisión del PMO, 2026-12-03). Lo que mande alguien de fuera se ignora: que alguien de
   la empresa se lo reenvíe a la dirección.
 - Se guarda el **texto nuevo** del correo: en una respuesta se quita el historial citado («El … escribió:»). Un correo
   **reenviado** se guarda completo. Hasta 10 adjuntos de 50 MB; las imágenes de la firma no.
-- Sirve **Para, CC o CCO**. Un mismo correo puede ir a varias iniciativas.
+- Sirve **Para, CC o CCO**. Un mismo correo puede ir a varios elementos (iniciativas o de proyectos).
 
 ## Cómo funciona
 
@@ -52,5 +56,7 @@ Para apagarlo: ejecuta **`desinstalar`**.
 - Ya arreglado, para pasar lo que llegó mientras tanto: ejecuta **`revisarUltimoDia`** (vuelve a revisar las últimas
   24 horas; no duplica).
 - «Ignorado: el remitente no es de la empresa» = lo mandó una cuenta de fuera.
-- «Ignorado: la dirección no corresponde…» = la dirección está mal copiada o la iniciativa se eliminó.
+- «Ignorado: la dirección no corresponde…» = la dirección está mal copiada, o la iniciativa o el elemento del proyecto se
+  archivó. También si la dirección es de un proyecto y la versión publicada de la app todavía no los conocía: ya publicada,
+  **`revisarUltimoDia`** los vuelve a pasar.
 - Un correo que falla 10 veces seguidas se salta (queda en el registro) para no trabar a los demás.
