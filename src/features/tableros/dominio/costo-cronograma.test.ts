@@ -68,8 +68,8 @@ describe("calcularCronograma", () => {
     expect(calcularCronograma({ ...base, tarifas: [] })).toMatchObject({ horasPlan: 20, costoPlan: null, costo: null });
     expect(calcularCronograma({ ...base, tarifas: [10, null] }).costo).toBeNull();
   });
-  it("varios Responsables: promedio de sus costos por hora", () => {
-    expect(calcularCronograma({ ...base, tarifas: [10, 20] }).costoPlan).toBe(300);
+  it("varios Responsables (principal y secundarios): suman sus costos por hora", () => {
+    expect(calcularCronograma({ ...base, tarifas: [10, 20] }).costoPlan).toBe(600);
   });
 });
 

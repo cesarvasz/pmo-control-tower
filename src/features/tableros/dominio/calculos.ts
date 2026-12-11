@@ -10,8 +10,9 @@ import type { ConfigFormula } from "./tipos-columna/formula";
 import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
 import { alertasDe } from "./alertas";
+import { AVISO_SIN_DIAS, diasValidos } from "./cronograma-auto";
 import { costoPorHoras } from "./costo-horas";
-import { calcularCronograma, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
+import { calcularCronograma, diasHabiles, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
 import { fecha } from "./tipos-columna/fecha";
 import type { ConfigCostoCpm } from "./tipos-columna/costo-cpm";
 import { fechaValida } from "./tipos-columna/tipo";
@@ -52,6 +53,8 @@ export interface ContextoCalculo {
   /** Columnas «Calculada por la app»: { elementoId: { columnaId: valor } } (las arma el servidor, datos/calculadas-app.ts). */
   valoresApp?: Record<string, Record<string, unknown>>;
   hoy?: string;
+  /** Fecha de inicio del proyecto (AAAA-MM-DD): con ella el CPM se calcula solo desde los «Days» (dominio/cronograma-auto.ts) y la hoja sin ese dato avisa. */
+  fechaInicio?: string | null;
 }
 
 /** { elementoId: { columnaId: valor calculado } } — más los errores de fórmula por columna. */
@@ -172,9 +175,25 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
       return hay ? Math.round(total * 1e6) / 1e6 : null;
     };
 
+    /**
+     * «Days» de un item CON subelementos: no es un dato propio, son los días hábiles de su CPM (que sale de sus subelementos).
+     * undefined = no aplica (subelemento, item sin subelementos o columna de otro rol).
+     */
+    const diasDePadre = (c: Columna): number | null | undefined => {
+      if (e.parentId || c.nivel !== "item" || c.rol !== "dias_plan" || c.tipo !== "numero" || !subsDe.get(e.id)?.length) return undefined;
+      const plan = planDe(e, "item");
+      return plan ? diasHabiles(plan.desde, plan.hasta) : null;
+    };
+
     /** Valor "crudo" de una columna (guardado o calculado). */
     const valor = (c: Columna): unknown => {
       if (!tipoColumna(c.tipo)?.calculado) {
+        const dias = diasDePadre(c);
+        if (dias !== undefined) {
+          derivadas.add(`${e.id}:${c.id}`);
+          hechos[c.id] = dias;
+          return dias;
+        }
         const suma = sumaDeSubs(c);
         if (suma === undefined) return e.valores[c.id];
         derivadas.add(`${e.id}:${c.id}`);
@@ -242,12 +261,18 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
       const limite = colFecha ? valor(colFecha) : null;
       const idStatus = colStatus ? valor(colStatus) : null;
       const etiqueta = colStatus && typeof idStatus === "string" ? etiquetaStatus(tipoColumna("status")!.config.validar(colStatus.config) as ConfigStatus, idStatus) : undefined;
-      return alertasDe({
+      const avisos = alertasDe({
         esSub: nivel === "sub", plan,
         planPadre: e.parentId ? planDe(elementoPorId.get(e.parentId), "item") : null,
         fechaLimite: (typeof limite === "string" && limite) || plan?.hasta || null,
         status: etiqueta?.texto ?? null, hoy,
       });
+      // CPM automático: una hoja (un item sin subelementos o un subelemento) sin «Days» no tiene CPM y se avisa.
+      const colDias = colDeRol(nivel, "dias_plan");
+      if (ctx.fechaInicio && colDias && colDeRol(nivel, "plan") && (e.parentId || !subsDe.get(e.id)?.length) && diasValidos(e.valores[colDias.id]) === null) {
+        avisos.push(AVISO_SIN_DIAS);
+      }
+      return avisos;
     };
     let avisos: string[] | null = null;
     const alertasDelElemento = (): string[] => (avisos ??= calcularAlertas());
@@ -355,7 +380,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
       return partes.length === 1 && typeof partes[0] === "number" ? partes[0] : partes.join(", ");
     };
 
-    for (const c of cols) if (tipoColumna(c.tipo)?.calculado || (c.rol && (ROLES_SUMA.includes(c.rol) || c.rol === "horas_dia"))) valor(c);
+    for (const c of cols) if (tipoColumna(c.tipo)?.calculado || (c.rol && (ROLES_SUMA.includes(c.rol) || c.rol === "horas_dia" || c.rol === "dias_plan"))) valor(c);
     valores.set(e.id, hechos);
 
     const avisosE = alertasDelElemento();

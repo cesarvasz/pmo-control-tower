@@ -6,7 +6,8 @@
 // El servidor la "materializa" (datos/materializar.ts) asignando ids nuevos. Lógica PURA.
 
 import { tipoColumna } from "./tipos-columna";
-import { limpiarPasos } from "./pasos-entregable";
+import { limpiarPasos, type PasoEntregable } from "./pasos-entregable";
+import { esRolProyecto, type RolProyecto } from "./roles-proyecto";
 import { ROL_ID_ELEMENTO } from "./id-elemento";
 import { FASES_VALOR, porOrden, type FaseValor, type Nivel, type TableroCompleto } from "./tablero";
 
@@ -38,6 +39,8 @@ export interface ElementoDef {
   /** { claveColumna: valor } */
   valores: Record<string, unknown>;
   mondayItemId?: string | null;
+  /** Responsable por rol («pm» | «cku»): al crear el proyecto, el Responsable es la persona con ese rol (dominio/roles-proyecto.ts). */
+  responsableRol?: RolProyecto | null;
 }
 
 export interface DefinicionTablero {
@@ -47,7 +50,9 @@ export interface DefinicionTablero {
   elementos: ElementoDef[];
   /** Los pasos (subelementos) que lleva un «Entregable» de desarrollo al crearlo. Sin esta clave rige la lista base (dominio/pasos-entregable.ts);
    *  una lista vacía = sin pasos. */
-  pasosEntregable?: string[];
+  pasosEntregable?: PasoEntregable[];
+  /** Lo mismo para un entregable que NO es de desarrollo («Otro»). Sin esta clave rige `PASOS_OTRO_BASE` (Lecciones aprendidas). */
+  pasosEntregableOtro?: PasoEntregable[];
 }
 
 /** Tipos cuyos valores tiene sentido copiar a una plantilla (no personas, fechas ni avances). */
@@ -69,14 +74,17 @@ export function tableroADefinicion(t: TableroCompleto, conElementos: boolean): D
   const valores = (v: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(v).filter(([k, x]) => copiables.has(k) && x !== null && x !== undefined));
 
+  // El responsable por rol sí va en la plantilla (la persona no: es de cada proyecto).
+  const conRol = (e: { responsableRol?: string | null }) => (esRolProyecto(e.responsableRol) ? { responsableRol: e.responsableRol } : {});
+
   return {
     version: 1,
     grupos: grupos.map((g) => ({ clave: g.id, titulo: g.titulo, color: g.color, fase: g.fase })),
     columnas: columnas.map((c) => ({ clave: c.id, nivel: c.nivel, titulo: c.titulo, tipo: c.tipo, rol: c.rol, config: c.config, oculta: c.oculta, ancho: c.ancho })),
     elementos: !conElementos ? [] : [
-      ...items.map((e) => ({ clave: e.id, grupo: e.grupoId, padre: null, nombre: e.nombre, valores: valores(e.valores) })),
+      ...items.map((e) => ({ clave: e.id, grupo: e.grupoId, padre: null, nombre: e.nombre, valores: valores(e.valores), ...conRol(e) })),
       ...subs.filter((s) => items.some((i) => i.id === s.parentId))
-        .map((s) => ({ clave: s.id, grupo: null, padre: s.parentId, nombre: s.nombre, valores: valores(s.valores) })),
+        .map((s) => ({ clave: s.id, grupo: null, padre: s.parentId, nombre: s.nombre, valores: valores(s.valores), ...conRol(s) })),
     ],
   };
 }
@@ -128,10 +136,15 @@ export function validarDefinicion(v: unknown): DefinicionTablero {
     elementos.push({
       clave, grupo: padre ? null : grupo, padre, nombre: texto(e.nombre, 255), valores,
       mondayItemId: typeof e.mondayItemId === "string" ? e.mondayItemId : null,
+      ...(esRolProyecto(e.responsableRol) ? { responsableRol: e.responsableRol } : {}),
     });
   }
   const pasos = limpiarPasos(o.pasosEntregable);
-  return { version: 1, grupos, columnas, elementos, ...(pasos ? { pasosEntregable: pasos } : {}) };
+  const pasosOtro = limpiarPasos(o.pasosEntregableOtro);
+  return {
+    version: 1, grupos, columnas, elementos,
+    ...(pasos ? { pasosEntregable: pasos } : {}), ...(pasosOtro ? { pasosEntregableOtro: pasosOtro } : {}),
+  };
 }
 
 /** Resumen corto de una definición (para listar plantillas). */

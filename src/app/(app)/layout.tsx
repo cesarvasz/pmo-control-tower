@@ -11,30 +11,13 @@ import { CambioObligatorio, EnEspera } from "@/components/CuentaPantallas";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { AvisoAlSalir, BarraProgreso } from "@/components/Actividad";
 import { Loader } from "@/components/ui";
 
 function FullScreen({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-screen flex-col items-center justify-center gap-4 text-[var(--text-muted)]">
       {children}
-    </div>
-  );
-}
-
-/** Overlay que cubre la pantalla mientras se actualizan los datos (refetch con data ya cargada). */
-function RefreshOverlay() {
-  const { loading, data } = useData();
-  if (!loading || !data) return null;
-  return (
-    <div
-      className="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 print:hidden"
-      style={{ background: "var(--bg-base)" }}
-      role="status"
-      aria-live="polite"
-    >
-      <img className="loader-pmo loader-pmo--light" src="/loader-pmo-verde.svg" alt="" />
-      <img className="loader-pmo loader-pmo--dark" src="/loader-pmo-blanco.svg" alt="" />
-      <span className="sr-only">Procesando…</span>
     </div>
   );
 }
@@ -60,6 +43,10 @@ function AlcanceBanner() {
 export default function AppLayout({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const { me, loading: meLoading, error: meError } = useMe();
+  // Actualizando los datos del dashboard con datos ya en pantalla: se atenúa lo que se ve (sigue visible y se puede usar) y
+  // la barra de arriba avisa. Antes una pantalla completa tapaba la app hasta terminar.
+  const { loading: datosCargando, data } = useData();
+  const refrescando = datosCargando && !!data;
   const router = useRouter();
   const pathname = usePathname();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -88,7 +75,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (loading || !user || (meLoading && !me)) {
     return (
       <FullScreen>
-        <Loader />
+        <Loader texto="Entrando…" />
       </FullScreen>
     );
   }
@@ -127,7 +114,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex">
-      <RefreshOverlay />
+      <BarraProgreso />
+      <AvisoAlSalir />
       <div className="print:hidden">
         <Sidebar
           mobileOpen={mobileSidebarOpen}
@@ -138,7 +126,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="print:hidden">
           <Topbar onMenuClick={() => setMobileSidebarOpen(true)} />
         </div>
-        <main className="px-4 py-4 md:px-8 md:py-7 print:p-0">
+        <main
+          className={`px-4 py-4 md:px-8 md:py-7 print:p-0 ${refrescando ? "actualizando" : ""}`}
+          aria-busy={refrescando || undefined}
+        >
           {allowed && <AlcanceBanner />}
           {allowed ? (
             <ErrorBoundary key={pathname}>{children}</ErrorBoundary>

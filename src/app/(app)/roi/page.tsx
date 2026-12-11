@@ -47,10 +47,11 @@ export default function RoiPage() {
   const [roi008, setRoi008] = useState<Carga<Roi008Row>>({ rows: null, loading: true, error: null });
   const roi008Pedido = useRef(false);
 
-  const cargarTramites = useCallback(async () => {
+  // Al abrir la página el servidor responde con su copia (ver lib/roiConCache); «Actualizar» pide lo último de la hoja.
+  const cargarTramites = useCallback(async (fresco = false) => {
     setTramites((s) => ({ ...s, loading: true, error: null }));
     try {
-      const res = await authedFetch("/api/roi");
+      const res = await authedFetch(`/api/roi${fresco ? "?fresco=1" : ""}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const data = (await res.json()) as { rows: RoiRow[]; generado?: string };
       setTramites({ rows: data.rows, generado: data.generado, loading: false, error: null });
@@ -59,10 +60,10 @@ export default function RoiPage() {
     }
   }, []);
 
-  const cargarClonacion = useCallback(async () => {
+  const cargarClonacion = useCallback(async (fresco = false) => {
     setClonacion((s) => ({ ...s, loading: true, error: null }));
     try {
-      const res = await authedFetch("/api/roi/clonacion");
+      const res = await authedFetch(`/api/roi/clonacion${fresco ? "?fresco=1" : ""}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const data = (await res.json()) as { rows: ClonacionRow[]; generado?: string };
       setClonacion({ rows: data.rows, generado: data.generado, loading: false, error: null });
@@ -71,10 +72,10 @@ export default function RoiPage() {
     }
   }, []);
 
-  const cargarImplementacion = useCallback(async () => {
+  const cargarImplementacion = useCallback(async (fresco = false) => {
     setImplementacion((s) => ({ ...s, loading: true, error: null }));
     try {
-      const res = await authedFetch("/api/roi/implementacion");
+      const res = await authedFetch(`/api/roi/implementacion${fresco ? "?fresco=1" : ""}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const data = (await res.json()) as { rows: ImplementacionRow[]; generado?: string };
       setImplementacion({ rows: data.rows, generado: data.generado, loading: false, error: null });
@@ -83,10 +84,10 @@ export default function RoiPage() {
     }
   }, []);
 
-  const cargarRoi008 = useCallback(async () => {
+  const cargarRoi008 = useCallback(async (fresco = false) => {
     setRoi008((s) => ({ ...s, loading: true, error: null }));
     try {
-      const res = await authedFetch("/api/roi/008");
+      const res = await authedFetch(`/api/roi/008${fresco ? "?fresco=1" : ""}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const data = (await res.json()) as { rows: Roi008Row[]; columnas?: string[]; generado?: string };
       setRoi008({ rows: data.rows, columnas: data.columnas, generado: data.generado, loading: false, error: null });
@@ -119,10 +120,10 @@ export default function RoiPage() {
     : tab === "implementacion" ? implementacion : roi008;
   const { generado, loading, error } = carga;
   // En 003, Actualizar refresca también Clonación (alimenta el Beneficio T0).
-  const recargar = tab === "tramites" ? () => { cargarTramites(); cargarClonacion(); }
-    : tab === "clonacion" ? cargarClonacion
-    : tab === "implementacion" ? cargarImplementacion
-    : cargarRoi008;
+  const recargar = tab === "tramites" ? () => { cargarTramites(true); cargarClonacion(true); }
+    : tab === "clonacion" ? () => cargarClonacion(true)
+    : tab === "implementacion" ? () => cargarImplementacion(true)
+    : () => cargarRoi008(true);
 
   const badge = tab === "tramites" ? "PM-003" : tab === "clonacion" ? "Clonación"
     : tab === "implementacion" ? "Implementación" : "ROI 008";

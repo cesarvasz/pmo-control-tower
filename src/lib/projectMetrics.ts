@@ -57,6 +57,7 @@ import {
   entregasEntregablesPm, esPlantillaNueva, isFase3, isFase4, isCierreVmoStep, isDesarrolloPorIteracionesStep, projStageAmounts,
 } from "@/lib/dashboard";
 import { valorStageOf } from "@/lib/valorStepper";
+import { esMedidoPorItem, rolDelAtraso, unidadesMedidas } from "@/lib/medicionItem";
 import { splitBoardName, type BoardHealthData } from "@/lib/proj";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import { atrasoReparto, type DelayMap } from "@/lib/delay";
@@ -305,6 +306,8 @@ export interface CalidadRow {
   atrasada: boolean;
   recuperable: boolean;        // aún dentro del Limit Date del item
   responsable: string | null;  // atribución de reproceso (propia o heredada)
+  /** Medición por item: el atraso le cuenta a otro rol (CKU / Sponsor), no al PM; se muestra pero no entra en la nota. */
+  excusada?: boolean;
   /** true = el responsable no es de esta unidad, se heredó del step padre.
    *  Pasa en plantilla vieja: las atribuciones existentes se hicieron cuando la
    *  unidad de Calidad era el STEP "Desarrollo por iteraciones", no sus hitos. */
@@ -357,6 +360,44 @@ export function calcCalidad(units: MetricUnit[], reproceso: DelayMap, hoy: Date)
     ? Math.round(unidades.reduce((s, r) => s + r.nota, 0) / unidades.length)
     : null;
   return { unidades, pct, total: unidades.length };
+}
+
+const ETIQUETA_ROL = { pm: "PM", cku: "CKU", sponsor: "Sponsor" } as const;
+
+/** Calidad POR ITEM (proyectos de la app con plantilla nueva, ver lib/medicionItem.ts): cada item y subitem ya cerrado vale 100 (Done Date ≤ Limit
+ *  Date) o 0. La vista es la del PM: un atraso cargado al CKU o al Sponsor se lista (excusada) pero no entra en la nota. */
+export function calcCalidadPorItem(items: ProjItem[]): CalidadResult {
+  const unidades: CalidadRow[] = [];
+  for (const u of unidadesMedidas(items)) {
+    if (u.calidad === null) continue;
+    const cargo = ETIQUETA_ROL[u.medicion.atraso ?? "pm"];
+    const excusada = u.calidad === 0 && rolDelAtraso(u.medicion) !== "pm";
+    unidades.push({
+      id: u.id, name: u.nombre, nota: u.calidad, entregada: true, atrasada: u.calidad === 0, recuperable: false, heredada: false, excusada,
+      motivo: u.calidad === 100 ? "Cerró en o antes de su Limit Date" : `Cerró después de su Limit Date · atraso de ${cargo}${excusada ? " (no cuenta al PM)" : ""}`,
+      responsable: u.calidad === 0 ? cargo : null,
+    });
+  }
+  const cuentan = unidades.filter((r) => !r.excusada);
+  return { unidades, pct: cuentan.length ? Math.round(cuentan.reduce((s, r) => s + r.nota, 0) / cuentan.length) : null, total: cuentan.length };
+}
+
+/** Cumplimiento POR ITEM (ver calcCalidadPorItem): tarde si el Done Date pasa la Limit Date o, si la hay, la New Limit Date. Un atraso cargado al
+ *  CKU o al Sponsor se lista como excusado y no cuenta. */
+export function calcCumplimientoPorItem(items: ProjItem[]): CumplimientoResult {
+  const filas: CumplimientoRow[] = [];
+  for (const u of unidadesMedidas(items)) {
+    if (u.cumplimiento === null) continue;
+    const onTime = u.cumplimiento === "a-tiempo";
+    filas.push({
+      id: u.id, label: u.nombre, onTime, porNuevaFecha: onTime && !!u.hecho && !!u.limite && u.hecho.getTime() > u.limite.getTime(),
+      excusado: !onTime && rolDelAtraso(u.medicion) !== "pm", responsable: onTime ? null : ETIQUETA_ROL[u.medicion.atraso ?? "pm"], heredada: false,
+    });
+  }
+  const onTime = filas.filter((f) => f.onTime).length;
+  const late = filas.filter((f) => !f.onTime && !f.excusado).length;
+  const total = onTime + late;
+  return { filas, onTime, late, total, pct: total ? Math.round((onTime / total) * 100) : null };
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -562,6 +603,8 @@ export interface ProjectMetrics {
   estrategia: string;
   alcance: string;
   plantilla: Plantilla;
+  /** Proyecto de la app medido por item: su Calidad y Cumplimiento salen de cada item y subitem (ver lib/medicionItem.ts). */
+  medidoPorItem: boolean;
   units: MetricUnit[];
   evm: EvmResult;
   calidad: CalidadResult;
@@ -587,16 +630,17 @@ export function buildProjectMetrics(input: ProjectMetricsInput): ProjectMetrics 
   const units = buildUnits(items, plantilla, hoy);
   const { code, name } = splitBoardName(board.name);
   const atrasos = calcAtrasos(units, atrasoDetalles);
+  const medidoPorItem = items.some(esMedidoPorItem);
 
   return {
     boardId: board.id, code, name,
     pm: board.pm || "", sponsor: board.sponsor || "", cku: board.cku || "",
     estrategia: board.estrategia || "", alcance,
-    plantilla,
+    plantilla, medidoPorItem,
     units,
     evm: calcEvm(units, items, baselines, hoy),
-    calidad: calcCalidad(units, reproceso, hoy),
-    cumplimiento: calcCumplimiento(items, delays),
+    calidad: medidoPorItem ? calcCalidadPorItem(items) : calcCalidad(units, reproceso, hoy),
+    cumplimiento: medidoPorItem ? calcCumplimientoPorItem(items) : calcCumplimiento(items, delays),
     atrasos,
     responsabilidad: calcResponsabilidad(atrasos),
     fechas: calcFechas(units, items, hoy),

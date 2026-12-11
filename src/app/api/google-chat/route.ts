@@ -4,10 +4,12 @@
 // comando: nucleo/registro.ts). Apagado mientras falten GOOGLE_CHAT_URL y GOOGLE_CHAT_CUENTA_SERVICIO (503).
 // Guía: docs/google-chat.md.
 
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { verificarLlamadaDeChat } from "@/features/google-chat/nucleo/token";
 import { despachar } from "@/features/google-chat/nucleo/despachar";
-import { FLUJOS } from "@/features/google-chat/nucleo/registro";
+import { BOTONES, FLUJOS } from "@/features/google-chat/nucleo/registro";
+import { registrarContacto } from "@/features/google-chat/nucleo/contactos";
+import { entregarPendientesA } from "@/features/tableros/datos/nueva-fecha";
 import type { EventoChat } from "@/features/google-chat/nucleo/eventos";
 
 export const dynamic = "force-dynamic";
@@ -38,5 +40,15 @@ export async function POST(request: Request) {
   const e = (await request.json().catch(() => null)) as EventoChat | null;
   if (!e || typeof e !== "object") return NextResponse.json({ error: "Evento inválido" }, { status: 400 });
   diagnostico(e);
-  return NextResponse.json(await despachar(e, url, FLUJOS));
+  // Después de responder: se guarda con quién puede hablar el bot por su cuenta (su id de Chat y su mensaje directo). Si es nuevo, le
+  // llegan las New Limit Date que tenía por aprobar y que no le habían llegado por Chat.
+  after(async () => {
+    try {
+      const c = await registrarContacto(e);
+      if (c?.nuevo) await entregarPendientesA(c.email);
+    } catch (err) {
+      console.error("[google-chat] contacto", err);
+    }
+  });
+  return NextResponse.json(await despachar(e, url, FLUJOS, BOTONES));
 }

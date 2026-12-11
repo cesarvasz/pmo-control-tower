@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getAccessToken } from "@/lib/api";
+import { authedFetch } from "@/lib/api";
 import type { DirectorioEntry } from "@/types";
 import type { SurveyDoc } from "@/lib/survey";
 import Modal from "@/components/Modal";
@@ -39,10 +39,9 @@ export default function SurveySendModal({
     if (!entry) { setErr("Selecciona una persona del Directorio RH."); return; }
     setSaving(true); setErr("");
     try {
-      const t = await getAccessToken();
-      const res = await fetch("/api/surveys", {
+      const res = await authedFetch("/api/surveys", {
         method: "POST",
-        headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reqId: target.reqId, reqCode: target.reqCode, reqName: target.reqName, pm: target.pm,
           assignedEmail: entry.email, assignedName: entry.name,
@@ -65,8 +64,7 @@ export default function SurveySendModal({
     if (!window.confirm("Se eliminará este enlace pendiente. ¿Continuar?")) return;
     setBusyToken(token); setErr("");
     try {
-      const t = await getAccessToken();
-      const res = await fetch(`/api/surveys/${token}`, { method: "DELETE", headers: { Authorization: `Bearer ${t}` } });
+      const res = await authedFetch(`/api/surveys/${token}`, { method: "DELETE" });
       if (res.ok) update(list.filter((s) => s.token !== token));
       else setErr((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     } catch (e) {

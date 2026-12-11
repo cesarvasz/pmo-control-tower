@@ -87,5 +87,14 @@ export interface FlujoChat {
   recibirArchivos?(ctx: ContextoFlujo, adjuntos: AdjuntoChat[], mensaje: string): Promise<RespuestaChat>;
 }
 
+/** Botones de tarjetas que el bot manda POR SU CUENTA (p. ej. «Aprobar» en la New Limit Date que le llega a un Sponsor): no salen en el
+ *  menú ni tienen comando, y cada uno revisa quién puede tocarlo. Se registran en BOTONES (nucleo/registro.ts). «cancelar» lo atiende el
+ *  núcleo (cierra el diálogo). */
+export interface BotonesChat {
+  /** El parámetro «flujo» de sus botones. */
+  clave: string;
+  enviar(ctx: ContextoFlujo, accion: string): Promise<RespuestaChat>;
+}
+
 /** Un motivo para no seguir, con el texto que se le muestra al usuario en Google Chat. */
 export class AvisoChat extends Error {}

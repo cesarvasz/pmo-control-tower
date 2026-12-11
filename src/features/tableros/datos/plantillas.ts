@@ -6,7 +6,7 @@ import type { Json } from "@/types/supabase";
 import { categoriaValida, limpiarTexto, MAX_NOMBRE, type TableroCompleto } from "../dominio/tablero";
 import { resumenDefinicion, tableroADefinicion, validarDefinicion, type DefinicionTablero } from "../dominio/definicion";
 import { errorEstructura, podarDefinicion } from "../dominio/estructura-plantilla";
-import { pasosDe } from "../dominio/pasos-entregable";
+import { pasosDe, pasosOtroDe, type PasoEntregable } from "../dominio/pasos-entregable";
 import { conColumnasPorDefecto } from "../dominio/columnas-heredadas";
 import { crearDesdeDefinicion } from "./materializar";
 import { ErrorTablero } from "./errores";
@@ -51,8 +51,12 @@ export async function guardarComoPlantilla(
   const db = getSupabaseAdmin();
   const previa = unwrap(await db.from("plantillas").select("id, version, definicion").eq("nombre", nombre).is("archivada_at", null).maybeSingle());
   // Guardar de nuevo con el mismo nombre no pierde los pasos del entregable que se hayan editado en la plantilla (el tablero no los guarda).
-  const pasos = previa ? validarDefinicion(previa.definicion).pasosEntregable : undefined;
-  const definicionFinal = (pasos ? { ...(definicion as object), pasosEntregable: pasos } : definicion) as Json;
+  const previaDef = previa ? validarDefinicion(previa.definicion) : null;
+  const definicionFinal = {
+    ...(definicion as object),
+    ...(previaDef?.pasosEntregable ? { pasosEntregable: previaDef.pasosEntregable } : {}),
+    ...(previaDef?.pasosEntregableOtro ? { pasosEntregableOtro: previaDef.pasosEntregableOtro } : {}),
+  } as Json;
   const fila = {
     nombre, descripcion: limpiarTexto(datos.descripcion, 1000), categoria: t.tablero.categoria, definicion: definicionFinal,
     tablero_origen_id: t.tablero.id, actualizado_at: new Date().toISOString(),
@@ -135,12 +139,13 @@ export async function leerDefinicionPlantilla(id: string): Promise<{ definicion:
   return { definicion: validarDefinicion(p.definicion), categoria: p.categoria };
 }
 
-/** Los pasos que lleva un entregable de desarrollo en este tablero: los de su plantilla (la lista actual, aunque se haya editado después de crear
- *  el tablero) o la base si la plantilla no los trae o ya no existe. */
-export async function pasosDelTablero(tablero: { plantillaId: string | null }): Promise<string[]> {
-  if (!tablero.plantillaId) return [];
+/** Los pasos que lleva un entregable en este tablero: los de su plantilla (la lista actual, aunque se haya editado después de crear el tablero)
+ *  o la base si la plantilla no los trae o ya no existe. `desarrollo` = entregable de desarrollo; `otro` = el que no lo es. */
+export async function pasosDelTablero(tablero: { plantillaId: string | null }): Promise<{ desarrollo: PasoEntregable[]; otro: PasoEntregable[] }> {
+  if (!tablero.plantillaId) return { desarrollo: [], otro: [] };
   const p = unwrap(await getSupabaseAdmin().from("plantillas").select("definicion").eq("id", tablero.plantillaId).maybeSingle());
-  return pasosDe(p ? validarDefinicion(p.definicion) : null);
+  const def = p ? validarDefinicion(p.definicion) : null;
+  return { desarrollo: pasosDe(def), otro: pasosOtroDe(def) };
 }
 
 export async function crearDesdePlantilla(

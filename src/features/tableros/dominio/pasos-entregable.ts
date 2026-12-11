@@ -5,42 +5,92 @@
 // La lista vive en la PLANTILLA (`definicion.pasosEntregable`) y se edita en Plantillas → Estructura; si la plantilla no la trae, rige la base.
 // Cada entregable ya creado puede reordenar sus pasos y agregar los suyos con los controles normales de subelementos.
 
-export const PASOS_ENTREGABLE_BASE: readonly string[] = [
-  "Requerimiento terminado",
-  "Análisis técnico (Fecha entrega Dev)",
-  "Desarrollo por iteraciones +QA (1)",
-  "UAT xCKU",
-  "Transición a Mesa de Ayuda",
-  "Salida en vivo",
+import { esRolProyecto, type RolProyecto } from "./roles-proyecto";
+
+/** Fase VALOR de un paso (columna «Fase» de los subelementos): L = Launch, O = Operación, R = Resultado. */
+export type FasePaso = "L" | "O" | "R";
+export const FASES_PASO: readonly FasePaso[] = ["L", "O", "R"];
+const esFasePaso = (v: unknown): v is FasePaso => typeof v === "string" && (FASES_PASO as readonly string[]).includes(v);
+
+/**
+ * Un paso: el nombre del subelemento y, si lo tiene, la fase con la que nace (se llena en la columna «Fase», si el tablero la tiene) y su responsable:
+ * un ROL del proyecto (`rol`: «pm» | «cku»; el paso queda marcado como responsable por rol, ver roles-proyecto.ts) o una persona fija (`persona`: su nombre en el Directorio,
+ * que se busca sin importar tildes ni mayúsculas; si ya no existe, el paso nace sin responsable). Si trae las dos, manda el rol.
+ */
+export interface PasoEntregable { nombre: string; fase?: FasePaso; rol?: RolProyecto; persona?: string }
+
+// 2026-12-11: la lista de desarrollo trae TODO lo del entregable: los 6 pasos de Launch y las actividades estándar de Operación y Resultado.
+export const PASOS_ENTREGABLE_BASE: readonly PasoEntregable[] = [
+  { nombre: "Requerimiento terminado", fase: "L" },
+  { nombre: "Análisis técnico (Fecha entrega Dev)", fase: "L" },
+  { nombre: "Desarrollo por iteraciones +QA (1)", fase: "L" },
+  { nombre: "UAT xCKU", fase: "L" },
+  { nombre: "Transición a Mesa de Ayuda", fase: "L" },
+  { nombre: "Salida en vivo", fase: "L" },
+  { nombre: "Capacitación a Mesa de Ayuda / RtB (Plan de Capacitación)", fase: "O", rol: "pm" },
+  { nombre: "HyperCare / Estabilización", fase: "O" },
+  { nombre: "Traslado del soporte a Mesa de Ayuda / RtB", fase: "O", rol: "pm" },
+  { nombre: "Lecciones aprendidas con el equipo", fase: "O", rol: "pm" },
+  { nombre: "Cierre del entregable", fase: "R", rol: "pm" },
 ];
+
+/**
+ * Los dos items del grupo «Cierre» que miden el beneficio de CADA entregable de desarrollo (2026-12-11). Antes eran pasos del entregable
+ * («Beneficio confirmado mes 1» y «Reporte de beneficio a GG / Sponsor»); ahora son items de la fase Cierre y, al crear un entregable de desarrollo,
+ * cada uno recibe un subelemento con el NOMBRE del entregable. Se buscan por nombre (sin importar tildes ni mayúsculas) entre los items del tablero;
+ * si el tablero no los tiene (otras plantillas) no se crea nada. El subelemento nace con la fase R y el responsable indicado aquí (rol o persona).
+ */
+export const ITEMS_CIERRE_ENTREGABLE: readonly PasoEntregable[] = [
+  { nombre: "Beneficio confirmado mes 1 (real vs BC)", fase: "R", persona: "César Vásquez" },
+  { nombre: "Reporte de beneficio a GG / Sponsor", fase: "R", rol: "pm" },
+];
+
+/** Los pasos de un entregable que NO es de desarrollo («Otro»): lista aparte, también editable por plantilla (`definicion.pasosEntregableOtro`). */
+export const PASOS_OTRO_BASE: readonly PasoEntregable[] = [{ nombre: "Lecciones aprendidas con el equipo", fase: "O", rol: "pm" }];
 
 export const MAX_PASOS = 30;
 export const MAX_NOMBRE_PASO = 255;
+const MAX_NOMBRE_PERSONA = 120;
 
-/** Limpia una lista de pasos: texto recortado, sin vacíos ni repetidos (sin importar mayúsculas), tope de MAX_PASOS. Lo que no es lista → null. */
-export function limpiarPasos(v: unknown): string[] | null {
+/**
+ * Limpia una lista de pasos: texto recortado, sin vacíos ni repetidos (sin importar mayúsculas), tope de MAX_PASOS.
+ * Acepta el texto solo (listas de antes, sin fase) o `{ nombre, fase }`. Lo que no es lista → null.
+ */
+export function limpiarPasos(v: unknown): PasoEntregable[] | null {
   if (!Array.isArray(v)) return null;
   const vistos = new Set<string>();
-  const lista: string[] = [];
+  const lista: PasoEntregable[] = [];
   for (const x of v) {
-    if (typeof x !== "string") continue;
-    const t = x.replace(/\s+/g, " ").trim().slice(0, MAX_NOMBRE_PASO);
+    const crudo = typeof x === "string" ? x : x && typeof x === "object" ? (x as { nombre?: unknown }).nombre : null;
+    if (typeof crudo !== "string") continue;
+    const t = crudo.replace(/\s+/g, " ").trim().slice(0, MAX_NOMBRE_PASO);
     const k = t.toLowerCase();
     if (!t || vistos.has(k)) continue;
     vistos.add(k);
-    lista.push(t);
+    const o = (typeof x === "object" && x ? x : {}) as { fase?: unknown; rol?: unknown; persona?: unknown };
+    const persona = typeof o.persona === "string" ? o.persona.replace(/\s+/g, " ").trim().slice(0, MAX_NOMBRE_PERSONA) : "";
+    lista.push({
+      nombre: t, ...(esFasePaso(o.fase) ? { fase: o.fase } : {}), ...(esRolProyecto(o.rol) ? { rol: o.rol } : {}), ...(persona ? { persona } : {}),
+    });
     if (lista.length >= MAX_PASOS) break;
   }
   return lista;
 }
 
+const copiar = (l: readonly PasoEntregable[]): PasoEntregable[] => l.map((p) => ({ ...p }));
+
 /** Los pasos que rigen: los de la plantilla si los tiene (aunque sea una lista vacía = «sin pasos») o la base. */
-export function pasosDe(def: { pasosEntregable?: string[] } | null | undefined): string[] {
-  return def?.pasosEntregable ? [...def.pasosEntregable] : [...PASOS_ENTREGABLE_BASE];
+export function pasosDe(def: { pasosEntregable?: PasoEntregable[] } | null | undefined): PasoEntregable[] {
+  return copiar(def?.pasosEntregable ?? PASOS_ENTREGABLE_BASE);
+}
+
+/** Los pasos del entregable «Otro» (no de desarrollo): los de la plantilla si los tiene (vacía = «sin pasos») o la base. */
+export function pasosOtroDe(def: { pasosEntregableOtro?: PasoEntregable[] } | null | undefined): PasoEntregable[] {
+  return copiar(def?.pasosEntregableOtro ?? PASOS_OTRO_BASE);
 }
 
 /** Mueve el paso `i` una posición (-1 arriba, 1 abajo); si no se puede, la lista queda igual. */
-export function moverPaso(pasos: string[], i: number, direccion: -1 | 1): string[] {
+export function moverPaso<T>(pasos: T[], i: number, direccion: -1 | 1): T[] {
   const j = i + direccion;
   if (i < 0 || i >= pasos.length || j < 0 || j >= pasos.length) return pasos;
   const n = [...pasos];
@@ -49,7 +99,8 @@ export function moverPaso(pasos: string[], i: number, direccion: -1 | 1): string
 }
 
 /** Error de una lista de pasos para mostrar al editar, o null si está bien (el servidor la limpia igual). */
-export function errorPasos(pasos: string[]): string | null {
+export function errorPasos(lista: PasoEntregable[]): string | null {
+  const pasos = lista.map((p) => p.nombre);
   if (pasos.some((p) => !p.trim())) return "Un paso no puede quedar vacío.";
   const k = pasos.map((p) => p.trim().toLowerCase());
   if (new Set(k).size !== k.length) return "Hay pasos repetidos.";

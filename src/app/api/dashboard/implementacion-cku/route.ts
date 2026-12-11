@@ -8,7 +8,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/users";
 import { getMetasImplementacion } from "@/lib/store";
-import { fetchImplementacionRows } from "@/lib/implementacion";
+import { implementacionConCache } from "@/lib/roiConCache";
 import { resumenImplementacionCku } from "@/lib/implementaciones";
 import { apiError } from "@/lib/api-errors";
 
@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     await requireSession(request.headers.get("authorization"));
-    const [{ rows }, { metas, objetivos }] = await Promise.all([fetchImplementacionRows(), getMetasImplementacion()]);
+    // Las filas de la hoja salen de la copia (Apps Script lento); las metas, de la base al momento (se editan en la app).
+    const [{ rows }, { metas, objetivos }] = await Promise.all([implementacionConCache(), getMetasImplementacion()]);
     return NextResponse.json(resumenImplementacionCku(rows, metas, objetivos));
   } catch (err) {
     return apiError(err);

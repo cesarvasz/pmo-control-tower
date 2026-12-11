@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { authedFetch, getAccessToken } from "@/lib/api";
+import { authedFetch } from "@/lib/api";
 import { useMe } from "@/context/PermissionsContext";
 import { useData } from "@/context/DataContext";
 import { esRolCku, hasAction } from "@/lib/permissions";
@@ -36,9 +36,7 @@ export default function EncuestasPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const t = await getAccessToken();
-      if (!t) throw new Error("Sesión no válida.");
-      const res = await fetch("/api/surveys", { cache: "no-store", headers: { Authorization: `Bearer ${t}` } });
+      const res = await authedFetch("/api/surveys");
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
       const list = (await res.json()) as SurveyDoc[];
       list.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));

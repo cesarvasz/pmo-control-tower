@@ -9,7 +9,8 @@ import type { Cronograma } from "../../dominio/costo-cronograma";
 import { fecha } from "../../dominio/tipos-columna/fecha";
 import type { Columna } from "../../dominio/tablero";
 import type { EntornoCelda, PersonaCorta } from "../celdas";
-import { Boton } from "../comun";
+import { nombresDe, ROLES_ATRASO, textoResponsableAtraso, type NombresPorRolAtraso, type RolAtraso } from "../../dominio/nueva-fecha";
+import { Boton, estiloControl } from "../comun";
 import DetalleCampos from "./DetalleCampos";
 import { dinero } from "./ResumenTablero";
 
@@ -28,8 +29,45 @@ function Avisos({ titulo, avisos, color, fondo }: { titulo: string; avisos: stri
   );
 }
 
+/** Medición por item: a qué rol le cuenta el atraso de este elemento (PM, CKU o Sponsor). */
+export interface AtrasoDelElemento {
+  rol: RolAtraso | null;
+  /** Quién tiene cada rol en el proyecto (se muestra junto al rol). */
+  nombres: NombresPorRolAtraso;
+  /** El PM puede elegirlo (no hay New Limit Date y la celda es editable). */
+  editable: boolean;
+  /** Tiene una New Limit Date: el responsable lo fijó la aprobación del Sponsor. */
+  porAprobacion: boolean;
+  onElegir(rol: RolAtraso | null): void;
+}
+
+function ResponsableAtraso({ a }: { a: AtrasoDelElemento }) {
+  const nombres = (r: RolAtraso) => nombresDe(a.nombres[r].map((nombre) => ({ nombre })));
+  const sinElegir = !a.rol;
+  return (
+    <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--border)" }}>
+      <div className="text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Responsable del atraso</div>
+      <select
+        value={a.rol ?? ""} disabled={!a.editable} aria-label="Responsable del atraso"
+        onChange={(e) => a.onElegir(e.target.value === "" ? null : (e.target.value as RolAtraso))}
+        {...estiloControl} className={`${estiloControl.className} mt-1 w-full max-w-sm py-1.5`}
+      >
+        <option value="">Sin elegir · cuenta al PM</option>
+        {ROLES_ATRASO.map((r) => <option key={r.clave} value={r.clave}>{textoResponsableAtraso(r.clave, nombres(r.clave))}{a.nombres[r.clave].length ? "" : " (sin persona asignada)"}</option>)}
+      </select>
+      <p className="mt-1 text-[0.74rem] text-[var(--text-muted)]">
+        {a.porAprobacion
+          ? "Tiene una New Limit Date: este responsable lo aprobó el Sponsor junto con la fecha y ya no se cambia aquí."
+          : sinElegir
+            ? "Si este elemento se entrega tarde, el atraso le cuenta al PM. Elige otro rol para cargárselo (no necesita aprobación)."
+            : `Si este elemento se entrega tarde, el atraso le cuenta a ${a.rol === "sponsor" ? "nadie (el Sponsor no tiene nota)" : a.rol === "cku" ? "el CKU" : "el PM"}.`}
+      </p>
+    </div>
+  );
+}
+
 export default function DetalleFilaModal({
-  nombre, ruta, elementoId, columnas, valorDe, personas, entorno, deMonday, alertas, faltanCosto, cronograma, subelementos, onEditar, onCerrar,
+  nombre, ruta, elementoId, columnas, valorDe, personas, entorno, deMonday, alertas, faltanCosto, cronograma, subelementos, atraso, onEditar, onCerrar,
 }: {
   nombre: string;
   ruta: string;
@@ -46,6 +84,8 @@ export default function DetalleFilaModal({
   cronograma: Cronograma | null;
   /** Cuántos subelementos tiene (un item). */
   subelementos: number;
+  /** Solo en los proyectos que se miden por item; null en los demás. */
+  atraso?: AtrasoDelElemento | null;
   /** null = no puede abrir el panel del elemento. */
   onEditar: (() => void) | null;
   onCerrar(): void;
@@ -71,6 +111,7 @@ export default function DetalleFilaModal({
             {sobre > 0 && <span style={{ color: "var(--bad)" }}> Sobrecosto de {dinero(sobre)} sobre su plan.</span>}
           </p>
         )}
+        {atraso && <ResponsableAtraso a={atraso} />}
         <DetalleCampos
           columnas={columnas} elementoId={elementoId} valorDe={valorDe} personas={personas} entorno={entorno}
           editable={() => false} deMonday={deMonday} onCambiar={() => {}}

@@ -4,7 +4,7 @@
 // Monday; después del corte (cortado) se dan de alta y se editan aquí. Cada una se liga a su usuario de la app por correo
 // (eso es lo que hace funcionar "solo lo mío"). Además tiene campos PROPIOS que se agregan y llenan aquí (DirectorioCampos.tsx).
 // El Admin además ve y edita el costo por hora por rol (DirectorioCostosRol.tsx).
-// Se ve en la página «Directorio» del menú y en la pestaña de /tableros.
+// Solo se ve en la página «Directorio» del menú (/directorio); ya no hay pestaña en /tableros.
 
 import { useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";

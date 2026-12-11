@@ -4,8 +4,10 @@
 
 import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import { definicionDeProyecto, siguienteCodigoPM } from "../dominio/proyecto-iniciativa";
+import { definicionConRoles, type PersonasPorRol } from "../dominio/roles-proyecto";
 import { conColumnasPorDefecto } from "../dominio/columnas-heredadas";
 import { crearDesdeDefinicion } from "./materializar";
+import { recalcularCronograma } from "./cronograma-auto";
 import { leerDefinicionPlantilla } from "./plantillas";
 import { ErrorTablero } from "./errores";
 
@@ -26,18 +28,21 @@ export async function proyectosPorIniciativa(): Promise<Record<string, ProyectoD
 
 /**
  * Crea el tablero del proyecto desde la plantilla, con el siguiente código PM libre. `codigosReservados`: los Project ID que las iniciativas ya
- * tienen (un código que una iniciativa ya apartó no se vuelve a dar). `pm`: los ids de persona del PM de la iniciativa.
+ * tienen (un código que una iniciativa ya apartó no se vuelve a dar). `roles`: los ids de persona del PM y del CKU de la iniciativa.
  */
 export async function crearProyectoDeIniciativa(datos: {
-  me: { uid: string | null }; iniId: string; nombre: string; plantillaId: string; pm: string[]; codigosReservados: string[];
+  me: { uid: string | null }; iniId: string; nombre: string; plantillaId: string; roles: PersonasPorRol; codigosReservados: string[];
+  /** Fecha de inicio del proyecto (AAAA-MM-DD): de ella se calcula el CPM en cadena con los «Days». */
+  fechaInicio: string;
 }): Promise<ProyectoDeIniciativa> {
   if (!datos.me.uid) throw new ErrorTablero(403, "Para crear el proyecto hace falta una cuenta de la app");
   const db = getSupabaseAdmin();
   const { definicion } = await leerDefinicionPlantilla(datos.plantillaId);
   const enUso = unwrap(await db.from("tableros").select("codigo, nombre")) ?? [];
   const codigo = siguienteCodigoPM([...enUso.flatMap((t) => [t.codigo, t.nombre]), ...datos.codigosReservados]);
-  const id = await crearDesdeDefinicion(conColumnasPorDefecto(definicionDeProyecto(definicion, datos.pm)), {
-    nombre: datos.nombre, codigo, categoria: "proyecto", plantillaId: datos.plantillaId, desdeIniciativa: datos.iniId,
+  const id = await crearDesdeDefinicion(conColumnasPorDefecto(definicionDeProyecto(definicionConRoles(definicion, datos.roles), datos.roles.pm)), {
+    nombre: datos.nombre, codigo, categoria: "proyecto", plantillaId: datos.plantillaId, desdeIniciativa: datos.iniId, fechaInicio: datos.fechaInicio,
   }, { uid: datos.me.uid });
+  await recalcularCronograma(id); // los «Days» que traiga la plantilla ya dan CPM
   return { id, codigo, nombre: datos.nombre };
 }

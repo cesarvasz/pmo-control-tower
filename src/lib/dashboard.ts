@@ -15,6 +15,7 @@ import { computeBenefitKpiCku, computeKpi, type DucafastKpi, type Implementacion
 import { metodologiaActual, type MetodologiaMap } from "@/lib/metodologia";
 import { lateExcused, type DelayMap, type DelayResponsible } from "@/lib/delay";
 import { esActividadATiempo } from "@/lib/ckuAjustes";
+import { cumplimientoMedido, cumplimientoMedidoRaw, etiquetaCargo, notasCalidadMedidas, notasCalidadMedidasRaw, sinMedicionPorItem, unidadesMedidas } from "@/lib/medicionItem";
 import { construirExpedientes, ahorroDucafast, ahorroPorTiempos, TARIFA_HORA_DEFECTO, ETAPA_KEYS } from "@/lib/tramites";
 import { construirRegistros, costoClonacionPorOrigen, TARIFA_CLONACION_DEFECTO } from "@/lib/clonaciones";
 import type {
@@ -444,6 +445,8 @@ export function calcEntregaStats(reqs: ReqItem[], projs: ProjItem[], delays: Del
 
 export interface FuenteEntrega { total: number; onTime: number }
 
+const sumarEntrega = (a: FuenteEntrega, b: FuenteEntrega): FuenteEntrega => ({ total: a.total + b.total, onTime: a.onTime + b.onTime });
+
 /** Conteo de Cumplimiento de Entrega (con excusa por responsable) POR FUENTE:
  *  PML (REQ cerrados) y Proyectos (la fuente `ini` queda siempre en 0: las Iniciativas ya no califican). Base común de
  *  calcEntregaStats (todo junto) y calcEntregaStatsPonderado (una nota por fuente). */
@@ -457,7 +460,7 @@ function entregaPorFuente(reqs: ReqItem[], projs: ProjItem[], delays: DelayMap, 
   }
 
   // Proyectos: cada ENTREGABLE de la Fase 3 ya evaluado (ver entregablesPm / entregaEntregablesPm).
-  out.proj = entregaEntregablesPm(projs, delays);
+  out.proj = sumarEntrega(entregaEntregablesPm(projs, delays), cumplimientoMedido(projs, { rol: "pm" }));
 
   // Iniciativas: YA NO califican (desde 2026-11-17); `out.ini` queda en 0 y su peso se reparte entre las demás
   // fuentes. Solo se listan como informativas (ver iniInformativa). `ini` se conserva en la firma por los llamadores.
@@ -477,7 +480,7 @@ export const esPlantillaNueva = (itemsDelBoard: ProjItem[]): boolean =>
  *  (Launch) y SOLO de los boards con plantilla nueva — los de plantilla vieja ya no se toman en cuenta. */
 export function proyectosFase3Nueva(projs: ProjItem[]): ProjItem[] {
   const porBoard = new Map<string, ProjItem[]>();
-  for (const p of projs) {
+  for (const p of sinMedicionPorItem(projs)) {
     const lista = porBoard.get(p.boardId);
     if (lista) lista.push(p); else porBoard.set(p.boardId, [p]);
   }
@@ -509,7 +512,7 @@ export function entregablesDelCku(projs: ProjItem[], cku: string): ProjItem[] {
 export function calcEntregaStatsCku(cku: string, reqs: ReqItem[], projs: ProjItem[], delays: DelayMap, ini: IniItem[] = [], clases: Record<string, ClaseEntry> = {}): EntregaStats {
   return combinarEntregaPonderada(entregaPorClase(
     reqs, projs, delays, ini, clases,
-    (ps) => entregaActividadesCku(entregablesDelCku(ps, cku), delays),
+    (ps) => sumarEntrega(entregaActividadesCku(entregablesDelCku(ps, cku), delays), cumplimientoMedido(ps, { rol: "cku", nombre: cku })),
   ));
 }
 
@@ -613,7 +616,7 @@ export interface EntregablePm {
  *  board con TODOS sus items (esPlantillaNueva), así que hay que pasarle los boards completos. */
 export function entregablesPm(projs: ProjItem[]): EntregablePm[] {
   const porBoard = new Map<string, ProjItem[]>();
-  for (const p of projs) {
+  for (const p of sinMedicionPorItem(projs)) {
     const lista = porBoard.get(p.boardId);
     if (lista) lista.push(p); else porBoard.set(p.boardId, [p]);
   }
@@ -733,6 +736,10 @@ export function calcEntregaStatsRaw(reqs: ReqItem[], projs: ProjItem[], ini: Ini
     total++;
     if (x.veredicto === "on-time") onTime++;
   }
+  // Proyectos medidos por item: cada item y subitem con veredicto, sin excusas (ver lib/medicionItem.ts).
+  const porItem = cumplimientoMedidoRaw(projs);
+  total += porItem.total;
+  onTime += porItem.onTime;
 
   // Iniciativas: ya no califican (ver entregaPorFuente).
   void ini;
@@ -858,7 +865,7 @@ type CalidadGroup = { boardId: string; boardName: string; grupo: string; pm: str
  *  calidadUnits() y calidadProjectStatus() para no repetir la lógica de scoping. */
 function groupCalidad(projs: ProjItem[]): Map<string, CalidadGroup> {
   const groups = new Map<string, CalidadGroup>();
-  for (const p of projs) {
+  for (const p of sinMedicionPorItem(projs)) {
     if (!isFase3(p.grupo)) continue;
     const key = projPhaseKey(p.boardId, p.grupo);
     let g = groups.get(key);
@@ -1123,12 +1130,16 @@ function notasReprocesoPorFuente(
     // CKU: cada actividad a cargo suya, de sus entregables de la Fase 3 (plantilla nueva), vale 0 o 100
     // por sus fechas (ver calidadActividadCku); las que aún no se miden no entran, ni las de calidad 0 a las
     // que un Admin les eligió un responsable ≠ CKU (ver calidadActividadCkuResp).
+    // Los proyectos medidos por item (plantilla nueva de la app) aportan su propia nota por item, ver lib/medicionItem.ts.
     proj: cku !== undefined
-      ? entregablesDelCku(projs, cku).flatMap((p) => p.subitems.flatMap((s) => {
-          const c = calidadActividadCkuResp(s, reproceso);
-          return c && !c.excusada ? c.nota : [];
-        }))
-      : calidadUnits(projs).map((u) => calcItemNota(u.id, u.recuperado, reproceso)),
+      ? [
+          ...entregablesDelCku(projs, cku).flatMap((p) => p.subitems.flatMap((s): number[] => {
+            const c = calidadActividadCkuResp(s, reproceso);
+            return c && !c.excusada ? [c.nota] : [];
+          })),
+          ...notasCalidadMedidas(projs, { rol: "cku", nombre: cku }),
+        ]
+      : [...calidadUnits(projs).map((u) => calcItemNota(u.id, u.recuperado, reproceso)), ...notasCalidadMedidas(projs, { rol: "pm" })],
     // Iniciativas: ya no califican en Calidad (desde 2026-11-17); solo se listan como informativas.
     ini: (void ini, [] as number[]),
   };
@@ -1181,8 +1192,10 @@ export function calcReprocesoStatsRaw(reqs: ReqItem[], projs: ProjItem[], reproc
   ];
   void ini; // Iniciativas: ya no califican en Calidad.
   const assigned = units.filter((id) => reproceso[id]?.responsible != null);
-  const total = assigned.length;
-  const limpias = assigned.filter((id) => reproceso[id]?.responsible === "Sin reproceso").length;
+  // Proyectos medidos por item: la nota sale de las fechas (100 o 0), sin asignar nada a mano.
+  const porItem = notasCalidadMedidasRaw(projs);
+  const total = assigned.length + porItem.length;
+  const limpias = assigned.filter((id) => reproceso[id]?.responsible === "Sin reproceso").length + porItem.filter((n) => n === 100).length;
   const conReproceso = total - limpias;
   const pct = total ? Math.round((limpias / total) * 100) : null;
   return { total, limpias, conReproceso, pct };
@@ -1228,6 +1241,9 @@ export interface EntregaRow {
   /** Clave cuya atribución aplica: el propio id, o la de su fase si el entregable no tiene una propia (ver
    *  llaveAtrasoEntregable). Para filtrar/contar por responsable; el dropdown siempre escribe en `id`. */
   atribId: string;
+  /** Medición por item (proyectos de la app con plantilla nueva): el rol al que le cuenta el atraso (null = a tiempo). Sin dropdown de
+   *  responsable: el rol se elige en el tablero del proyecto. */
+  porItem?: { cargo: string | null };
 }
 
 /** Filas de "Cumplimiento de Entrega": una por cada REQ + una por cada ENTREGABLE de la Fase 3 ya evaluado (ver
@@ -1255,6 +1271,19 @@ export function buildEntregaRows(reqs: ReqItem[], projs: ProjItem[], projBoards:
       deadline: e.limite, verdict: x.veredicto,
       fechas: { limite: e.limite, nuevaFecha: e.nuevaFecha, cierre: e.cierre }, porNuevaFecha: x.porNuevaFecha,
       atribId: x.llave,
+    });
+  }
+  // Proyectos de la app medidos por item: cada item y subitem ya cerrado (ver lib/medicionItem.ts).
+  for (const u of unidadesMedidas(projs)) {
+    if (!u.cumplimiento) continue;
+    const { code: projCode, name: projName } = splitBoardName(u.item.boardName);
+    rows.push({
+      id: u.id, source: "Proyecto", tipo: "PM", name: u.nombre,
+      context: `${u.item.boardName} · ${u.item.grupo}`, projCode, projName, fase: u.item.grupo, pm: bpm.get(u.item.boardId) ?? u.item.pm,
+      deadline: u.limite, verdict: u.cumplimiento === "tarde" ? "late" : "on-time",
+      fechas: { limite: u.limite, nuevaFecha: u.nuevaFecha, cierre: u.hecho },
+      porNuevaFecha: u.cumplimiento === "a-tiempo" && !!u.hecho && !!u.limite && u.hecho.getTime() > u.limite.getTime(),
+      atribId: u.id, porItem: { cargo: etiquetaCargo(u.medicion, u.cumplimiento === "tarde") },
     });
   }
   // Iniciativas aprobadas desde el 1-nov: solo informativas, no califican (ver iniInformativa).
@@ -1285,7 +1314,7 @@ export interface LateResponsibleRow {
  *  responsable que le aplica (el suyo o el de su fase, ver llaveAtrasoEntregable). `soloSinExcusar` deja fuera los
  *  excusados (detalle del KPI); sin él salen todos (tarjeta principal del Control Tower). */
 function filasEntregablesAtrasados(projs: ProjItem[], bpm: Map<string, string>, delays: DelayMap, soloSinExcusar: boolean): LateResponsibleRow[] {
-  return entregasEntregablesPm(projs, delays)
+  const deSiempre = entregasEntregablesPm(projs, delays)
     .filter((x) => x.veredicto === "late" && (!soloSinExcusar || !x.excusado))
     .map((x) => {
       const { name: projName } = splitBoardName(x.e.boardName);
@@ -1294,6 +1323,15 @@ function filasEntregablesAtrasados(projs: ProjItem[], bpm: Map<string, string>, 
         responsible: delays[x.llave]?.responsible ?? null,
       };
     });
+  // Medición por item: el responsable es el ROL al que se le cargó el atraso (sin elegir, el PM). Con excusa, un atraso del CKU o del Sponsor sale.
+  const porItem = unidadesMedidas(projs)
+    .filter((u) => u.cumplimiento === "tarde" && (!soloSinExcusar || (u.medicion.atraso ?? "pm") === "pm"))
+    .map((u) => {
+      const { name: projName } = splitBoardName(u.item.boardName);
+      const responsible: DelayResponsible = u.medicion.atraso === "cku" ? "CKU" : u.medicion.atraso === "sponsor" ? "Sponsor" : "PM";
+      return { id: u.id, source: "Proyecto" as const, name: `${projName} · ${u.nombre}`, pm: bpm.get(u.item.boardId) ?? u.item.pm, responsible };
+    });
+  return [...deSiempre, ...porItem];
 }
 
 /** Filas de atraso para el detalle de "Cumplimiento de Entrega": REQ (1 fila c/u)
@@ -1333,6 +1371,9 @@ export function buildLateResponsibleRowsRaw(reqs: ReqItem[], projs: ProjItem[], 
 }
 
 export interface ReprocesoRow {
+  /** Medición por item (proyectos de la app con plantilla nueva): el rol al que le cuenta el atraso (null = calidad 100). Sin dropdown de
+   *  responsable: el rol se elige en el tablero del proyecto. */
+  porItem?: { cargo: string | null };
   id: string;                        // r.id (REQ) / CalidadUnit.id (item de Proyecto) / ini.id (Iniciativa) — atribución "reproceso"
   source: "REQ" | "Proyecto" | "Iniciativa";
   unitKind: "req" | "step" | "ini";
@@ -1450,6 +1491,19 @@ export function buildReprocesoRows(reqs: ReqItem[], projs: ProjItem[], projBoard
       allDone: u.allDone,
     });
   }
+  // Proyectos de la app medidos por item: cada item y subitem ya cerrado vale 100 o 0 por sus fechas (ver lib/medicionItem.ts).
+  for (const u of unidadesMedidas(projs)) {
+    if (u.calidad === null) continue;
+    const { code: projCode, name: projName } = splitBoardName(u.item.boardName);
+    rows.push({
+      id: u.id, source: "Proyecto", unitKind: "step", tipo: "PM", name: u.nombre,
+      context: `${u.item.boardName} · ${u.item.grupo}`, projCode, projName, fase: u.item.grupo, pm: bpm.get(u.item.boardId) ?? u.item.pm,
+      status: (u.sub ?? u.item).status, deadline: u.limite, startDate: u.sub ? u.sub.startDate : u.item.startDate, actualEnd: u.hecho,
+      verdict: u.calidad === 100 ? "clean" : "reproceso", nota: u.calidad,
+      itemsDone: [], totalDone: 0, recuperado: null, cascade: null, pendingAtrasados: [], fueraDeCpm: [], allDone: true,
+      porItem: { cargo: etiquetaCargo(u.medicion, u.calidad === 0) },
+    });
+  }
   // Iniciativas aprobadas desde el 1-nov: SOLO informativas (`informativa`), no cuentan en la nota. Sin CPM ni
   // fecha de aprobación, así que fechas y detalle quedan vacíos; ya están aprobadas (allDone).
   for (const i of iniUnidadesCalidad(ini)) {
@@ -1494,6 +1548,12 @@ export function buildReprocesoRowsRaw(reqs: ReqItem[], projs: ProjItem[], projBo
     const pm = bpm.get(u.boardId) ?? u.pm;
     const { code: projCode } = splitBoardName(u.boardName);
     rows.push({ id: u.id, source: "Proyecto", name: u.name, pm, responsible, projCode });
+  }
+  // Medición por item: el responsable sale de las fechas (100 → «Sin reproceso»; 0 → el rol al que se le cargó el atraso, sin elegir el PM).
+  for (const u of unidadesMedidas(projs)) {
+    if (u.calidad === null) continue;
+    const responsible: DelayResponsible = u.calidad === 100 ? "Sin reproceso" : u.medicion.atraso === "cku" ? "CKU" : u.medicion.atraso === "sponsor" ? "Sponsor" : "PM";
+    rows.push({ id: u.id, source: "Proyecto", name: u.nombre, pm: bpm.get(u.item.boardId) ?? u.item.pm, responsible, projCode: splitBoardName(u.item.boardName).code });
   }
   void ini; // Iniciativas: ya no califican en Calidad.
   return rows;

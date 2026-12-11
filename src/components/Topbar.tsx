@@ -8,6 +8,7 @@ import AsuetosModal from "@/components/AsuetosModal";
 import CalcHabilesModal from "@/components/CalcHabilesModal";
 import Modal from "@/components/Modal";
 import { CambiarPasswordForm } from "@/components/CuentaPantallas";
+import { IndicadorActividad } from "@/components/Actividad";
 
 const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/": { title: "Control Tower", subtitle: "Resumen de portafolios PMO" },
@@ -97,6 +98,8 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
       </div>
 
       <div className="flex items-center gap-2 text-[0.8rem] text-[var(--text-muted)] md:gap-3">
+        {/* «Guardando… → ✓ Guardado / ✕ No se guardó» y «Cargando…» de toda la app (lib/actividad.ts). */}
+        <IndicadorActividad />
         {lastUpdate && (
           <span className="hidden text-[var(--text-muted)] md:inline">{lastUpdate}</span>
         )}

@@ -10,7 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import { mondayFetch } from "@/lib/monday";
-import { enTrozos, getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
+import { enTrozos, getSupabaseAdmin, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
 import { assetsDelHtml, normalizarTextoComentario } from "../dominio/bitacora";
 import { ErrorTablero } from "./errores";
 
@@ -106,7 +106,7 @@ export async function traerBitacoraYArchivos(tableroId: string): Promise<Resulta
     traerItems(t.monday_board_id),
     selectAll<{ id: string; monday_item_id: string | null; parent_id: string | null }>((d, h) =>
       db.from("elementos").select("id, monday_item_id, parent_id").eq("tablero_id", tableroId).not("monday_item_id", "is", null).order("id").range(d, h)),
-    unwrap(await db.from("tablero_columnas").select("id, nivel, monday_column_id").eq("tablero_id", tableroId).eq("tipo", "archivo").is("archivada_at", null)) ?? [],
+    leerFilas(db.from("tablero_columnas").select("id, nivel, monday_column_id").eq("tablero_id", tableroId).eq("tipo", "archivo").is("archivada_at", null)),
     selectAll<{ id: string; monday_update_id: string | null; texto: string }>((d, h) =>
       db.from("elemento_comentarios").select("id, monday_update_id, texto").eq("tablero_id", tableroId).not("monday_update_id", "is", null).order("id").range(d, h)),
     selectAll<{ monday_asset_id: string | null }>((d, h) =>

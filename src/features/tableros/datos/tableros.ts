@@ -1,6 +1,6 @@
 // SOLO SERVIDOR. Tableros en Supabase: listar, crear y leer uno completo.
 
-import { getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
+import { getSupabaseAdmin, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import type { Json, Tables } from "@/types/supabase";
 import {
@@ -18,7 +18,7 @@ import { usuarioTableros } from "./puerta";
 export function aTablero(r: Tables<"tableros">): Tablero {
   return {
     id: r.id, nombre: r.nombre, codigo: r.codigo, categoria: r.categoria, descripcion: r.descripcion,
-    plantillaId: r.plantilla_id, mondayBoardId: r.monday_board_id, sincronizaMonday: r.sincroniza_monday, desdeIniciativa: r.desde_iniciativa, actualizadoAt: r.actualizado_at,
+    plantillaId: r.plantilla_id, mondayBoardId: r.monday_board_id, sincronizaMonday: r.sincroniza_monday, desdeIniciativa: r.desde_iniciativa, fechaInicio: r.fecha_inicio, actualizadoAt: r.actualizado_at,
   };
 }
 
@@ -38,7 +38,7 @@ export function aElemento(r: Tables<"elementos">): Elemento {
   return {
     id: r.id, grupoId: r.grupo_id, parentId: r.parent_id, nombre: r.nombre, orden: r.orden,
     valores: (r.valores && typeof r.valores === "object" && !Array.isArray(r.valores) ? r.valores : {}) as Record<string, unknown>,
-    responsables: r.responsables, mondayItemId: r.monday_item_id, actualizadoAt: r.actualizado_at,
+    responsables: r.responsables, responsableRol: r.responsable_rol, atrasoRol: r.atraso_rol, mondayItemId: r.monday_item_id, actualizadoAt: r.actualizado_at,
   };
 }
 
@@ -83,13 +83,14 @@ export async function leerTableroFila(id: string): Promise<Tablero | null> {
 /** El tablero completo (vigente), con "solo lo mío" ya aplicado. */
 export async function leerTablero(id: string, acceso: Acceso): Promise<TableroCompleto | null> {
   const db = getSupabaseAdmin();
-  const tablero = await leerTableroFila(id);
-  if (!tablero || !puede(acceso.usuario, "ver", tablero, acceso.reglas)) return null;
-  const [grupos, columnas, elementos] = await Promise.all([
-    unwrap(await db.from("tablero_grupos").select("*").eq("tablero_id", id).is("archivado_at", null)) ?? [],
-    unwrap(await db.from("tablero_columnas").select("*").eq("tablero_id", id).is("archivada_at", null)) ?? [],
+  // Las cuatro lecturas salen juntas (una vuelta a la base, no cuatro); si no existe o no lo puede ver, lo demás se descarta.
+  const [tablero, grupos, columnas, elementos] = await Promise.all([
+    leerTableroFila(id),
+    leerFilas(db.from("tablero_grupos").select("*").eq("tablero_id", id).is("archivado_at", null)),
+    leerFilas(db.from("tablero_columnas").select("*").eq("tablero_id", id).is("archivada_at", null)),
     selectAll<Tables<"elementos">>((d, h) => db.from("elementos").select("*").eq("tablero_id", id).is("archivado_at", null).order("id").range(d, h)),
   ]);
+  if (!tablero || !puede(acceso.usuario, "ver", tablero, acceso.reglas)) return null;
   return {
     tablero,
     grupos: grupos.map(aGrupo).sort(porOrden),

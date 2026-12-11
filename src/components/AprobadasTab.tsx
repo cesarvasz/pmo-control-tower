@@ -14,6 +14,7 @@ import { filasAprobadas, pasaFiltroAprobadas, type FilaAprobada, type FiltroApro
 import { hasAction } from "@/lib/permissions";
 import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
 import DatosFaltantesModal from "@/components/DatosFaltantesModal";
+import InicioProyectoModal from "@/components/InicioProyectoModal";
 import MultiSelect, { type MSOption } from "@/components/MultiSelect";
 import { EmptyRow, FilterReset, StatCard } from "@/components/ui";
 import type { IniItem } from "@/types";
@@ -47,6 +48,8 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   const [proyectos, setProyectos] = useState<Record<string, ProyectoIni>>({});
   const [aviso, setAviso] = useState("");
   const [faltantes, setFaltantes] = useState<FilaAprobada | null>(null);
+  /** La iniciativa a la que se le eligió plantilla y todavía no tiene proyecto: espera su fecha de inicio (popup). */
+  const [pendiente, setPendiente] = useState<{ fila: FilaAprobada; plantillaId: string } | null>(null);
 
   useEffect(() => {
     if (!puedeClase) return;
@@ -83,18 +86,24 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   const porClasificar = filas.filter((f) => f.clase === null).length;
   const hayFiltro = filtro !== FILTRO_INICIAL || Object.values(sel).some((v) => v.length > 0);
 
+  // Crear un proyecto no se deshace y necesita su fecha de inicio (de ella sale el CPM): se pide en un popup antes (si ya nació uno de esta iniciativa,
+  // solo se corrige su Clase y no se pregunta nada).
+  const elegirPlantilla = (f: FilaAprobada, plantillaId: string) => {
+    if (guardando || !plantillas?.some((p) => p.id === plantillaId)) return;
+    if (proyectos[f.id]) { void clasificar(f, plantillaId, null); return; }
+    setPendiente({ fila: f, plantillaId });
+  };
+
   // Optimista: la Clase cambia al instante; si el servidor la rechaza, se muestra por qué y se vuelve a cargar lo real.
-  const clasificar = async (f: FilaAprobada, plantillaId: string) => {
+  const clasificar = async (f: FilaAprobada, plantillaId: string, fechaInicio: string | null) => {
     const plantilla = plantillas?.find((p) => p.id === plantillaId);
     if (!plantilla || guardando) return;
-    // Crear un proyecto no se deshace: se confirma antes (si ya nació uno de esta iniciativa, solo se corrige su Clase y no se pregunta).
-    if (!proyectos[f.id] && !confirm(`${f.id} · ${f.nombre}\n\nLa plantilla «${plantilla.nombre}» le asigna la Clase ${plantilla.clase} y, si todavía no tiene proyecto, se crea su tablero de proyecto desde esa plantilla (fuera de Monday).\n\n¿Continuar?`)) return;
     setError(""); setAviso(""); setGuardando(f.id);
     setClaseIni(f.id, plantilla.clase);
     setRecien((r) => new Set(r).add(f.id));
     try {
       const res = await authedFetch("/api/iniciativas/clase", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, plantillaId }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, plantillaId, ...(fechaInicio ? { fechaInicio } : {}) }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string; proyecto?: (ProyectoIni & { creado: boolean }) | null };
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
@@ -177,7 +186,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
                       <div className="flex items-center gap-2">
                         {f.clase && <span className="whitespace-nowrap text-[0.8rem] font-semibold text-[var(--text-secondary)]">Clase {f.clase}</span>}
                         <select
-                          value="" onChange={(e) => void clasificar(f, e.target.value)} disabled={guardando === f.id || !plantillas?.length}
+                          value="" onChange={(e) => elegirPlantilla(f, e.target.value)} disabled={guardando === f.id || !plantillas?.length}
                           aria-label={`Plantilla de ${f.id}`}
                           className="max-w-[240px] rounded-lg border px-2 py-1 text-[0.78rem] font-semibold text-[var(--text-primary)] outline-none focus:border-[var(--accent)] disabled:opacity-60"
                           style={{ borderColor: f.clase ? "var(--border)" : "var(--warn)", background: "var(--bg-base)" }}
@@ -212,6 +221,16 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
         </div>
       )}
 
+      {pendiente && (() => {
+        const p = plantillas?.find((x) => x.id === pendiente.plantillaId);
+        return p ? (
+          <InicioProyectoModal
+            titulo={`${pendiente.fila.id} · ${pendiente.fila.nombre}`} plantilla={p.nombre} clase={p.clase}
+            onCerrar={() => setPendiente(null)}
+            onConfirmar={(fecha) => { const { fila, plantillaId } = pendiente; setPendiente(null); void clasificar(fila, plantillaId, fecha); }}
+          />
+        ) : null;
+      })()}
       {faltantes && (
         <DatosFaltantesModal url={`/api/iniciativas/proyecto?iniId=${encodeURIComponent(faltantes.id)}`} etiqueta={`${faltantes.id} · ${faltantes.nombre}`} puedeAbrirTablero={tieneAccionTableros(me?.permissions, "tableros_ver")} onCerrar={() => setFaltantes(null)} />
       )}

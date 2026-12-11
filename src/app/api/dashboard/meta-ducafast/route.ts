@@ -6,7 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/users";
-import { fetchRoiRows } from "@/lib/roi";
+import { roi003ConCache } from "@/lib/roiConCache";
 import { construirExpedientes } from "@/lib/tramites";
 import { metaDucafastPorMes } from "@/lib/ducafastMesa2";
 import { apiError } from "@/lib/api-errors";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     await requireSession(request.headers.get("authorization"));
-    const { rows } = await fetchRoiRows();
+    const { rows } = await roi003ConCache();
     return NextResponse.json({ meses: metaDucafastPorMes(construirExpedientes(rows)) });
   } catch (err) {
     return apiError(err);

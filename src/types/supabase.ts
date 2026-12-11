@@ -265,6 +265,24 @@ export type Database = {
         }
         Relationships: []
       }
+      cache_externo: {
+        Row: {
+          clave: string
+          datos: Json
+          guardado_at: string
+        }
+        Insert: {
+          clave: string
+          datos: Json
+          guardado_at?: string
+        }
+        Update: {
+          clave?: string
+          datos?: Json
+          guardado_at?: string
+        }
+        Relationships: []
+      }
       categorias_costo: {
         Row: {
           clave: string
@@ -688,6 +706,7 @@ export type Database = {
       elementos: {
         Row: {
           actualizado_at: string
+          atraso_rol: string | null
           archivado_at: string | null
           creado_at: string
           creado_por: string | null
@@ -697,12 +716,14 @@ export type Database = {
           nombre: string
           orden: number
           parent_id: string | null
+          responsable_rol: string | null
           responsables: string[]
           tablero_id: string
           valores: Json
         }
         Insert: {
           actualizado_at?: string
+          atraso_rol?: string | null
           archivado_at?: string | null
           creado_at?: string
           creado_por?: string | null
@@ -712,12 +733,14 @@ export type Database = {
           nombre?: string
           orden?: number
           parent_id?: string | null
+          responsable_rol?: string | null
           responsables?: string[]
           tablero_id: string
           valores?: Json
         }
         Update: {
           actualizado_at?: string
+          atraso_rol?: string | null
           archivado_at?: string | null
           creado_at?: string
           creado_por?: string | null
@@ -727,6 +750,7 @@ export type Database = {
           nombre?: string
           orden?: number
           parent_id?: string | null
+          responsable_rol?: string | null
           responsables?: string[]
           tablero_id?: string
           valores?: Json
@@ -788,6 +812,27 @@ export type Database = {
           ruta?: string
           tamano?: number | null
           tipo_mime?: string | null
+        }
+        Relationships: []
+      }
+      google_chat_contactos: {
+        Row: {
+          actualizado_at: string
+          email: string
+          espacio_dm: string | null
+          usuario: string | null
+        }
+        Insert: {
+          actualizado_at?: string
+          email: string
+          espacio_dm?: string | null
+          usuario?: string | null
+        }
+        Update: {
+          actualizado_at?: string
+          email?: string
+          espacio_dm?: string | null
+          usuario?: string | null
         }
         Relationships: []
       }
@@ -1847,6 +1892,87 @@ export type Database = {
         }
         Relationships: []
       }
+      tablero_solicitudes_fecha: {
+        Row: {
+          aprobadores: Json
+          columna_id: string
+          creado_at: string
+          elemento_id: string
+          estado: string
+          fecha: string
+          fecha_anterior: string | null
+          id: string
+          mensajes_chat: Json
+          motivo_rechazo: string | null
+          razon: string
+          resuelto_at: string | null
+          resuelto_por_email: string | null
+          resuelto_por_nombre: string | null
+          resuelto_via: string | null
+          responsable_id: string | null
+          responsable_nombre: string
+          responsable_rol: string | null
+          sin_sponsor: boolean
+          solicitado_por: string | null
+          solicitado_por_email: string
+          solicitado_por_nombre: string
+          tablero_id: string
+          ultimo_aviso_at: string | null
+        }
+        Insert: {
+          aprobadores?: Json
+          columna_id: string
+          creado_at?: string
+          elemento_id: string
+          estado?: string
+          fecha: string
+          fecha_anterior?: string | null
+          id?: string
+          mensajes_chat?: Json
+          motivo_rechazo?: string | null
+          razon: string
+          resuelto_at?: string | null
+          resuelto_por_email?: string | null
+          resuelto_por_nombre?: string | null
+          resuelto_via?: string | null
+          responsable_id?: string | null
+          responsable_nombre: string
+          responsable_rol?: string | null
+          sin_sponsor?: boolean
+          solicitado_por?: string | null
+          solicitado_por_email: string
+          solicitado_por_nombre: string
+          tablero_id: string
+          ultimo_aviso_at?: string | null
+        }
+        Update: {
+          aprobadores?: Json
+          columna_id?: string
+          creado_at?: string
+          elemento_id?: string
+          estado?: string
+          fecha?: string
+          fecha_anterior?: string | null
+          id?: string
+          mensajes_chat?: Json
+          motivo_rechazo?: string | null
+          razon?: string
+          resuelto_at?: string | null
+          resuelto_por_email?: string | null
+          resuelto_por_nombre?: string | null
+          resuelto_via?: string | null
+          responsable_id?: string | null
+          responsable_nombre?: string
+          responsable_rol?: string | null
+          sin_sponsor?: boolean
+          solicitado_por?: string | null
+          solicitado_por_email?: string
+          solicitado_por_nombre?: string
+          tablero_id?: string
+          ultimo_aviso_at?: string | null
+        }
+        Relationships: []
+      }
       tableros: {
         Row: {
           actualizado_at: string
@@ -1857,6 +1983,7 @@ export type Database = {
           creado_por: string | null
           descripcion: string | null
           desde_iniciativa: string | null
+          fecha_inicio: string | null
           id: string
           monday_board_id: string | null
           nombre: string
@@ -1872,6 +1999,7 @@ export type Database = {
           creado_por?: string | null
           descripcion?: string | null
           desde_iniciativa?: string | null
+          fecha_inicio?: string | null
           id?: string
           monday_board_id?: string | null
           nombre: string
@@ -1887,6 +2015,7 @@ export type Database = {
           creado_por?: string | null
           descripcion?: string | null
           desde_iniciativa?: string | null
+          fecha_inicio?: string | null
           id?: string
           monday_board_id?: string | null
           nombre?: string
@@ -2023,6 +2152,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      tablero_fijar_valores: { Args: { p_cambios: Json }; Returns: number }
       tablero_ids_persona: { Args: { p: Json }; Returns: string[] }
       tablero_recalcular_responsables: {
         Args: { p_tablero: string }

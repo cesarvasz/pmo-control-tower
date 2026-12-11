@@ -220,6 +220,13 @@ function reprocesoResponsibleCell(r: { id: string; unitKind: "req" | "step" | "i
   return <ResponsibleSelect itemId={r.id} kind="reproceso" emptyPenalizes={r.verdict === "reproceso"} readOnly={locked} />;
 }
 
+// Medición por item: sin dropdown. El rol responsable del atraso se elige en el tablero del proyecto (detalle del elemento) o lo aprobó el Sponsor.
+function CargoPorItem({ cargo }: { cargo: string | null }) {
+  return cargo
+    ? <span className="text-[0.74rem] text-[var(--text-secondary)]" title="Responsable del atraso: se elige en el tablero del proyecto (o lo aprobó el Sponsor con la New Limit Date)">Atraso de {cargo}</span>
+    : <span className="text-[var(--text-disabled)]" title="Salió a tiempo">—</span>;
+}
+
 // Fechas de un entregable de Proyecto, en filas: Limit Date, New Limit Date (si tiene) y cierre real.
 function FechasCell({ f }: { f: FechasEntregable }) {
   const linea = (label: string, d: Date | null) => (
@@ -468,6 +475,7 @@ function EntregaTab({ req, proj, projBoards, delays, canEditFilters, ini }: {
                             </td>
                             <td onClick={(e) => e.stopPropagation()}>
                               {r.informativa ? <span className="text-[var(--text-disabled)]" title="No califica">—</span>
+                                : r.porItem ? <CargoPorItem cargo={r.porItem.cargo} />
                                 : <ResponsableCell id={r.id} atribId={r.atribId} kind="delay" penaliza={r.verdict === "late"} map={delays} de="su fase" />}
                             </td>
                           </tr>
@@ -701,7 +709,7 @@ function ReprocesoTab({ ini, req, proj, projBoards, reproceso, canEditFilters }:
                                 : r.nota === 0 ? <Pill tone="bad">✕ {r.nota}%</Pill>
                                 : <Pill tone="warn">⚠ {r.nota}%</Pill>}
                             </td>
-                            <td onClick={(e) => e.stopPropagation()}>{r.informativa ? <span className="text-[var(--text-disabled)]" title="No califica">—</span> : reprocesoResponsibleCell(r, reproceso)}</td>
+                            <td onClick={(e) => e.stopPropagation()}>{r.informativa ? <span className="text-[var(--text-disabled)]" title="No califica">—</span> : r.porItem ? <CargoPorItem cargo={r.porItem.cargo} /> : reprocesoResponsibleCell(r, reproceso)}</td>
                           </tr>
                           {abierta && (
                             <tr>

@@ -1,7 +1,7 @@
 // Costo por CRONOGRAMA (pedido del usuario 2026-12-10). Lógica PURA; la usa calcularTablero.
 //   · La columna manual son las HORAS POR DÍA que dedica el Responsable.
 //   · Horas plan  = horas por día × días hábiles del CPM (inicio → fin, ambos incluidos).
-//   · Costo plan  = Horas plan × costo por hora del rol del Responsable (promedio si hay varios; falta un costo → vacío).
+//   · Costo plan  = Horas plan × costo por hora del rol de CADA Responsable (principal y secundarios SUMAN; falta un costo → vacío).
 //   · Costo       = lo mismo, pero hasta la fecha que realmente rige: la Fecha Done si ya se cerró; si no, la Nueva fecha límite
 //                   (reprogramado); si no, el fin del CPM (= el plan). Si pasa del Costo plan es un SOBRECOSTO (se pinta en rojo).
 //   · Lo que SIGUE ABIERTO (sin Fecha Done y sin Status «hecho») y ya pasó su fin sigue sumando costo hasta HOY (decisión del usuario 2026-12-10).

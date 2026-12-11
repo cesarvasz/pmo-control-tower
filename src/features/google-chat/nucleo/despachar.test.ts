@@ -131,4 +131,15 @@ describe("despachar", () => {
     (b.enviar as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("boom"));
     expect(texto(await despachar(boton("status-card", "ver"), URL_BOT, [a, b]))).toContain("Algo falló de nuestro lado");
   });
+
+  it("botones de tarjetas que el bot mandó por su cuenta: van a su receptor, sin menú ni puedeUsar; cancelar lo atiende el núcleo", async () => {
+    const receptor = { clave: "nueva-fecha", enviar: vi.fn(async (_ctx, accion: string) => ({ recibido: accion })) };
+    expect(await despachar(boton("nueva-fecha", "aprobar"), URL_BOT, [a, b, c], [receptor])).toEqual({ recibido: "aprobar" });
+    expect(receptor.enviar).toHaveBeenCalledWith(expect.objectContaining({ usuario }), "aprobar");
+    expect(texto(await despachar(boton("nueva-fecha", "cancelar"), URL_BOT, [a, b], [receptor]))).toContain("CLOSE_DIALOG");
+    expect(receptor.enviar).toHaveBeenCalledTimes(1);
+    // Su aviso (p. ej. «ya fue aprobada») se le muestra a quien tocó el botón.
+    receptor.enviar.mockRejectedValueOnce(new AvisoChat("Esta solicitud ya está aprobada por Ana."));
+    expect(texto(await despachar(boton("nueva-fecha", "aprobar"), URL_BOT, [a], [receptor]))).toContain("ya está aprobada");
+  });
 });

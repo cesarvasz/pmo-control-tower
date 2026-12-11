@@ -3,10 +3,15 @@
 // Piezas compartidas por las pestañas de Tableros.
 
 import { useCallback, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, type ActividadPeticion } from "@/lib/api";
 
-async function pedir<T>(url: string): Promise<T> {
-  const r = await authedFetch(url);
+/** Cómo cuenta la petición en el aviso de actividad de arriba (lib/actividad.ts). Sin decir nada: según el método. */
+interface OpcionesPeticion {
+  actividad?: ActividadPeticion;
+}
+
+async function pedir<T>(url: string, opciones: OpcionesPeticion = {}): Promise<T> {
+  const r = await authedFetch(url, { actividad: opciones.actividad });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j as { error?: string }).error ?? `Error ${r.status}`);
   return j as T;
@@ -14,38 +19,42 @@ async function pedir<T>(url: string): Promise<T> {
 
 const mensaje = (e: unknown) => (e instanceof Error ? e.message : "Error");
 
-/** GET a una ruta de /api/tableros con la sesión. `recargar` (desde un evento) vuelve a pedirla. */
-export function useCarga<T>(url: string) {
+/** GET a una ruta de /api/tableros con la sesión. `recargar` (desde un evento) vuelve a pedirla.
+ *  `actividad: "silenciosa"` para lo que se consulta solo cada tantos segundos (no hace parpadear la barra de arriba). */
+export function useCarga<T>(url: string, opciones: OpcionesPeticion = {}) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { actividad } = opciones;
 
   useEffect(() => {
     if (!url) return; // "" = todavía no se pide
     let vivo = true;
-    pedir<T>(url)
+    pedir<T>(url, { actividad })
       .then((d) => { if (vivo) { setData(d); setError(null); } })
       .catch((e) => { if (vivo) setError(mensaje(e)); });
     return () => { vivo = false; };
-  }, [url]);
+  }, [url, actividad]);
 
   const recargar = useCallback(async () => {
     try {
-      setData(await pedir<T>(url));
+      setData(await pedir<T>(url, { actividad }));
       setError(null);
     } catch (e) {
       setError(mensaje(e));
     }
-  }, [url]);
+  }, [url, actividad]);
 
   return { data, error, cargando: data === null && error === null, recargar, setData };
 }
 
-/** Envía JSON y devuelve la respuesta; lanza con el mensaje del servidor si falla. */
-export async function enviar<T = unknown>(url: string, method: string, body?: unknown): Promise<T> {
+/** Envía JSON y devuelve la respuesta; lanza con el mensaje del servidor si falla. Un POST que solo LEE (p. ej. pedir el
+ *  enlace de descarga, ver qué cambiaría) va con `actividad: "carga"`, para que no diga «Guardado». */
+export async function enviar<T = unknown>(url: string, method: string, body?: unknown, opciones: OpcionesPeticion = {}): Promise<T> {
   const r = await authedFetch(url, {
     method,
     headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    actividad: opciones.actividad,
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((j as { error?: string }).error ?? `Error ${r.status}`);

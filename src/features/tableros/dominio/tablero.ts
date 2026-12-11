@@ -23,6 +23,8 @@ export interface Tablero {
   sincronizaMonday?: boolean;
   /** Ini ID (IN-161) de la Iniciativa aprobada de la que nació este proyecto; null si no nació de una. Solo estos proyectos nacidos en la app cuentan en las métricas. */
   desdeIniciativa?: string | null;
+  /** Fecha de inicio del proyecto (AAAA-MM-DD). Con ella el CPM se calcula solo desde los «Days» (dominio/cronograma-auto.ts); null = CPM manual. */
+  fechaInicio?: string | null;
   actualizadoAt: string;
 }
 
@@ -58,10 +60,18 @@ export interface Elemento {
   orden: number;
   valores: Record<string, unknown>;
   responsables: string[];
+  /** Responsable por rol («pm» | «cku»): su Responsable es quien tenga ese rol en el proyecto (dominio/roles-proyecto.ts); null = persona normal. */
+  responsableRol?: string | null;
+  /** Rol al que le cuenta el atraso de este elemento en la medición por item («pm» | «cku» | «sponsor»); null = sin elegir (cuenta al PM). */
+  atrasoRol?: string | null;
   /** Item de Monday del que se importó (null si nació en la app). */
   mondayItemId: string | null;
   actualizadoAt: string;
 }
+
+/** ¿Este tablero se mide por item (Cumplimiento y Calidad de cada item y subitem)? Los proyectos que nacieron de una Iniciativa y viven solo en la app (plantilla nueva); los de Monday, no. */
+export const seMidePorItem = (t: { categoria: string; mondayBoardId: string | null; desdeIniciativa?: string | null }): boolean =>
+  t.categoria === "proyecto" && !t.mondayBoardId && !!t.desdeIniciativa;
 
 export interface TableroCompleto {
   tablero: Tablero;

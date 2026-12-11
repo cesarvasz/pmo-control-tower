@@ -54,7 +54,7 @@ export default function IniciativaModal({ tableroId, iniId, onCerrar }: { tabler
     async descargar(archivoId) {
       setFallo(null);
       try {
-        const { url } = await enviar<{ url: string }>(`/api/tableros/tableros/${data.tableroId}`, "POST", { op: "archivo.descargar", archivoId });
+        const { url } = await enviar<{ url: string }>(`/api/tableros/tableros/${data.tableroId}`, "POST", { op: "archivo.descargar", archivoId }, { actividad: "carga" });
         window.open(url, "_blank", "noopener");
       } catch (e) { setFallo(e instanceof Error ? e.message : "No se pudo descargar"); }
     },

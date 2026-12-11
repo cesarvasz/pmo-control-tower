@@ -16,24 +16,29 @@
 
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/users";
-import { fetchRoiRows } from "@/lib/roi";
-import { fetchClonacionRows } from "@/lib/clonacion";
+import { clonacionConCache, roi003ConCache } from "@/lib/roiConCache";
+import { conCache, HORA, MINUTO } from "@/lib/cacheServidor";
 import { calcConfirmacionRoiDetalle, confirmacionRoiPorPm } from "@/lib/dashboard";
 import { apiError } from "@/lib/api-errors";
 
 export const dynamic = "force-dynamic";
 
+/** El resultado es chico (un total y su reparto por PM): se guarda también en Supabase para que la tarjeta del Control Tower
+ *  salga al instante aunque el servidor recién arranque (las filas de ROI solo viven en memoria). Ver lib/cacheServidor. */
+async function calcular() {
+  const [{ rows: roiRows }, { rows: clonacionRows }] = await Promise.all([roi003ConCache(), clonacionConCache()]);
+  // Un solo cálculo: el total del portafolio y su reparto por PM salen del
+  // mismo detalle por tramos (T0 + T1→T3 + T4→T5 = total).
+  const detalle = calcConfirmacionRoiDetalle(roiRows, clonacionRows);
+  return { confirmacionBenefit: detalle.total, porPm: confirmacionRoiPorPm(detalle) };
+}
+
 export async function GET(request: Request) {
   try {
     await requireSession(request.headers.get("authorization"));
-    const [{ rows: roiRows }, { rows: clonacionRows }] = await Promise.all([
-      fetchRoiRows(),
-      fetchClonacionRows(),
-    ]);
-    // Un solo cálculo: el total del portafolio y su reparto por PM salen del
-    // mismo detalle por tramos (T0 + T1→T3 + T4→T5 = total).
-    const detalle = calcConfirmacionRoiDetalle(roiRows, clonacionRows);
-    return NextResponse.json({ confirmacionBenefit: detalle.total, porPm: confirmacionRoiPorPm(detalle) });
+    return NextResponse.json(await conCache({
+      clave: "confirmacion-roi", frescoMs: 5 * MINUTO, vigenteMs: 24 * HORA, persistir: true, traer: calcular,
+    }));
   } catch (err) {
     return apiError(err);
   }

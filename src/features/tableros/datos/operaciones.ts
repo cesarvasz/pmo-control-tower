@@ -18,18 +18,27 @@ import {
   COLORES_GRUPO, errorColumna, FASES_VALOR, limpiarTexto, MAX_NOMBRE, MAX_TITULO, normalizarColumnaNueva, siguienteOrden,
   validarValor, valoresIniciales, vecino, categoriaValida, esDatoDeMonday, textoCelda, MENSAJE_DATO_DE_MONDAY, type Columna, type Elemento, type Tablero,
 } from "../dominio/tablero";
+import { seMidePorItem } from "../dominio/tablero";
 import { tieneAccionTableros } from "../dominio/acciones";
 import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
+import { cambioElPrincipal, conRol } from "../dominio/responsables";
+import { esRolProyecto, planReasignar, rolesDeIniciativa, type PersonasPorRol, type RolProyecto } from "../dominio/roles-proyecto";
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
-import { aColumna, aElemento, aGrupo, aTablero, leerTablero, type Acceso } from "./tableros";
+import { aColumna, aElemento, aGrupo, aTablero, leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
 import { ErrorTablero } from "./errores";
 import { claseDePlantilla, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
 import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantilla";
 import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
+import { recalcularCronograma } from "./cronograma-auto";
+import { cpmAutomatico, esFechaIso, MENSAJE_CPM_AUTOMATICO } from "../dominio/cronograma-auto";
+import { rolesDelProyecto } from "./roles-proyecto";
 import { guardarCostosSoftware } from "./costos-software";
-import { admiteEntregable, eligioEntregable, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH } from "../dominio/pasos-entregable";
+import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, type PasoEntregable } from "../dominio/pasos-entregable";
+import { esRolAtraso, leerSolicitud, MENSAJE_NUEVA_FECHA_CON_APROBACION, nuevaFechaConAprobacion } from "../dominio/nueva-fecha";
+import { fechaValida } from "../dominio/tipos-columna/tipo";
+import { cancelarSolicitud, crearSolicitud, resolverSolicitud } from "./nueva-fecha";
 import { saveClase } from "@/lib/store";
 
 /** Quién hace el cambio: un usuario de la app, o alguien sin cuenta (uid null) por quien actúa el sistema — p. ej. un CKU que
@@ -112,6 +121,10 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown):
   exigir(ctx, "editar_valor", { elemento: e, columna: c });
   noDeMonday(ctx, e, c);
   if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
+  // Con fecha de inicio, el CPM lo calcula la app (Days + orden): no se escribe a mano.
+  if (c.rol === "plan" && ctx.tablero.fechaInicio && cpmAutomatico(ctx.tablero, await columnas(ctx), c)) throw new ErrorTablero(409, MENSAJE_CPM_AUTOMATICO);
+  // La New Limit Date de un proyecto de la app se SOLICITA y solo la escribe la aprobación del Sponsor (datos/nueva-fecha.ts).
+  if (nuevaFechaConAprobacion(ctx.tablero, c)) throw new ErrorTablero(409, MENSAJE_NUEVA_FECHA_CON_APROBACION);
   const valor = validarValor(c, crudo);
   if (valor === undefined) throw new ErrorTablero(400, "Tipo de columna desconocido");
   // El Tipo «Entregable» solo en la fase Launch (un subelemento usa la fase del grupo de su elemento). Si ya lo era, no se rechaza.
@@ -124,6 +137,15 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown):
     p_elemento: e.id, p_columna: c.id, p_valor: valor as Json, p_usuario: ctx.me.uid as string, p_email: ctx.me.email, // null = alguien sin cuenta (la función lo acepta)
   }));
   return valor;
+}
+
+/** Marca el elemento como responsable por ROL y, si ya se sabe quién tiene ese rol, pone a esa persona en el Responsable. Devuelve cuántas personas quedaron. */
+async function marcarRol(ctx: Ctx, e: Elemento, col: Columna, rol: RolProyecto, roles: PersonasPorRol | null): Promise<number> {
+  unwrap(await db().from("elementos").update({ responsable_rol: rol }).eq("id", e.id));
+  const personas = roles?.[rol] ?? [];
+  // Solo el PRINCIPAL sale del rol: los secundarios que ya tenía se conservan.
+  if (personas.length) await escribirValor(ctx, e, col, conRol(e.valores[col.id], personas));
+  return personas.length;
 }
 
 /** Eliminar (archivar) una iniciativa es cosa de un Admin; en los demás tableros rigen los permisos de siempre. */
@@ -233,6 +255,7 @@ async function crearElemento(ctx: Ctx, d: Datos): Promise<{ id: string }> {
     const c = cols.find((x) => x.id === columnaId && x.nivel === nivel);
     if (!c) throw new ErrorTablero(400, "Una de las columnas ya no existe");
     if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
+    if (nuevaFechaConAprobacion(ctx.tablero, c)) throw new ErrorTablero(409, MENSAJE_NUEVA_FECHA_CON_APROBACION);
     exigir(ctx, "editar_valor", { columna: c });
     const v = validarValor(c, bruto);
     if (v === undefined) throw new ErrorTablero(400, "Tipo de columna desconocido");
@@ -291,6 +314,21 @@ const OPERACIONES: OperacionDef[] = [
       if ("codigo" in d) cambios.codigo = limpiarTexto(d.codigo, 30);
       if ("descripcion" in d) cambios.descripcion = limpiarTexto(d.descripcion, 1000);
       unwrap(await db().from("tableros").update({ ...cambios, actualizado_at: ahora() }).eq("id", ctx.tablero.id));
+    },
+  },
+  // Fecha de inicio del proyecto (2026-12-11): con ella el CPM se calcula solo (dominio/cronograma-auto.ts). Cambiarla mueve todo el cronograma.
+  // `fechaInicio: null` la quita: el CPM vuelve a ser manual (conserva las fechas que ya tenía). SOLO un Admin (pedido 2026-12-11; antes, quien podía editar la estructura).
+  {
+    clave: "tablero.fecha_inicio",
+    async ejecutar(ctx, d) {
+      if (!ctx.acceso.usuario.esAdmin) throw new ErrorTablero(403, "Solo un Admin puede cambiar el inicio del proyecto");
+      const nueva = d.fechaInicio === null ? null : d.fechaInicio;
+      if (nueva !== null && !(esFechaIso(nueva) && nueva >= "2020-01-01" && nueva <= "2040-12-31")) throw new ErrorTablero(400, "La fecha de inicio no es válida");
+      if ((ctx.tablero.fechaInicio ?? null) === nueva) return { fechaInicio: nueva };
+      unwrap(await db().from("tableros").update({ fecha_inicio: nueva, actualizado_at: ahora() }).eq("id", ctx.tablero.id));
+      await historial(ctx, null, "fecha_inicio", ctx.tablero.fechaInicio ?? null, nueva);
+      const cambios = await recalcularCronograma(ctx.tablero.id);
+      return { fechaInicio: nueva, cambios };
     },
   },
   // Costos de software del proyecto (popup del Plan Cost, arriba del tablero): se manda la lista completa. Los edita quien puede
@@ -496,9 +534,10 @@ const OPERACIONES: OperacionDef[] = [
       return await crearElemento(ctx, d);
     },
   },
-  // Entregable DE DESARROLLO (solo en tableros creados desde una plantilla): al elegir el Tipo «Entregable» en un item, la pantalla pregunta si es de
-  // desarrollo y, si lo es, llama a esta op, que le agrega los pasos de la plantilla como subelementos (dominio/pasos-entregable.ts). Después se
-  // reordenan y se les agregan otros como a cualquier subelemento. Un item que ya tiene subelementos no se toca.
+  // Pasos de un ENTREGABLE (solo en tableros creados desde una plantilla): al elegir el Tipo «Entregable» en un item, la pantalla pregunta si es de
+  // desarrollo y llama a esta op, que le agrega como subelementos los pasos de la plantilla: los de desarrollo o, con `desarrollo: false`, los de
+  // «Otro» (dominio/pasos-entregable.ts). Después se reordenan y se les agregan otros como a cualquier subelemento. Un item que ya tiene subelementos no se toca.
+  // Si es de desarrollo, además agrega un subelemento con el nombre del entregable bajo cada item de Cierre de `ITEMS_CIERRE_ENTREGABLE` (si el tablero los tiene).
   {
     clave: "entregable.pasos",
     async ejecutar(ctx, d) {
@@ -508,17 +547,53 @@ const OPERACIONES: OperacionDef[] = [
       if (item.parentId) throw new ErrorTablero(400, "Solo un elemento (no un subelemento) puede ser un entregable");
       const existentes = unwrap(await db().from("elementos").select("id").eq("parent_id", item.id).is("archivado_at", null)) ?? [];
       if (existentes.length) throw new ErrorTablero(409, "El entregable ya tiene subelementos");
-      const pasos = await pasosDelTablero(ctx.tablero);
+      // `desarrollo: false` = «Otro» (no es de desarrollo): lleva su propia lista (por defecto, «Lecciones aprendidas con el equipo»).
+      const desarrollo = d.desarrollo !== false;
+      const listas = await pasosDelTablero(ctx.tablero);
+      const pasos = desarrollo ? listas.desarrollo : listas.otro;
+      // La columna «Fase» de los subelementos (lista sin rol; si el tablero no la tiene, los pasos nacen sin fase).
+      const colFase = (await columnas(ctx)).find((c) => c.nivel === "sub" && c.tipo === "dropdown" && !c.rol && c.titulo.trim().toLowerCase() === "fase");
+      const opcionesFase = new Set(((colFase?.config as { opciones?: { id: unknown }[] } | null)?.opciones ?? []).map((o) => String(o.id)));
+      // El Responsable de cada paso: un rol del proyecto (PM, CKU) o una persona fija del Directorio (por su nombre). Sin columna Responsable, nacen sin él.
+      const colResp = (await columnas(ctx)).find((c) => c.nivel === "sub" && c.rol === "responsable" && c.tipo === "persona");
+      const roles = colResp && pasos.some((p) => p.rol) ? await rolesDelProyecto(ctx.tablero).catch(() => null) : null;
+      const directorio = colResp && pasos.some((p) => p.persona && !p.rol) ? await listarPersonasCorto() : [];
+      // Los items del grupo «Cierre» que miden el beneficio de cada entregable de desarrollo (Beneficio confirmado mes 1, Reporte de beneficio): cada uno recibe
+      // un subelemento con el NOMBRE del entregable. Se buscan por nombre; el tablero que no los tenga no recibe nada. Un entregable «Otro» no los usa.
+      let destinosCierre: { item: { id: string }; paso: PasoEntregable }[] = [];
+      if (desarrollo) {
+        const items = unwrap(await db().from("elementos").select("id, nombre").eq("tablero_id", ctx.tablero.id).is("parent_id", null).is("archivado_at", null)) ?? [];
+        destinosCierre = ITEMS_CIERRE_ENTREGABLE.flatMap((paso) => {
+          const destino = items.find((x) => claveNombre(x.nombre) === claveNombre(paso.nombre));
+          return destino ? [{ item: destino, paso }] : [];
+        });
+      }
+      const rolesCierre = colResp && destinosCierre.some((x) => x.paso.rol) && !roles ? await rolesDelProyecto(ctx.tablero).catch(() => null) : roles;
+      const directorioCierre = colResp && destinosCierre.some((x) => x.paso.persona && !x.paso.rol) && !directorio.length ? await listarPersonasCorto() : directorio;
       const creados: string[] = [];
+      // Crea un subelemento bajo `padreId` con su fase y su responsable (rol del proyecto o persona del Directorio).
+      const crearPaso = async (padreId: string, nombre: string, paso: PasoEntregable, rolesDe: PersonasPorRol | null, personasDe: typeof directorio) => {
+        const nuevo = await crearElemento(ctx, { nombre, parentId: padreId }); // de uno en uno: el ID automático sube en orden
+        creados.push(nuevo.id);
+        const hijo = await elemento(ctx, nuevo.id);
+        if (colFase && paso.fase && opcionesFase.has(paso.fase)) await escribirValor(ctx, hijo, colFase, [paso.fase]);
+        if (!colResp) return;
+        if (paso.rol) await marcarRol(ctx, hijo, colResp, paso.rol, rolesDe);
+        else if (paso.persona) {
+          const persona = personasDe.find((x) => x.activo && claveNombre(x.nombre) === claveNombre(paso.persona!));
+          if (persona) await escribirValor(ctx, hijo, colResp, [persona.id]);
+        }
+      };
       try {
-        for (const paso of pasos) creados.push((await crearElemento(ctx, { nombre: paso, parentId: item.id })).id); // de uno en uno: el ID automático sube en orden
+        for (const paso of pasos) await crearPaso(item.id, paso.nombre, paso, roles, directorio);
+        for (const { item: destino, paso } of destinosCierre) await crearPaso(destino.id, item.nombre, paso, rolesCierre, directorioCierre);
       } catch (e) {
         // No dejar el entregable a medias: se archivan los pasos que alcanzaron a crearse y se avisa del error.
         for (const sid of creados) await archivarElemento(ctx, await elemento(ctx, sid)).catch(() => {});
         throw e;
       }
-      await historial(ctx, item.id, "entregable", null, { desarrollo: true, pasos: pasos.length });
-      return { id: item.id, pasos: pasos.length };
+      await historial(ctx, item.id, "entregable", null, { desarrollo, pasos: pasos.length, cierre: destinosCierre.length });
+      return { id: item.id, pasos: pasos.length, cierre: destinosCierre.length };
     },
   },
   // Cambia el lugar de un elemento entre sus hermanos (los subelementos de un item, o los items de un grupo): una posición arriba o abajo.
@@ -597,9 +672,133 @@ const OPERACIONES: OperacionDef[] = [
   {
     clave: "valor.cambiar",
     async ejecutar(ctx, d) {
+      // La operación más usada (cada celda que se edita): el elemento y la columna se leen a la vez (los ids se validan antes).
+      const elementoId = id(d, "elementoId"), columnaId = id(d, "columnaId");
+      const [e, c] = await Promise.all([elemento(ctx, elementoId), columna(ctx, columnaId)]);
+      const valor = await escribirValor(ctx, e, c, d.valor);
+      // Los Days mueven el CPM de este elemento y de los que le siguen.
+      if (c.rol === "dias_plan") await recalcularCronograma(ctx.tablero.id);
+      // Elegir a mano al Responsable de un elemento marcado con un rol lo saca del rol (si no, «Reasignar roles» le pisaría lo que eligieron).
+      // Cambiar solo a los secundarios no lo saca del rol: solo cuenta el principal.
+      if (c.rol === "responsable" && e.responsableRol && cambioElPrincipal(e.valores[c.id], valor)) unwrap(await db().from("elementos").update({ responsable_rol: null }).eq("id", e.id));
+      return { valor };
+    },
+  },
+
+  // New Limit Date con aprobación del Sponsor (2026-12-11): en un proyecto de la app la celda no se escribe; se solicita (fecha, razón,
+  // responsable del atraso) y la escribe la aprobación. Ver datos/nueva-fecha.ts y dominio/nueva-fecha.ts.
+  {
+    clave: "nueva_fecha.solicitar",
+    async ejecutar(ctx, d) {
+      const elementoId = id(d, "elementoId"), columnaId = id(d, "columnaId");
+      const [e, c] = await Promise.all([elemento(ctx, elementoId), columna(ctx, columnaId)]);
+      if (!nuevaFechaConAprobacion(ctx.tablero, c)) throw new ErrorTablero(400, "Esa columna no pide aprobación");
+      if (c.nivel !== (e.parentId ? "sub" : "item")) throw new ErrorTablero(400, "La columna no es de ese nivel");
+      exigir(ctx, "editar_valor", { elemento: e, columna: c });
+      noDeMonday(ctx, e, c);
+      const { datos, errores } = leerSolicitud(d, e.valores[c.id]);
+      if (!datos) throw new ErrorTablero(400, errores.join(" · "));
+      const quien = { email: ctx.me.email, nombre: ctx.me.displayName || ctx.me.email, uid: ctx.me.uid };
+      return await crearSolicitud({ tablero: ctx.tablero, elemento: e, columna: c, datos, quien });
+    },
+  },
+  {
+    clave: "nueva_fecha.cancelar",
+    async ejecutar(ctx, d) {
+      const s = unwrap(await db().from("tablero_solicitudes_fecha").select("elemento_id, columna_id").eq("id", id(d, "solicitudId")).eq("tablero_id", ctx.tablero.id).maybeSingle());
+      if (!s) throw new ErrorTablero(404, "Esa solicitud ya no existe");
+      exigir(ctx, "editar_valor", { elemento: await elemento(ctx, s.elemento_id), columna: await columna(ctx, s.columna_id) });
+      const quien = { email: ctx.me.email, nombre: ctx.me.displayName || ctx.me.email, uid: ctx.me.uid };
+      return { solicitud: await cancelarSolicitud(id(d, "solicitudId"), ctx.tablero.id, quien) };
+    },
+  },
+  {
+    // Aprobar o rechazar desde el popup de la celda (lo mismo que el botón de Chat o la página /aprobaciones): solo un aprobador o un Admin.
+    clave: "nueva_fecha.resolver",
+    async ejecutar(ctx, d) {
+      if (d.decision !== "aprobar" && d.decision !== "rechazar") throw new ErrorTablero(400, "Decisión inválida");
+      const quien = { email: ctx.me.email, nombre: ctx.me.displayName || ctx.me.email, uid: ctx.me.uid, esAdmin: ctx.acceso.usuario.esAdmin };
+      const solicitud = await resolverSolicitud({ id: id(d, "solicitudId"), decision: d.decision, motivo: d.motivo, quien, via: "app", tableroId: ctx.tablero.id });
+      return { solicitud };
+    },
+  },
+
+  // Medición por item (2026-12-11): el rol al que le cuenta el atraso de un item o subitem (PM, CKU o Sponsor; null = sin elegir, cuenta al PM).
+  // Sin New Limit Date lo elige el PM directamente, sin aprobación. Con una New Limit Date en el elemento ya lo fijó la aprobación del Sponsor
+  // (datos/nueva-fecha.ts) y no se cambia aquí.
+  {
+    clave: "elemento.atraso_rol",
+    async ejecutar(ctx, d) {
       const e = await elemento(ctx, id(d, "elementoId"));
-      const c = await columna(ctx, id(d, "columnaId"));
-      return { valor: await escribirValor(ctx, e, c, d.valor) };
+      if (!seMidePorItem(ctx.tablero)) throw new ErrorTablero(400, "Solo los proyectos de la app creados desde una iniciativa se miden por item");
+      const cols = await columnas(ctx);
+      const nivel = e.parentId ? "sub" : "item";
+      const colResp = cols.find((c) => c.nivel === nivel && c.rol === "responsable" && c.tipo === "persona");
+      const colNueva = cols.find((c) => c.nivel === nivel && c.rol === "nueva_fecha_limite");
+      if (!colResp) throw new ErrorTablero(400, "El tablero no tiene una columna Responsable (de personas) en este nivel");
+      exigir(ctx, "editar_valor", { elemento: e, columna: colResp });
+      noDeMonday(ctx, e);
+      if (colNueva && fechaValida(e.valores[colNueva.id])) {
+        throw new ErrorTablero(409, "Este elemento tiene una New Limit Date: su responsable del atraso lo definió la aprobación del Sponsor");
+      }
+      const rol = d.rol === null || d.rol === undefined || d.rol === "" ? null : d.rol;
+      if (rol !== null && !esRolAtraso(rol)) throw new ErrorTablero(400, "Ese rol no existe (PM, CKU o Sponsor)");
+      unwrap(await db().from("elementos").update({ atraso_rol: rol }).eq("id", e.id));
+      await historial(ctx, e.id, "atraso_rol", e.atrasoRol ?? null, rol);
+      await tocarTablero(ctx);
+      return { rol };
+    },
+  },
+
+  // Responsable por ROL (2026-12-11): el elemento queda marcado con el rol («pm» | «cku»; null = quitarlo) y, si el proyecto nació de una iniciativa,
+  // su Responsable pasa a ser la persona de ese rol. Si no hay persona (o el proyecto no tiene iniciativa), queda marcado y se llena con «Reasignar roles».
+  {
+    clave: "elemento.rol_responsable",
+    async ejecutar(ctx, d) {
+      const e = await elemento(ctx, id(d, "elementoId"));
+      const col = (await columnas(ctx)).find((c) => c.nivel === (e.parentId ? "sub" : "item") && c.rol === "responsable" && c.tipo === "persona");
+      if (!col) throw new ErrorTablero(400, "El tablero no tiene una columna Responsable (de personas) en este nivel");
+      exigir(ctx, "editar_valor", { elemento: e, columna: col });
+      noDeMonday(ctx, e, col);
+      const rol = d.rol === null || d.rol === undefined || d.rol === "" ? null : d.rol;
+      if (rol !== null && !esRolProyecto(rol)) throw new ErrorTablero(400, "Ese rol no existe");
+      let asignados: number | null = null;
+      if (rol) {
+        const n = await marcarRol(ctx, e, col, rol, await rolesDelProyecto(ctx.tablero).catch(() => null));
+        asignados = n || null;
+      } else {
+        unwrap(await db().from("elementos").update({ responsable_rol: null }).eq("id", e.id));
+      }
+      await historial(ctx, e.id, "responsable_rol", e.responsableRol ?? null, rol);
+      await tocarTablero(ctx);
+      return { rol, asignados };
+    },
+  },
+  // «Reasignar roles»: pone como Responsable de cada elemento marcado con un rol a la persona que HOY tiene ese rol en la iniciativa del proyecto.
+  // Sin `aplicar` solo cuenta lo que cambiaría (la pantalla lo muestra antes de confirmar).
+  {
+    clave: "proyecto.roles",
+    async ejecutar(ctx, d) {
+      exigir(ctx, "editar_estructura");
+      const roles = await rolesDelProyecto(ctx.tablero);
+      const cols = await columnas(ctx);
+      const colDe = (nivel: "item" | "sub") => cols.find((c) => c.nivel === nivel && c.rol === "responsable" && c.tipo === "persona");
+      const filas = (unwrap(await db().from("elementos").select("*").eq("tablero_id", ctx.tablero.id).not("responsable_rol", "is", null).is("archivado_at", null)) ?? []).map(aElemento);
+      const plan = planReasignar(filas.map((e) => {
+        const col = colDe(e.parentId ? "sub" : "item");
+        return { id: e.id, responsableRol: e.responsableRol ?? null, valorResponsable: col ? e.valores[col.id] : null };
+      }), roles);
+      const aplicar = d.aplicar === true;
+      if (aplicar) {
+        const porId = new Map(filas.map((e) => [e.id, e]));
+        for (const c of plan.cambios) {
+          const e = porId.get(c.elementoId)!;
+          const col = colDe(e.parentId ? "sub" : "item");
+          if (col) await escribirValor(ctx, e, col, c.personas);
+        }
+        if (plan.cambios.length) await historial(ctx, null, "roles_reasignados", null, { elementos: plan.cambios.length });
+      }
+      return { roles, marcados: plan.marcados, cambios: plan.cambios.length, sinPersona: plan.sinPersona, aplicado: aplicar };
     },
   },
 
@@ -701,9 +900,11 @@ const OPERACIONES: OperacionDef[] = [
       let creado = false;
       if (!proyecto && !codigoActual) {
         if (!k.projectId) throw new ErrorTablero(400, "Al tablero de Iniciativas le falta la columna «Project ID» para enlazar el proyecto");
-        const pm = k.pm ? e.valores[k.pm.id] : null;
+        // El proyecto nace con su fecha de inicio: de ella se calcula el CPM (dominio/cronograma-auto.ts).
+        const fechaInicio = d.fechaInicio;
+        if (!esFechaIso(fechaInicio) || fechaInicio < "2020-01-01" || fechaInicio > "2040-12-31") throw new ErrorTablero(400, "Indica la fecha de inicio del proyecto");
         proyecto = await crearProyectoDeIniciativa({
-          me: ctx.me, iniId, nombre: e.nombre, plantillaId, pm: Array.isArray(pm) ? pm.filter((x): x is string => typeof x === "string") : [],
+          me: ctx.me, iniId, nombre: e.nombre, plantillaId, roles: rolesDeIniciativa(k, e), fechaInicio,
           codigosReservados: filas.map((x) => textoCelda(k.projectId!, x.valores[k.projectId!.id])),
         });
         creado = true;
@@ -870,10 +1071,18 @@ export function operacion(clave: unknown): OperacionDef | undefined {
   return OPERACIONES.find((o) => o.clave === clave);
 }
 
+/** Operaciones que pueden mover el CPM calculado (orden, altas y bajas, columnas, plantilla…): después de ellas se recalcula el cronograma. */
+const OPERACIONES_QUE_MUEVEN_EL_CRONOGRAMA = new Set([
+  "elemento.crear", "elemento.reordenar", "elemento.mover", "elemento.archivar", "entregable.pasos", "grupo.mover", "grupo.archivar",
+  "columna.crear", "columna.editar", "columna.archivar", "tablero.plantilla_actualizar",
+]);
+
 export async function ejecutarOperacion(me: Actor, acceso: Acceso, tablero: Tablero, datos: Datos): Promise<unknown> {
   const op = operacion(datos.op);
   if (!op) throw new ErrorTablero(400, "Operación desconocida");
-  return op.ejecutar({ me, acceso, tablero }, datos);
+  const resultado = await op.ejecutar({ me, acceso, tablero }, datos);
+  if (OPERACIONES_QUE_MUEVEN_EL_CRONOGRAMA.has(op.clave)) await recalcularCronograma(tablero.id);
+  return resultado;
 }
 
 export const CLAVES_OPERACIONES = OPERACIONES.map((o) => o.clave);

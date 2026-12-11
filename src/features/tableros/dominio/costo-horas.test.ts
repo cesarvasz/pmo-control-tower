@@ -7,11 +7,11 @@ describe("costoPorHoras", () => {
     expect(costoPorHoras(7.5, [12.5])).toBe(93.75);
     expect(costoPorHoras(0, [25])).toBe(0);
   });
-  it("con varios responsables usa el promedio de sus costos", () => {
-    expect(costoPorHoras(10, [20, 30])).toBe(250);
+  it("con varios responsables (principal y secundarios) cada uno suma su costo por hora", () => {
+    expect(costoPorHoras(10, [20, 30])).toBe(500);
   });
   it("redondea a 2 decimales", () => {
-    expect(costoPorHoras(1, [10, 10, 10.01])).toBe(10);
+    expect(costoPorHoras(1, [10, 10, 10.01])).toBe(30.01);
     expect(costoPorHoras(3, [3.333])).toBe(10);
   });
   it("sin horas, sin responsable o con un rol sin costo queda vacío", () => {
@@ -48,13 +48,13 @@ describe("calcularTablero · columna Costo por horas", () => {
     expect(c.valores.get("a")?.c).toBe(40);
     expect(c.valores.get("s")?.sc).toBe(60);
   });
-  it("varios responsables: promedio; uno sin costo, sin horas o sin responsable: vacío", () => {
+  it("varios responsables: suman; uno sin costo, sin horas o sin responsable: vacío", () => {
     const elementos = [
       el("dos", null, { r: ["ana", "beto"], h: 10 }), el("falta", null, { r: ["ana", "sin"], h: 10 }),
       el("sinHoras", null, { r: ["ana"] }), el("sinResp", null, { h: 5 }),
     ];
     const c = calcularTablero({ columnas, elementos }, { personas });
-    expect(c.valores.get("dos")?.c).toBe(250);
+    expect(c.valores.get("dos")?.c).toBe(500);
     expect(c.valores.get("falta")?.c).toBeNull();
     expect(c.valores.get("sinHoras")?.c).toBeNull();
     expect(c.valores.get("sinResp")?.c).toBeNull();

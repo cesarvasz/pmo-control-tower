@@ -105,3 +105,36 @@ export async function enviarMensaje(espacio: string, texto: string): Promise<voi
 
 /** El espacio de un mensaje: «spaces/AAA/messages/BBB» → «spaces/AAA». */
 export const espacioDe = (mensaje: string) => mensaje.split("/").slice(0, 2).join("/");
+
+/** Un mensaje que escribe el bot por su cuenta (no como respuesta a un evento): texto + tarjetas. */
+export interface MensajeBot { text: string; cardsV2?: { cardId: string; card: Record<string, unknown> }[] }
+
+/** Escribe un mensaje (con tarjetas) en un espacio y devuelve su nombre (spaces/…/messages/…), para poder cambiarlo después. */
+export async function crearMensajeEn(espacio: string, m: MensajeBot): Promise<string> {
+  const r = await llamar(`${encodeURI(espacio)}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(m),
+  });
+  const j = (await r.json().catch(() => ({}))) as { name?: string };
+  if (!j.name) throw new Error("Chat API no devolvió el nombre del mensaje");
+  return j.name;
+}
+
+/** Cambia el texto y las tarjetas de un mensaje que escribió el bot (p. ej. para quitarle los botones cuando ya se resolvió). */
+export async function cambiarMensaje(nombre: string, m: MensajeBot): Promise<void> {
+  await llamar(`${encodeURI(nombre)}?updateMask=text,cardsV2`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: m.text, cardsV2: m.cardsV2 ?? [] }),
+  });
+}
+
+/** El mensaje directo entre el bot y una persona (por su id de Google Chat, «users/123…»; como app no se acepta el correo). null si no
+ *  existe (la persona nunca le ha escrito al bot ni el admin se lo instaló). */
+export async function buscarMensajeDirecto(usuario: string): Promise<string | null> {
+  const r = await fetch(`${API}/spaces:findDirectMessage?name=${encodeURIComponent(usuario)}`, { headers: { Authorization: `Bearer ${await token()}` } });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Chat API findDirectMessage → ${r.status} ${(await r.text().catch(() => "")).slice(0, 200)}`);
+  return ((await r.json().catch(() => ({}))) as { name?: string }).name ?? null;
+}

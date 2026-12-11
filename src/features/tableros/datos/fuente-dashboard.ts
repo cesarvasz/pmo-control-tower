@@ -12,7 +12,7 @@
 // dos lados y se lee una sola vez. Lo de Apps Script y Sheets (calendario, hoja, recordatorios,
 // ROI) no entra: no depende de la fuente y se deja vacío en los dos.
 
-import { getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
+import { getSupabaseAdmin, leer, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
 import { leerBoardsEspejo, leerProjBoardsEspejo, aProjBoardRaw } from "@/lib/mondayMirrorRead";
 import { buildDashboardData } from "@/lib/dashboardData";
 import { listNpsRecords } from "@/lib/surveys";
@@ -21,11 +21,12 @@ import {
 } from "@/lib/store";
 import type { DashboardRaw, MondayItem, ProjBoardRaw } from "@/types";
 import type { Tables } from "@/types/supabase";
-import { nombreBoard, tableroAMondayItems, type PersonaMetricas } from "../dominio/metricas";
+import { nombreBoard, tableroAMondayItems, type OpcionesMedicion, type PersonaMetricas } from "../dominio/metricas";
+import { rolesDelProyecto } from "./roles-proyecto";
 import {
   compararDashboard, completarDatosDeEscritura, personasAHrItems, soloLoDeMonday, type DatosDeEscritura, type ResultadoParidadDashboard,
 } from "../dominio/dashboard";
-import type { TableroCompleto } from "../dominio/tablero";
+import { seMidePorItem, type TableroCompleto } from "../dominio/tablero";
 import { claveNombre } from "../dominio/personas";
 import { leerExtras, leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
 import { directorioCortado } from "./personas";
@@ -71,7 +72,7 @@ async function leerHrItems(): Promise<MondayItem[]> {
   const db = getSupabaseAdmin();
   const [personas, rh] = await Promise.all([
     selectAll<Tables<"personas">>((d, h) => db.from("personas").select("*").order("id").range(d, h)),
-    unwrap(await db.from("monday_boards").select("columnas").eq("tipo", "rh").eq("activo", true).limit(1).maybeSingle()),
+    leer(db.from("monday_boards").select("columnas").eq("tipo", "rh").eq("activo", true).limit(1).maybeSingle()),
   ]);
   return personasAHrItems(personas.map((p) => ({
     id: p.id, nombre: p.nombre, email: p.email, grupo: p.grupo, rol: p.rol, tld: p.tld,
@@ -99,8 +100,20 @@ async function itemsDeTablero(
   if (!completo) return null;
   // Durante la convivencia solo cuenta lo que viene de Monday (ver soloLoDeMonday); tras el corte, todo.
   const t = paraLaApp ? soloLoDeMonday(completo) : completo;
-  const extras = await leerExtras(t, ACCESO_SISTEMA);
-  return { t, items: tableroAMondayItems(t, mapaPersonas, { ligados: extras.ligados, archivos: extras.archivos.map((a) => ({ ...a })) }) };
+  const [extras, medicion] = await Promise.all([leerExtras(t, ACCESO_SISTEMA), medicionDeProyecto(t, mapaPersonas)]);
+  return { t, items: tableroAMondayItems(t, mapaPersonas, { ligados: extras.ligados, archivos: extras.archivos.map((a) => ({ ...a })) }, medicion) };
+}
+
+/**
+ * Un proyecto que nació de una Iniciativa y vive solo en la app (plantilla nueva) se mide por item (lib/medicionItem.ts): Cumplimiento y Calidad
+ * de cada item y subitem. Devuelve los CKU del proyecto (a ellos les cuenta lo que se carga al rol CKU); sin CKU, lista vacía. Los demás
+ * tableros (los de Monday, Iniciativas, PML…) devuelven undefined y se miden como siempre.
+ */
+async function medicionDeProyecto(t: TableroCompleto, mapaPersonas: Map<string, PersonaMetricas>): Promise<OpcionesMedicion | undefined> {
+  const { tablero } = t;
+  if (!seMidePorItem(tablero)) return undefined;
+  const roles = await rolesDelProyecto(tablero).catch(() => null);
+  return { ckus: (roles?.cku ?? []).map((id) => mapaPersonas.get(id)?.nombre ?? "").filter(Boolean) };
 }
 
 /**
@@ -111,8 +124,8 @@ async function itemsDeTablero(
 export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "hrItems">>> {
   const db = getSupabaseAdmin();
   const [filas, dirCortado] = await Promise.all([
-    unwrap(await db.from("tableros").select("id, categoria").is("archivado_at", null)
-      .not("monday_board_id", "is", null).eq("sincroniza_monday", false).in("categoria", ["iniciativas", "estrategia"])) ?? [],
+    leerFilas(db.from("tableros").select("id, categoria").is("archivado_at", null)
+      .not("monday_board_id", "is", null).eq("sincroniza_monday", false).in("categoria", ["iniciativas", "estrategia"])),
     directorioCortado(),
   ]);
   // El Directorio RH cortado: las personas salen de la app (tabla personas, con la forma del board de Monday).
@@ -148,11 +161,11 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   const { soloProyecto, paraLaApp = false } = opciones;
   const db = getSupabaseAdmin();
   const [todas, personasCorto, hrItems, ordenCarpeta] = await Promise.all([
-    unwrap(await db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, desde_iniciativa").is("archivado_at", null)
-      .in("categoria", ["estrategia", "iniciativas", "pml", "proyecto"])) ?? [],
+    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, desde_iniciativa").is("archivado_at", null)
+      .in("categoria", ["estrategia", "iniciativas", "pml", "proyecto"])),
     listarPersonasCorto(),
     leerHrItems(),
-    unwrap(await db.from("monday_boards").select("id, orden").eq("tipo", "proj")) ?? [],
+    leerFilas(db.from("monday_boards").select("id, orden").eq("tipo", "proj")),
   ]);
   const mapaPersonas = new Map<string, PersonaMetricas>(personasCorto.map((p) => [p.id, p]));
   const idBoard = (f: { id: string; monday_board_id: string | null }) => f.monday_board_id ?? f.id;

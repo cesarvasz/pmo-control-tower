@@ -660,7 +660,7 @@ el Apps Script de recordatorios (`.gs` nuevo + `APP_URL` / `APP_SECRET`).
 
 ## 15. Directorio como parte de la app y corte del Directorio RH de Monday (2026-11-23)
 
-- **Página «Directorio»** (`/directorio`, `registry.ts`): la pestaña Directorio fuera de `/tableros`. Verla: la página (o Tableros);
+- **Página «Directorio»** (`/directorio`, `registry.ts`): la pestaña Directorio fuera de `/tableros` (2026-12-10: se quitó del registro de pestañas; el Directorio solo se cambia en la página). Verla: la página (o Tableros);
   cambiarla: `directorio_administrar` (Admin). Puerta `exigirVerDirectorio`.
 - **Corte** = `monday_boards.cortado_at` del board RH (migración `20261123170000_monday_boards_corte`). Cortado: la sincronización se salta
   el paso «directorio», «Importar del Directorio RH» responde 409, y el Admin edita en la app nombre, correo, grupo, rol, TLD, horas al mes
@@ -716,3 +716,119 @@ Pedido del usuario: el costo sale de los **días hábiles del CPM**. Lógica en 
 - **«Vaciar»** en toda celda de lista (dropdown, p. ej. Type) y de persona (p. ej. Responsible), como ya tenía el Status: deja la celda en blanco. **Hrs. Day** (rol `horas_dia`) se muestra centrado; los demás números, a la derecha.
 - **Resumen en la fila de la barra:** Plan Cost, Final Cost (cifras compactas; el desglose va en el tooltip) y el botón de alertas (más pequeño) van a la derecha de la misma fila que Tabla/Gantt, + Grupo, + Columna, Columnas y Buscar.
 - **Tipo por fase:** «Entregable» solo en la fase Launch (grupo con fase L); en las demás fases la lista Tipo ofrece solo Hito y Actividad (un subelemento usa la fase del grupo de su elemento; un grupo sin fase no se restringe). En la pantalla, `columnaTipoSegunFase` (`dominio/pasos-entregable.ts`) quita la opción (salvo que el elemento ya la tenga); el servidor lo rechaza en `escribirValor` (400).
+
+### Plantilla Clase A: grupos V, A y «Entregables»; las fases L/O/R van en la columna «Fase» de los subitems (2026-12-10)
+
+- **Estructura** (plantilla «Clase A: Estratégico», v23): solo tres grupos: **V | Valuación**, **A | Aprobación** y **Entregables** (el antiguo L | Launch renombrado; conserva la fase de grupo L para que «Entregable» siga valiendo en Tipo y el emparejamiento de grupos). Ahí se agregan los items (cada entregable); sus subitems llevan la columna **«Fase»** (Lista de una opción, solo nivel subelemento, sin rol todavía): L · Launch, O · Operación (Implementación) o R · Resultado | Beneficio. De ahí se empezará a medir por fase. Los grupos O y R desaparecen: sus elementos estándar (Capacitación, HyperCare, Traslado, Lecciones, Beneficio, Reporte, Cierre OP) quedan como subitems de «Entregable 1» con Fase O/R; «Entregable 2» queda vacío.
+- **PM-024** se acomodó con un script único (respaldos en el scratchpad de la sesión): el grupo L se reactivó y se renombró «Entregables»; «E1: Desarrollo» es el item y de él cuelgan sus 6 pasos (Fase L) y los 7 elementos que estaban en O y R (Fase O/R, valores pasados a columnas de subelemento). Se **archivaron** (nada se borró): los grupos O y R, el subitem «E1: Desarrollo» que colgaba de Capacitación (un subelemento no puede tener subelementos) y los marcadores «Entregable 1/2» y «HITO Traslado…» que «Actualizar a la plantilla» agregó como subitems.
+- **Pendiente:** las métricas que miran los grupos L/O/R o los subitems de la Fase 3 no leen aún esta estructura (próxima etapa); las plantillas B y C no cambiaron; la columna «Fase» aún sin rol.
+
+### Pasos del entregable «Otro» (2026-12-10)
+
+Al elegir el Tipo «Entregable» el popup sigue preguntando «De desarrollo» u «Otro». **Otro** ya no queda vacío: recibe su propia lista de pasos, por defecto solo **«Lecciones aprendidas con el equipo»** (`PASOS_OTRO_BASE`). Igual que la de desarrollo, vive en la plantilla (`definicion.pasosEntregableOtro`, sin la clave rige la base; lista vacía = sin pasos) y se edita por clase en Plantillas → Estructura (segunda tarjeta de pasos). La op `entregable.pasos` recibe `desarrollo: false` para usarla; `guardarComoPlantilla` conserva ambas listas. Las plantillas A, B y C no tienen lista propia: las tres usan la base.
+
+## Pasos de desarrollo con fase: Launch + Operación + Resultado (2026-12-11)
+
+Al elegir «De desarrollo» en el popup del Tipo «Entregable», el entregable recibe **13 subelementos** por defecto (antes 6): los 6 pasos de Launch y las 7 actividades estándar de Operación y Resultado
+(Capacitación a Mesa de Ayuda, HyperCare, Traslado del soporte, Lecciones aprendidas; Beneficio confirmado mes 1, Reporte de beneficio, Cierre del entregable).
+
+- Cada paso es `{ nombre, fase? }` (`PasoEntregable`, `dominio/pasos-entregable.ts`). Al crearse, la op `entregable.pasos` llena la columna «Fase» del subelemento
+  (lista sin rol llamada «Fase» en el nivel sub, con opciones L/O/R) con la fase del paso; si el tablero no tiene esa columna, el subelemento nace sin fase.
+  Los 6 de Launch nacen con **L** (decisión propuesta; antes no se llenaba); los 4 de Operación con **O**; los 3 de Resultado con **R**.
+- Las listas guardadas antes como texto solo (`["Paso 1", …]`) se siguen leyendo: `limpiarPasos` acepta texto o `{ nombre, fase }`; esos pasos nacen sin fase.
+- Se editan por plantilla en Tableros → Plantillas → Estructura: cada paso tiene su selector de fase. «Restaurar los de origen» devuelve los 13 (o el único de «Otro», con fase O).
+- «Otro» sigue con «Lecciones aprendidas con el equipo» (ahora con fase O).
+
+### Beneficio y Reporte pasan al grupo «Cierre» (2026-12-11, pedido del usuario)
+
+«Beneficio confirmado mes 1 (real vs BC)» y «Reporte de beneficio a GG / Sponsor» **ya no son pasos del entregable de desarrollo** (la lista base quedó en **11**: 6 de Launch y 5 de Operación/Resultado).
+Son **items del grupo «Cierre»** de la plantilla Clase A (v28, migración `20261211220000_items_cierre_beneficio.sql`; también se quitaron de los subitems de «Entregable 1»). Al crear un entregable
+**de desarrollo** (op `entregable.pasos`), la app agrega un **subitem con el nombre del entregable** bajo cada uno de esos items, para medir el beneficio de cada entregable como subitems de esa fase.
+
+- Los items se buscan **por nombre** (sin tildes ni mayúsculas) entre los items del tablero (`ITEMS_CIERRE_ENTREGABLE`, `dominio/pasos-entregable.ts`); un tablero que no los tiene (otras plantillas, o uno viejo sin «Actualizar a la plantilla») no recibe nada. «Otro» no los usa.
+- Responsable del subitem: el de «Beneficio» = César Vásquez; el de «Reporte» = rol PM (igual que antes). El item «Reporte» de la plantilla lleva el rol PM; «Beneficio» sin responsable en el item.
+- Los items nuevos no traen **Days**: el subitem tampoco, así que salen en las alertas «Sin “Days”» y el CPM de Cierre espera esos días.
+- Los entregables que ya existían **no** se migran solos: conservan sus 13 pasos viejos.
+
+### Selector «Fase» del encabezado de cada grupo: quitado (2026-12-11, pedido del usuario)
+
+El dropdown «Fase L ▾» junto al nombre de cada grupo en el tablero, y el «Fase VALOR» de Plantillas → Estructura → Grupos, **se quitaron de la pantalla** (las fases se manejan ahora de otra forma).
+El dato `grupo.fase` **sigue guardado** y la regla «Entregable solo en Launch» lo sigue leyendo; solo ya no se ve ni se cambia desde la pantalla (la op `grupo.editar` aún acepta `fase`).
+
+**La columna «Fase» de los SUBITEMS (L · O · R) sigue.** El mismo día se quitó por un malentendido (migración `20261211230000_quitar_columna_fase.sql`) y se restauró (`20261211240000_restaurar_columna_fase.sql`): las columnas archivadas de PM-024 y PM-025 se desarchivaron y las plantillas (Clase A v30 y la de prueba) la recuperaron, con los valores de fase de los subitems de «Entregable 1». El selector de fase de cada paso en Plantillas → Estructura también sigue.
+
+## Plantilla Clase A: grupo «Cierre» (2026-12-11)
+
+La plantilla «Clase A: Estratégico» (v25) tiene un cuarto y último grupo, **Cierre**, en verde (`#00c875`), con un item: **«Cierre OP del proyecto»**. El grupo no lleva fase VALOR (decisión propuesta: no se inventó una medición para él);
+por eso la regla «Entregable solo en Launch» no lo restringe (un grupo sin fase no se limita). PM-024 lo recibió con «Actualizar a la plantilla». Respaldo de la versión anterior de la plantilla (v24) en el scratchpad de la sesión.
+
+## Responsable por rol: PM / CKU (2026-12-11)
+
+Un elemento (item o subelemento) de un **proyecto** puede tener como responsable a «quien tenga el rol PM o CKU» en vez de una persona fija.
+
+- **Marca:** `elementos.responsable_rol` (`'pm' | 'cku'`, null = persona normal; migración `20261211120000_elementos_responsable_rol.sql`). La columna Responsable sigue guardando a la persona
+  (así sale su nombre y «solo lo mío» funciona igual); la marca solo dice de qué rol viene. Lógica pura en `dominio/roles-proyecto.ts`.
+- **Cómo se marca:** en un proyecto, junto a la celda Responsable aparece un botón (⚑, o «PM»/«CKU» si ya tiene rol). Elegir un rol lo marca y, si el proyecto nació de una iniciativa,
+  pone de una vez a esa persona (op `elemento.rol_responsable`). Elegir a una persona a mano en la celda lo saca del rol (así «Reasignar roles» no le pisa lo elegido).
+- **En la plantilla:** la marca viaja en la definición (`ElementoDef.responsableRol`): «Guardar como plantilla» (con elementos) la conserva; «Actualizar a la plantilla» la copia a los elementos nuevos.
+  Al crear el proyecto desde una iniciativa (Calidad y Cumplimiento → Aprobadas), el Responsable de cada elemento marcado es el PM o el CKU de la iniciativa. Un rol sin persona (p. ej. iniciativa sin CKU)
+  deja el Responsable vacío: no se le pone el PM en su lugar.
+- **Si cambia el PM o el CKU:** Administrar → **Reasignar roles** (op `proyecto.roles`, solo proyectos nacidos de una iniciativa). Muestra quién es cada rol HOY en la iniciativa, cuántos elementos
+  cambian y, al confirmar, los reasigna (queda en el historial de cada elemento). Lo marcado con un rol que ya tiene a la persona correcta no se toca.
+- **Sponsor no es un rol de este tipo:** en Iniciativas es un espejo (dato del directorio del CKU), no una persona elegida. PKU es una casilla.
+- **La banderita** no cambia de texto (el nombre de un rol se confundiría con el de una persona): con rol se pinta de color y el menú marca con ✓ cuál está elegido.
+- **Responsable de cada paso del entregable (2026-12-11):** un paso (`PasoEntregable`) puede traer `rol` («pm» | «cku») o `persona` (nombre en el Directorio, sin importar tildes; si ya no existe, el paso nace sin responsable).
+  Con `rol`, el subelemento nace marcado como responsable por rol y con la persona de ese rol si el proyecto nació de una iniciativa; con `persona`, con esa persona. En la lista base:
+  «Beneficio confirmado mes 1 (real vs BC)» → César Vásquez; son del PM del proyecto «Capacitación a Mesa de Ayuda / RtB (Plan de Capacitación)», «Traslado del soporte a Mesa de Ayuda / RtB» (antes llevaba «HITO» en el nombre), «Lecciones aprendidas con el equipo» (también en «Otro»), «Reporte de beneficio a GG / Sponsor» y «Cierre del entregable». Se editan por paso en Plantillas → Estructura (selector «Sin responsable / Rol: PM / Rol: CKU / persona»).
+
+### Responsable principal y secundarios, anchos y «Days» (2026-12-11; la columna se llamó «Días para completar» hasta ese mismo día)
+
+- **Responsable con secundarios** (`dominio/responsables.ts`, + tests): la columna Responsable (rol `responsable`, tipo persona con «Permitir varias personas») guarda una **lista ordenada**: la primera persona es el **principal** y las demás son **secundarias**. No hay campo nuevo ni migración. En la celda se ve **solo el principal** (el texto flotante lista a los secundarios); al hacer clic, el popup tiene la sección **Principal** (una persona; elegir otra la reemplaza y la saca de los secundarios) y **Secundarios** (casillas; solo sale cuando hay principal). «Vaciar» del Principal deja la celda en blanco. Si la columna no permite varias personas, se comporta como antes (una sola). Clase A v26 y PM-024 ya traen el Responsible (item y subelemento) con varias personas.
+- **Costo con varias personas** (regla propuesta, 2026-12-11): cada persona, principal o secundaria, trabaja las mismas horas por día y **cobra su costo por hora**: el costo es horas × la SUMA de los costos por hora de todas (antes era el promedio). Si a alguna le falta el costo por hora de su rol, el costo queda vacío (como antes). Aplica a Plan Cost, Final Cost y al «Costo por horas» de B y C (`costoPorHoras`).
+- **Responsable por rol**: el rol (PM / CKU) solo llena al **principal**; los secundarios se conservan al asignar y al «Reasignar roles» (`conRol`, `planReasignar`). Elegir a mano otro **principal** saca al elemento del rol; cambiar solo los secundarios no.
+- **Anchos sin scroll horizontal** (`anchoDe` en `TableroVista.tsx`; ajustado el mismo día): cada columna de datos tiene el ancho justo para leerse, por rol (Responsable 160 px, Horas por día 72, Days 96) o por tipo (fecha 92, Status 96, CPM 118…); el nombre ocupa el 17 % y lo que sobre se reparte entre todas en la misma proporción. El ancho mínimo de la tabla es la suma de esos anchos (≈1300 px con las columnas de Clase A): solo una pantalla más angosta desplaza. Los títulos se parten en varias líneas si no caben. Un `ancho` guardado en la columna manda sobre esto.
+- **«Days»** (antes «Días para completar»; el nombre cambió el 2026-12-11 por pedido del usuario, en la etiqueta del rol, los textos y los títulos de las columnas y plantillas ya creadas: migración `20261211210000_columna_days.sql`; la lógica sigue leyendo el rol `dias_plan`, no el título) (rol `dias_plan`, tipo **número** que se captura; el mismo día fue un tipo calculado `dias_plan` que ya no existe: la migración pasó sus columnas a número): los días hábiles (lunes a viernes sin asuetos, `diasHabiles`) que dura el elemento. Va justo después del CPM, a nivel item y subelemento. Un **item con subelementos** no lleva días propios: muestra los días hábiles de **su** CPM (celda derivada, de solo lectura). Los tableros viejos la reciben con «Actualizar a la plantilla».
+
+### CPM automático desde la fecha de inicio (2026-12-11)
+
+Pedido del usuario: el CPM de la Fase 1, la Fase 2 y Launch se calcula solo, en cadena, a partir de una **fecha de inicio** del proyecto y de los **Days** de cada elemento. Lógica pura en `dominio/cronograma-auto.ts` (+ tests); la guarda `datos/cronograma-auto.ts` (`recalcularCronograma`).
+
+- **Fecha de inicio** (`tableros.fecha_inicio`, migración `20261211150000_cpm_automatico.sql`): se **pide al asignar la Clase** en Calidad y Cumplimiento → Aprobadas (popup `InicioProyectoModal`; `POST /api/iniciativas/clase` recibe `fechaInicio`, obligatoria si se va a **crear** el proyecto; si el proyecto ya existe solo se corrige la Clase y no se pregunta). Después se cambia con el ✎ de «Inicio del proyecto» (arriba a la derecha del tablero; op `tablero.fecha_inicio`, **solo un Admin** desde 2026-12-11: el ✎ no aparece para los demás y el servidor responde 403). «Quitar la fecha» devuelve el CPM a manual y conserva las fechas. Un tablero sin fecha de inicio (todos los demás) no cambia en nada.
+- **La cadena**: las **hojas** son los items sin subelementos y, en un item con subelementos, cada subelemento. Van en UNA sola línea en el orden del tablero (grupos, items, subelementos): la primera arranca en la fecha de inicio (o el primer día hábil después si cae en fin de semana o asueto); cada una siguiente arranca el **día hábil siguiente** al fin de la anterior; el fin = inicio + sus Days, **inicio y fin incluidos** (1 día = empieza y termina el mismo día; es el mismo conteo de `diasHabiles`). Incluye los grupos V, A, Entregables y Cierre; el Entregable 2 arranca tras el 1 y el Cierre tras el último (decisión del usuario: en secuencia, no en paralelo).
+- **Item con subelementos** (Launch): su CPM es el **mínimo de los inicios y el máximo de los fines** de sus subelementos; los Días se capturan en los subelementos.
+- **Sin Days** (vacío, 0, negativo o decimal): esa hoja **no tiene CPM** (se limpia), sale en las **alertas** del tablero («Sin “Days”…») y la cadena **sigue desde el último fin calculado** (decisión del usuario).
+- **CPM de solo lectura** donde hay cálculo (el tablero tiene fecha de inicio y la columna Días en ese nivel): la celda no se edita y el servidor lo rechaza (409). Para moverlo se cambian los Días, el orden o la fecha de inicio (decisión del usuario).
+- **Se guarda, no se calcula al leer**: `recalcularCronograma` escribe los CPM en `elementos.valores` (RPC `tablero_fijar_valores`: toca solo esa llave del jsonb y no deja historial), así el Gantt, el costo y las métricas leen el CPM de siempre. Se recalcula tras cambiar los Días y tras las ops que lo pueden mover (alta, baja, mover y reordenar elementos, mover o archivar grupos, columnas, pasos del entregable, «Actualizar a la plantilla», fecha de inicio) y al crear el proyecto. Solo escribe lo que cambió. Cambiar de posición un subelemento recalcula su fecha con base en el anterior.
+- **No mira fechas reales**: Done Date / New Limit Date no mueven la cadena (es el plan); sí cambian el Final Cost como siempre.
+- **PM-024** sigue sin fecha de inicio (su CPM es el manual de antes); se le sembraron los Días del Kick Off. Con el ✎ se le pone fecha y se recalcula. Prueba: `datos/cronograma-auto.integration.test.ts` (`TABLEROS_IT=1`).
+
+### New Limit Date con aprobación del Sponsor (2026-12-11)
+
+Pedido del usuario: llenar la «New Limit Date» pide una **razón** y un **responsable**, y la fecha solo entra en vigor si el **Sponsor** la aprueba (de preferencia por Google Chat). Lógica pura en `dominio/nueva-fecha.ts` (+ tests); servidor en `datos/nueva-fecha.ts`; Chat en `features/google-chat/flujos/nueva-fecha/` (ver `docs/google-chat.md`). Tablas `tablero_solicitudes_fecha` y `google_chat_contactos` (migración `20261211180000_solicitudes_nueva_fecha.sql`).
+
+- **Dónde aplica:** la columna con rol `nueva_fecha_limite` de los tableros «proyecto» que **viven en la app** (`sincroniza_monday = false`; hoy PM-024 y los que nazcan de Aprobadas). Los proyectos que se sincronizan con Monday siguen igual (la fecha se escribe en Monday).
+- **La celda no se edita:** muestra la New Limit Date vigente (la aprobada) con ⏳ si hay una pendiente o ✖ si lo último se rechazó. Al hacer clic abre el popup: pedir una fecha (fecha + **razón**, mínimo 15 caracteres + **responsable del atraso**), ver la pendiente (a quién le llegó por Chat), cancelarla, aprobar o rechazar si quien mira es aprobador o Admin, y el historial. Escribirla directo (`valor.cambiar` o en el alta) da 409.
+- **Responsable del atraso = un ROL** (cambio del 2026-12-11, decisiones del usuario): el PM elige **PM, CKU o Sponsor** (`ROLES_ATRASO`) y el popup muestra de una vez el rol con su nombre («CKU · Ana López»: quién lo tiene hoy en la iniciativa; PM y CKU salen de la iniciativa, el Sponsor de su Estrategia; varios nombres se unen con «y»). La solicitud guarda el rol (`responsable_rol`, migración `20261211250000_solicitud_fecha_responsable_rol.sql`) y el nombre de ese momento (`responsable_nombre`); un rol sin persona se acepta y queda solo el rol. Las solicitudes de antes (persona) siguen mostrando esa persona. **La aprobación del Sponsor incluye al responsable elegido.** Chat y /aprobaciones muestran «Responsable: CKU · Ana López».
+- **Efecto en las métricas (construido, 2026-12-11):** el responsable por rol **le cuenta a ese rol** (al CKU en /players, al PM en el suyo). Al aprobarse, la aprobación también escribe ese rol en el elemento (`elementos.atraso_rol`); ver «Medición por item» abajo.
+- **Pendiente no cuenta** (decisión del usuario): mientras espera, métricas, costo y Calidad siguen con la fecha anterior. **Rechazada** (motivo obligatorio): se descarta, el PM recibe el motivo por Chat y puede pedir otra. **Aprobada**: se escribe en la celda con historial a nombre de quien aprobó. Pedir otra mientras hay una pendiente **cancela** la anterior (propuesta mía).
+- **Quién aprueba:** los **Sponsors del proyecto** = la columna Sponsor de la Estrategia ligada a la iniciativa de la que nació (el espejo «Sponsor» del tablero de Iniciativas); si son varios, basta uno (propuesta mía). **Un Admin puede aprobar o rechazar en su lugar**; un proyecto **sin Sponsor** le manda la solicitud a los Admins (decisión del usuario). Si dos tocan a la vez, gana el primero.
+- **Cómo se aprueba:** tarjeta de Google Chat en el mensaje directo del Sponsor (Aprobar / Rechazar con motivo / Abrir en la app) y, de respaldo, la página **`/aprobaciones`** (no está en el menú ni en /roles: cualquier cuenta con rol entra y ve solo lo suyo; un Admin, todo) o el popup de la celda. Recordatorio diario por Chat (L–V 9:00) de lo que lleva más de un día pendiente.
+- **Límite de Chat:** el bot solo le puede escribir a quien ya le escribió alguna vez (o a quien el admin de Workspace se lo instaló). Para llegarle a todos los Sponsors hace falta publicar el bot como privado en el Marketplace e instalarlo para la organización.
+- Prueba: `datos/nueva-fecha.integration.test.ts` (`TABLEROS_IT=1`, con Chat apagado).
+
+### Medición por item de Calidad y Cumplimiento en proyectos de plantilla nueva (reglas del usuario, 2026-12-11; CONSTRUIDA)
+
+Para los proyectos **de la app creados desde una iniciativa** (`seMidePorItem`: categoría proyecto, sin board de Monday, con `desde_iniciativa`; hoy PM-024), Cumplimiento y Calidad se miden **por item** (items y subitems, todos cuentan: respuesta del usuario). Los de Monday siguen con la medición de siempre; estos proyectos **ya no entran** en la medición por Fase 3 (`entregablesPm`, `proyectosFase3Nueva`, `calidadUnits`) para no contarse doble.
+
+- **Cumplimiento:** el item es **tarde** si su Done Date es mayor que la Limit Date y **no** hay New Limit Date; si hay New Limit Date (aprobada) y el Done Date es mayor que esa New Limit Date, también es tarde.
+- **Calidad:** si hay atraso contra la **Limit Date** (Done Date > Limit Date) la calidad del item es **0**; la New Limit Date ya no se mira. Si no, 100.
+- **Sin veredicto (propuesta mía, confirmada por el usuario):** un item que no está Done, no tiene Done Date o no tiene Limit Date **no cuenta todavía** (ni suma ni resta); un item vencido sin Done Date tampoco.
+- **Responsable del atraso:** por **rol** (PM, CKU o Sponsor), lo escoge el PM. Con New Limit Date lo aprueba el Sponsor junto con la fecha y la aprobación lo escribe en el item. Sin New Limit Date lo elige el PM directamente, **sin aprobación** (decisión del usuario), en **el detalle de la fila (el ojito) → «Responsable del atraso»** (op `elemento.atraso_rol`; con una New Limit Date en el elemento da 409: ya lo fijó la aprobación). Se guarda en `elementos.atraso_rol` (migración `20261211260000_elementos_atraso_rol.sql`; null = sin elegir).
+- **A quién le cuenta (`lib/medicionItem.ts`, lógica pura con pruebas):**
+  - un **atraso** (Cumplimiento tarde o Calidad 0) le cuenta al **rol elegido**; **sin elegir → PM** y **Sponsor → a nadie** (propuestas mías, confirmadas por el usuario 2026-12-11: el Sponsor no tiene nota propia);
+  - lo que **sale bien** le suma al **PM siempre** y al **CKU solo si el item es suyo** (propuesta mía, igual que ya funcionan el PM y el CKU: dueño = el rol de su Responsable por rol, o la persona si es la CKU del proyecto);
+  - el CKU de un proyecto = el de la iniciativa (`rolesDelProyecto`).
+- **Cómo viaja:** el adaptador de tableros emite en cada item/subitem una columna «Medición» (JSON `{d: dueño, a: rol del atraso, k: CKUs}`, solo en estos proyectos); `projProcess` la lee a `ProjItem.medicion` / `ProjSubitem.medicion`, y su sola presencia marca al proyecto como medido por item. Así llega a todas las páginas sin tocar el DataContext.
+- **Dónde se ve:** **Control Tower** (tarjetas y nota del PM: `calcEntregaStats*` / `calcReprocesoStats*`, y la tarjeta principal sin excusas `*Raw`, que usa también el histórico semanal); **/players** (nota del CKU y su detalle: `ckuDetalle.ts`, cada item/subitem como actividad de un proyecto más); **/proyectos** (pestaña «Calidad y Cumplimiento» del reporte: «por item y subitem»; lo cargado al CKU o al Sponsor se lista como «no cuenta»); **Calidad y Cumplimiento** (filas por item con «Atraso de PM/CKU/Sponsor» en vez del dropdown de responsable; el responsable se elige en el tablero).
+- Pruebas: `lib/medicionItem.test.ts`, `dominio/medicion-item.test.ts` y, contra la base, `datos/nueva-fecha.integration.test.ts` (el rol que fija la aprobación y el que elige el PM).
+- **Pendiente de decidir:** hoy los items ya existentes de un tablero (PM-024) no tienen rol elegido (cuentan al PM) hasta que alguien lo elija; un item sin Days/Limit Date no tiene veredicto.

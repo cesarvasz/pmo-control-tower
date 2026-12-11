@@ -6,9 +6,10 @@
 //  · archivos en un mensaje → el primer flujo que sabe recibirlos (recibirArchivos) y que el usuario puede usar
 //  · comando → el flujo con ese comandoId abre su diálogo
 //  · botón «abrir» → abre el diálogo del flujo; «cancelar» → cierra; otro → flujo.enviar
+//  · botón de una tarjeta que el bot mandó por su cuenta (BotonesChat, p. ej. aprobar una fecha) → su receptor, que revisa quién lo toca
 
 import { ACCION_ABRIR, ACCION_CANCELAR, esDeDialogo, intencionDe, type EventoChat } from "./eventos";
-import { AvisoChat, type ContextoFlujo, type FlujoChat, type UsuarioChat } from "./flujo";
+import { AvisoChat, type BotonesChat, type ContextoFlujo, type FlujoChat, type UsuarioChat } from "./flujo";
 import { flujoDeBoton, MENSAJE_APOYO, rolDeSaludo, saludoDe } from "./menu";
 import { abrirDialogo, botonBot, cerrarDialogo, mensaje, respuestaDeAviso, type RespuestaChat } from "./respuestas";
 import { usuarioDeEvento } from "./usuario";
@@ -19,13 +20,16 @@ async function disponiblesPara(usuario: UsuarioChat, flujos: FlujoChat[]): Promi
   return out;
 }
 
-export async function despachar(e: EventoChat, url: string, flujos: FlujoChat[]): Promise<RespuestaChat> {
+export async function despachar(e: EventoChat, url: string, flujos: FlujoChat[], botones: BotonesChat[] = []): Promise<RespuestaChat> {
   const intencion = intencionDe(e);
   if (intencion.tipo === "ignorar") return {};
   if (intencion.tipo === "boton" && intencion.accion === ACCION_CANCELAR) return cerrarDialogo();
   try {
     const usuario = await usuarioDeEvento(e);
     const ctx: ContextoFlujo = { usuario, evento: e, url, origen: new URL(url).origin };
+
+    const receptor = intencion.tipo === "boton" ? botones.find((b) => b.clave === intencion.flujo) : undefined;
+    if (receptor && intencion.tipo === "boton") return await receptor.enviar(ctx, intencion.accion);
 
     if (intencion.tipo === "saludo") {
       // Nombre y rol del Directorio RH (Admin de la app gana); el menú, solo a quien tiene uno de esos roles.

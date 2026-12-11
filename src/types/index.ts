@@ -472,7 +472,23 @@ export interface ReqItem {
   vem: number | null;
 }
 
+/** Rol al que le cuenta un atraso en la medición por item (ver lib/medicionItem.ts). */
+export type RolMedicion = "pm" | "cku" | "sponsor";
+
+/** Datos de la medición por item de un proyecto de la app con plantilla nueva (Cumplimiento y Calidad por item y subitem).
+ *  Su sola presencia en un item marca al PROYECTO como medido por item; sin ella (proyectos de Monday) manda la medición de siempre. */
+export interface MedicionInfo {
+  /** Rol de quien es dueño del item (el de su Responsable por rol); null = sin rol (cuenta al PM). */
+  dueno: "pm" | "cku" | null;
+  /** Rol elegido como responsable del atraso (con New Limit Date lo aprobó el Sponsor); null = sin elegir (cuenta al PM). */
+  atraso: RolMedicion | null;
+  /** Nombres de quienes son CKU del proyecto: a ellos les cuenta lo que se carga al rol CKU. */
+  ckus: string[];
+}
+
 export interface ProjSubitem {
+  /** Medición por item (proyectos de la app con plantilla nueva); ausente en los de Monday. */
+  medicion?: MedicionInfo;
   id: string;
   name: string;
   pmsId: string; // ID del hito desde la columna "PMS ID" de Monday (ej. PMO-002-1)
@@ -501,6 +517,8 @@ export interface ProjSubitem {
 }
 
 export interface ProjItem {
+  /** Medición por item (proyectos de la app con plantilla nueva); ausente en los de Monday. */
+  medicion?: MedicionInfo;
   boardId: string;
   boardName: string;
   id: string;

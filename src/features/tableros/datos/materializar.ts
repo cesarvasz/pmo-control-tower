@@ -19,6 +19,8 @@ export interface DatosTableroNuevo {
   mondayBoardId?: string | null;
   /** Ini ID de la iniciativa aprobada de la que nace el proyecto (lo deja entrar a las métricas aunque no venga de Monday). */
   desdeIniciativa?: string | null;
+  /** Fecha de inicio del proyecto (AAAA-MM-DD): con ella el CPM se calcula solo desde los «Days». */
+  fechaInicio?: string | null;
   /** Al volver a importar: los mismos ids de antes (por clave), para que lo que apunta a este
    *  tablero desde otros (relaciones, espejos, permisos) siga funcionando. */
   idsFijos?: { tableroId: string; columnas: Map<string, string>; elementos: Map<string, string> };
@@ -64,7 +66,7 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
 
   unwrap(await db.from("tableros").insert({
     id: tableroId, nombre, codigo: limpiarTexto(datos.codigo, 30), categoria: categoriaValida(datos.categoria),
-    plantilla_id: datos.plantillaId ?? null, monday_board_id: datos.mondayBoardId ?? null, desde_iniciativa: datos.desdeIniciativa ?? null, creado_por: me.uid,
+    plantilla_id: datos.plantillaId ?? null, monday_board_id: datos.mondayBoardId ?? null, desde_iniciativa: datos.desdeIniciativa ?? null, fecha_inicio: datos.fechaInicio ?? null, creado_por: me.uid,
     // Lo importado de Monday se sincroniza con Monday hasta el corte (Fase 7).
     sincroniza_monday: !!datos.mondayBoardId,
   }));
@@ -98,7 +100,7 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
         grupo_id: e.padre ? null : grupoId.get(e.grupo ?? "") ?? null,
         parent_id: e.padre ? elementoId.get(e.padre) ?? null : null,
         nombre: e.nombre, orden, valores: valores as Json, creado_por: me.uid, creado_at: ahora, actualizado_at: ahora,
-        monday_item_id: e.mondayItemId ?? null,
+        monday_item_id: e.mondayItemId ?? null, responsable_rol: e.responsableRol ?? null,
       };
     });
     // Items primero (los subelementos apuntan a ellos).

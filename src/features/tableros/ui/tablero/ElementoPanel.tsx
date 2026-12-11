@@ -48,6 +48,10 @@ export function Historial({ tableroId, elementoId, columnas, personas, nombreEle
       const detalle = d.clase ? ` (Clase ${d.clase})` : d.fecha ? ` (se retoma el ${d.fecha.split("-").reverse().join("/")})` : "";
       return `Completó «${d.accion ?? "—"}» · siguiente acción: ${d.siguiente ?? "—"}${detalle}`;
     }
+    if (c.campo === "atraso_rol") {
+      const rol = (v: unknown) => (v === "pm" ? "PM" : v === "cku" ? "CKU" : v === "sponsor" ? "Sponsor" : "sin elegir");
+      return `Responsable del atraso: ${rol(c.antes)} → ${rol(c.despues)}`;
+    }
     if (c.campo === "archivo") return `Subió el archivo «${nombreDe(c.despues)}»`;
     if (c.campo === "archivo_borrado") return `Quitó el archivo «${nombreDe(c.antes)}»`;
     const col = columnas.find((x) => x.id === c.columnaId);

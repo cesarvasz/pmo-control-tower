@@ -1,5 +1,5 @@
 // src/app/api/tableros/personas/route.ts
-// Directorio de personas (página «Directorio» y pestaña de /tableros). Verlo: Tableros o la página Directorio; cambiarlo: directorio_administrar.
+// Directorio de personas (página «Directorio»). Verlo: Tableros o la página Directorio; cambiarlo: directorio_administrar.
 //  GET                                → { personas, usuarios, campos, cortado }
 //  POST  { refrescar?: boolean }      → importa el Directorio RH desde la copia de Monday (antes del corte)
 //  POST  { crear: { nombre, email?, grupo?, rol?, tld?, hrsMes?, activo? } } → da de alta una persona (después del corte)

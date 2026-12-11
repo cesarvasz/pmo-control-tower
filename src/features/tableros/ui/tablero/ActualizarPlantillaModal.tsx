@@ -35,7 +35,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
 
   useEffect(() => {
     let vivo = true;
-    enviar<RevisionPlantilla>(url, "POST", { op: "tablero.plantilla_revisar" })
+    enviar<RevisionPlantilla>(url, "POST", { op: "tablero.plantilla_revisar" }, { actividad: "carga" }) // solo revisa: no guarda nada
       .then((data) => { if (vivo) setEstado({ data, error: "" }); })
       .catch((e) => { if (vivo) setEstado({ data: null, error: e instanceof Error ? e.message : "No se pudo revisar la plantilla" }); });
     return () => { vivo = false; };

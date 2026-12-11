@@ -7,6 +7,7 @@ import { etiquetaStatus, type ConfigStatus } from "../../dominio/tipos-columna/s
 import type { ConfigDropdown } from "../../dominio/tipos-columna/dropdown";
 import type { ConfigPersona } from "../../dominio/tipos-columna/persona";
 import { claveNombre } from "../../dominio/personas";
+import { conPrincipal as conPrincipal_, conSecundarios, principalDe, secundariosDe } from "../../dominio/responsables";
 import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
 
 export function CeldaStatus({ valor, config, editable, onCambiar }: PropsCelda<string, ConfigStatus>) {
@@ -56,8 +57,12 @@ function Vaciar({ onClick }: { onClick(): void }) {
 }
 
 /** Lista con casillas para elegir uno o varios. Con algo elegido, al pie sale «Vaciar» (pedido 2026-12-10: Type y Responsible en blanco). */
-function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar }: {
+function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar, enfocar = true, alto = "max-h-56" }: {
   opciones: { id: string; texto: string; tenue?: boolean }[]; elegidos: string[]; multiple: boolean; onCambiar(ids: string[]): void; buscar?: boolean;
+  /** El buscador toma el foco al abrir (solo uno por popover). */
+  enfocar?: boolean;
+  /** Alto máximo de la lista (clase de Tailwind). */
+  alto?: string;
 }) {
   const [q, setQ] = useState("");
   const visibles = q ? opciones.filter((o) => claveNombre(o.texto).includes(claveNombre(q))) : opciones;
@@ -69,12 +74,12 @@ function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar }: {
     <div>
       {buscar && (
         <input
-          autoFocus placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)}
+          autoFocus={enfocar} placeholder="Buscar…" value={q} onChange={(e) => setQ(e.target.value)}
           className="mb-1.5 w-full rounded border px-2 py-1 text-[0.8rem] text-[var(--text-primary)] outline-none"
           style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}
         />
       )}
-      <div className="max-h-56 overflow-y-auto">
+      <div className={`${alto} overflow-y-auto`}>
         {visibles.map((o) => (
           <label key={o.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[0.8rem] hover:bg-[var(--bg-hover)]" style={o.tenue ? { opacity: 0.55 } : undefined}>
             <input type={multiple ? "checkbox" : "radio"} checked={elegidos.includes(o.id)} onChange={() => alternar(o.id)} />
@@ -108,27 +113,58 @@ export function CeldaDropdown({ valor, config, editable, onCambiar }: PropsCelda
   );
 }
 
-export function CeldaPersona({ valor, config, editable, personas, onCambiar }: PropsCelda<string[], ConfigPersona>) {
+/** Esta columna es la del Responsable CON secundarios: la primera persona es el principal y es la única que se ve en la celda (dominio/responsables.ts). */
+const conPrincipal = (columna: { rol: string | null }, config: ConfigPersona) => columna.rol === "responsable" && config.multiple;
+
+export function CeldaPersona({ columna, valor, config, editable, personas, onCambiar }: PropsCelda<string[], ConfigPersona>) {
   const [ancla, setAncla] = useState<DOMRect | null>(null);
   const setAbierto = (v: false) => setAncla(v || null);
   const elegidos = useMemo(() => valor ?? [], [valor]);
   const nombre = useMemo(() => new Map(personas.map((p) => [p.id, p.nombre])), [personas]);
-  const texto = elegidos.map((id) => nombre.get(id) ?? "¿?").join(", ");
+  const conPrinc = conPrincipal(columna, config);
+  const principal = principalDe(elegidos);
+  const secundarios = secundariosDe(elegidos);
+  // En el Responsable con secundarios la celda muestra SOLO al principal; el resto va en el texto flotante.
+  const texto = conPrinc ? (principal ? nombre.get(principal) ?? "¿?" : "") : elegidos.map((id) => nombre.get(id) ?? "¿?").join(", ");
+  const titulo = conPrinc && secundarios.length
+    ? `Principal: ${texto}\nSecundarios: ${secundarios.map((id) => nombre.get(id) ?? "¿?").join(", ")}`
+    : texto;
   // Activas primero; las inactivas solo si ya están elegidas.
   const opciones = useMemo(() => personas
     .filter((p) => p.activo || elegidos.includes(p.id))
     .map((p) => ({ id: p.id, texto: p.nombre, tenue: !p.activo })), [personas, elegidos]);
   return (
     <div>
-      <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))} title={texto}>
+      <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))} title={titulo}>
         {texto ? <span>👤 {texto}</span> : vacio}
       </BotonCelda>
       {ancla && (
-        <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={260}>
-          <Seleccion
-            opciones={opciones} elegidos={elegidos} multiple={config.multiple} buscar
-            onCambiar={(ids) => { onCambiar(ids.length ? ids : null); if (!config.multiple) setAbierto(false); }}
-          />
+        <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={conPrinc ? 300 : 260}>
+          {conPrinc ? (
+            <div className="space-y-2.5">
+              <div>
+                <div className="mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Principal</div>
+                <Seleccion
+                  opciones={opciones} elegidos={principal ? [principal] : []} multiple={false} buscar alto="max-h-36"
+                  onCambiar={(ids) => onCambiar(ids.length ? conPrincipal_(elegidos, ids[0]) : null)}
+                />
+              </div>
+              {principal && (
+                <div>
+                  <div className="mb-1 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Secundarios</div>
+                  <Seleccion
+                    opciones={opciones.filter((o) => o.id !== principal)} elegidos={secundarios} multiple buscar enfocar={false} alto="max-h-36"
+                    onCambiar={(ids) => onCambiar(conSecundarios(elegidos, ids))}
+                  />
+                </div>
+              )}
+            </div>
+          ) : (
+            <Seleccion
+              opciones={opciones} elegidos={elegidos} multiple={config.multiple} buscar
+              onCambiar={(ids) => { onCambiar(ids.length ? ids : null); if (!config.multiple) setAbierto(false); }}
+            />
+          )}
         </Popover>
       )}
     </div>

@@ -11,9 +11,10 @@ import {
   agregarGrupo, columnasDeNivel, definicionAColumnas, editarGrupo, elementosDeGrupo, errorEstructura, guardarColumnaDef, moverColumnaDef,
   moverGrupo, quitarColumnaDef, quitarGrupo, type CambiosColumnaDef,
 } from "../dominio/estructura-plantilla";
-import { errorPasos, moverPaso, PASOS_ENTREGABLE_BASE, pasosDe } from "../dominio/pasos-entregable";
+import { errorPasos, FASES_PASO, moverPaso, PASOS_ENTREGABLE_BASE, PASOS_OTRO_BASE, pasosDe, pasosOtroDe, type FasePaso, type PasoEntregable } from "../dominio/pasos-entregable";
 import { rolColumna } from "../dominio/roles";
-import { FASES_VALOR, type Columna, type Nivel } from "../dominio/tablero";
+import { esRolProyecto, ROLES_PROYECTO } from "../dominio/roles-proyecto";
+import { type Columna, type Nivel } from "../dominio/tablero";
 import { tipoColumna } from "../dominio/tipos-columna";
 import { Boton, enviar, estiloControl, Nota, Tarjeta, useCarga } from "./comun";
 import ColumnaEditor from "./columnas/ColumnaEditor";
@@ -53,7 +54,7 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
   }
 
   async function guardar() {
-    const problema = errorEstructura(def) ?? errorPasos(pasos);
+    const problema = errorEstructura(def) ?? errorPasos(pasos) ?? errorPasos(pasosOtro);
     if (problema) { setAviso(problema); return; }
     setGuardando(true); setAviso(null);
     try {
@@ -74,7 +75,12 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
   const listaColumnas = (nivel: Nivel) => columnasDeNivel(def, nivel);
   /** Los pasos del entregable de desarrollo (los de la plantilla o la base); al editarlos se guarda la lista explícita. */
   const pasos = pasosDe(def);
-  const cambiarPasos = (lista: string[]) => { setDef({ ...def, pasosEntregable: lista }); setAviso(null); };
+  const cambiarPasos = (lista: PasoEntregable[]) => { setDef({ ...def, pasosEntregable: lista }); setAviso(null); };
+  /** Los pasos del entregable «Otro» (no de desarrollo): los de la plantilla o la base. */
+  const pasosOtro = pasosOtroDe(def);
+  const cambiarPasosOtro = (lista: PasoEntregable[]) => { setDef({ ...def, pasosEntregableOtro: lista }); setAviso(null); };
+  /** Las personas del Directorio (activas) para elegir un responsable fijo de un paso. */
+  const personas = (useCarga<{ personas: { nombre: string; activo: boolean }[] }>("/api/tableros/personas").data?.personas ?? []).filter((p) => p.activo).map((p) => p.nombre);
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,10 +110,6 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
                   aria-label="Color del grupo" className="h-7 w-8 cursor-pointer rounded border-0 bg-transparent" />
                 <input value={g.titulo} maxLength={80} aria-label="Título del grupo" onChange={(e) => aplicar(() => editarGrupo(def, g.clave, { titulo: e.target.value }))}
                   {...estiloControl} className={`${estiloControl.className} min-w-[12rem] flex-1 py-1.5`} />
-                <select value={g.fase ?? ""} aria-label="Fase VALOR" onChange={(e) => aplicar(() => editarGrupo(def, g.clave, { fase: (e.target.value || null) as typeof g.fase }))} {...estiloControl}>
-                  <option value="">Sin fase</option>
-                  {FASES_VALOR.map((f) => <option key={f} value={f}>Fase {f}</option>)}
-                </select>
                 <span className="w-24 text-[0.72rem] text-[var(--text-muted)]">{elementos ? `${elementos} elementos` : "sin elementos"}</span>
                 <button type="button" className={flecha} onClick={() => quitarElGrupo(g.clave, g.titulo)} aria-label="Quitar grupo">✕</button>
               </div>
@@ -143,32 +145,15 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
         );
       })}
 
-      <Tarjeta titulo={`Pasos del entregable de desarrollo (${pasos.length})`}
-        accion={<div className="flex gap-1.5">
-          <Boton onClick={() => cambiarPasos([...pasos, ""])} disabled={pasos.length >= 30}>+ Paso</Boton>
-          <Boton onClick={() => cambiarPasos([...PASOS_ENTREGABLE_BASE])}>Restaurar los de origen</Boton>
-        </div>}>
-        <p className="mb-2 text-[0.78rem] text-[var(--text-muted)]">
-          En los tableros de esta plantilla, «+ Entregable» de tipo <strong>desarrollo</strong> crea el entregable con estos pasos como subelementos, en este orden.
-          Vale para los entregables que se creen desde ahora, también en tableros ya existentes; los entregables ya creados no cambian (cada uno ordena y agrega
-          sus pasos por su cuenta).
-        </p>
-        {pasos.length === 0 ? <p className="text-[0.8rem] text-[var(--text-muted)]">Sin pasos: el entregable de desarrollo se crea sin subelementos.</p> : (
-          <div className="flex flex-col gap-1">
-            {pasos.map((p, i) => (
-              <div key={i} className="flex items-center gap-1.5">
-                <button type="button" className={flecha} disabled={i === 0} onClick={() => cambiarPasos(moverPaso(pasos, i, -1))} aria-label="Subir">↑</button>
-                <button type="button" className={flecha} disabled={i === pasos.length - 1} onClick={() => cambiarPasos(moverPaso(pasos, i, 1))} aria-label="Bajar">↓</button>
-                <span className="w-5 text-right text-[0.72rem] text-[var(--text-muted)]">{i + 1}</span>
-                <input value={p} maxLength={255} aria-label={`Paso ${i + 1}`} placeholder="Nombre del paso"
-                  onChange={(e) => cambiarPasos(pasos.map((x, k) => (k === i ? e.target.value : x)))}
-                  {...estiloControl} className={`${estiloControl.className} min-w-[16rem] flex-1 py-1.5`} />
-                <button type="button" className={flecha} onClick={() => cambiarPasos(pasos.filter((_, k) => k !== i))} aria-label="Quitar paso">✕</button>
-              </div>
-            ))}
-          </div>
-        )}
-      </Tarjeta>
+      <TarjetaPasos
+        personas={personas} titulo="Pasos del entregable de desarrollo" pasos={pasos} base={PASOS_ENTREGABLE_BASE} onCambiar={cambiarPasos} sinPasos="el entregable de desarrollo se crea sin subelementos."
+        explicacion={<>Al elegir el Tipo «Entregable» en un item de un tablero de esta plantilla y responder <strong>de desarrollo</strong>, el entregable recibe estos pasos como subelementos, en este orden.
+          Vale para los entregables que se creen desde ahora, también en tableros ya existentes; los entregables ya creados no cambian (cada uno ordena y agrega sus pasos por su cuenta).</>}
+      />
+      <TarjetaPasos
+        personas={personas} titulo="Pasos del entregable «Otro» (no es de desarrollo)" pasos={pasosOtro} base={PASOS_OTRO_BASE} onCambiar={cambiarPasosOtro} sinPasos="el entregable «Otro» se crea sin subelementos."
+        explicacion={<>Si al elegir «Entregable» se responde <strong>Otro</strong>, el entregable recibe estos pasos. Por defecto, solo «Lecciones aprendidas con el equipo».</>}
+      />
 
       {editorCol && (
         <ColumnaEditor
@@ -179,5 +164,62 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
         />
       )}
     </div>
+  );
+}
+
+/** El paso con otra fase (o sin ella), conservando lo demás (responsable). */
+function sinFase(p: PasoEntregable, fase: FasePaso | ""): PasoEntregable {
+  const { fase: _f, ...resto } = p; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return fase ? { ...resto, fase } : resto;
+}
+
+/** Una lista editable de pasos (nombres de subelementos que recibe un entregable): ordenar, renombrar, agregar, quitar y volver a la lista de origen. */
+function TarjetaPasos({ titulo, pasos, base, onCambiar, sinPasos, explicacion, personas }: {
+  personas: string[]; titulo: string; pasos: PasoEntregable[]; base: readonly PasoEntregable[]; onCambiar(lista: PasoEntregable[]): void; sinPasos: string; explicacion: React.ReactNode;
+}) {
+  return (
+    <Tarjeta titulo={`${titulo} (${pasos.length})`}
+      accion={<div className="flex gap-1.5">
+        <Boton onClick={() => onCambiar([...pasos, { nombre: "" }])} disabled={pasos.length >= 30}>+ Paso</Boton>
+        <Boton onClick={() => onCambiar(base.map((p) => ({ ...p })))}>Restaurar los de origen</Boton>
+      </div>}>
+      <p className="mb-2 text-[0.78rem] text-[var(--text-muted)]">{explicacion}</p>
+      {pasos.length === 0 ? <p className="text-[0.8rem] text-[var(--text-muted)]">Sin pasos: {sinPasos}</p> : (
+        <div className="flex flex-col gap-1">
+          {pasos.map((p, i) => (
+            <div key={i} className="flex items-center gap-1.5">
+              <button type="button" className={flecha} disabled={i === 0} onClick={() => onCambiar(moverPaso(pasos, i, -1))} aria-label="Subir">↑</button>
+              <button type="button" className={flecha} disabled={i === pasos.length - 1} onClick={() => onCambiar(moverPaso(pasos, i, 1))} aria-label="Bajar">↓</button>
+              <span className="w-5 text-right text-[0.72rem] text-[var(--text-muted)]">{i + 1}</span>
+              <input value={p.nombre} maxLength={255} aria-label={`Paso ${i + 1}`} placeholder="Nombre del paso"
+                onChange={(e) => onCambiar(pasos.map((x, k) => (k === i ? { ...x, nombre: e.target.value } : x)))}
+                {...estiloControl} className={`${estiloControl.className} min-w-[16rem] flex-1 py-1.5`} />
+              <select
+                value={p.rol ? `rol:${p.rol}` : p.persona ? `persona:${p.persona}` : ""} aria-label={`Responsable del paso ${i + 1}`}
+                title="Quién es el responsable del subelemento al crearlo: un rol del proyecto (PM, CKU) o una persona fija"
+                onChange={(e) => onCambiar(pasos.map((x, k) => {
+                  if (k !== i) return x;
+                  const { rol: _r, persona: _p, ...resto } = x; // eslint-disable-line @typescript-eslint/no-unused-vars
+                  const v = e.target.value;
+                  const rol = v.startsWith("rol:") ? v.slice(4) : "";
+                  return esRolProyecto(rol) ? { ...resto, rol } : v.startsWith("persona:") ? { ...resto, persona: v.slice(8) } : resto;
+                }))}
+                {...estiloControl} className={`${estiloControl.className} w-44 py-1.5`}>
+                <option value="">Sin responsable</option>
+                {ROLES_PROYECTO.map((r) => <option key={r.clave} value={`rol:${r.clave}`}>Rol: {r.etiqueta}</option>)}
+                {[...new Set([...personas, ...(p.persona ? [p.persona] : [])])].map((n) => <option key={n} value={`persona:${n}`}>{n}</option>)}
+              </select>
+              <select value={p.fase ?? ""} aria-label={`Fase del paso ${i + 1}`} title="Fase con la que nace el subelemento (columna «Fase»)"
+                onChange={(e) => onCambiar(pasos.map((x, k) => (k === i ? sinFase(x, e.target.value as FasePaso | "") : x)))}
+                {...estiloControl} className={`${estiloControl.className} w-24 py-1.5`}>
+                <option value="">Sin fase</option>
+                {FASES_PASO.map((f) => <option key={f} value={f}>Fase {f}</option>)}
+              </select>
+              <button type="button" className={flecha} onClick={() => onCambiar(pasos.filter((_, k) => k !== i))} aria-label="Quitar paso">✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </Tarjeta>
   );
 }

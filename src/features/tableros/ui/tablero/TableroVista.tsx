@@ -8,8 +8,9 @@ import { Fragment, useMemo, useState } from "react";
 import { ErrorBox, Loader } from "@/components/ui";
 import { categoriaTablero, rolesFaltantes, textoRolRequerido } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
+import { cambioElPrincipal } from "../../dominio/responsables";
 import { puede, reglaQueAplica, type ReglaPermiso, type UsuarioTableros } from "../../dominio/permisos";
-import { columnasDe, esDatoDeMonday, FASES_VALOR, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
+import { columnasDe, esDatoDeMonday, seMidePorItem, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import { Celda, type EntornoCelda, type PersonaCorta } from "../celdas";
 import type { ArchivoCelda } from "../celdas/comun";
@@ -29,10 +30,12 @@ import { AGENDAR_REUNIONES_ACTIVO, puedeAgendarIniciativa } from "../../dominio/
 import CompararModal from "./CompararModal";
 import GuardarPlantillaModal from "./GuardarPlantillaModal";
 import ActualizarPlantillaModal from "./ActualizarPlantillaModal";
+import ReasignarRolesModal from "./ReasignarRolesModal";
+import RolResponsable from "./RolResponsable";
 import { columnaFechaAutomatica } from "../../dominio/fechas-automaticas";
 import { hoyLocal } from "../../dominio/formulas";
 import PasosEntregableModal from "./PasosEntregableModal";
-import { columnaTipoSegunFase, eligioEntregable } from "../../dominio/pasos-entregable";
+import { columnaTipoSegunFase, eligioEntregable, type PasoEntregable } from "../../dominio/pasos-entregable";
 import { statusDe as statusDelElemento } from "../../dominio/barra-timeline";
 import { totalesDeCosto } from "../../dominio/totales-costo";
 import type { CostoSoftware } from "../../dominio/costos-software";
@@ -40,12 +43,19 @@ import type { ConfigCostoCpm } from "../../dominio/tipos-columna/costo-cpm";
 import type { RevisionProyecto } from "../../dominio/revision-proyecto";
 import ResumenTablero from "./ResumenTablero";
 import CostosSoftwareModal from "./CostosSoftwareModal";
+import FechaInicioModal from "./FechaInicioModal";
+import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
+import { cpmAutomatico } from "../../dominio/cronograma-auto";
 import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
-import DetalleFilaModal from "./DetalleFilaModal";
+import DetalleFilaModal, { type AtrasoDelElemento } from "./DetalleFilaModal";
 import IniciativaModal from "./IniciativaModal";
+import SolicitudFechaModal, { CeldaNuevaFecha, type SolicitudCliente } from "./NuevaFecha";
+import { esRolAtraso, marcaDeCelda, nuevaFechaConAprobacion, solicitudesDeCelda, type NombresPorRolAtraso } from "../../dominio/nueva-fecha";
+import { fechaValida } from "../../dominio/tipos-columna/tipo";
 import { botonMini, NuevoElemento, TextoEditable } from "./piezas";
 import { VISTAS } from "../vistas";
 import { useMe } from "@/context/PermissionsContext";
+import { conActividad } from "@/lib/actividad";
 import { tieneAccionTableros } from "../../dominio/acciones";
 import type { CampoDirectorio } from "../../dominio/directorio-campos";
 
@@ -61,34 +71,52 @@ interface Datos extends TableroCompleto {
   /** Columnas «Calculada por la app»: { elementoId: { columnaId: valor } }. */
   valoresApp?: Record<string, Record<string, unknown>>;
   /** Los pasos que lleva un «Entregable» de desarrollo (los de la plantilla del tablero). */
-  pasosEntregable?: string[];
+  pasosEntregable?: PasoEntregable[];
+  pasosEntregableOtro?: PasoEntregable[];
   /** Costos de software del proyecto (se suman al Plan Cost de arriba); solo en tableros con costo por CPM. */
   costosSoftware?: CostoSoftware[];
+  /** Solicitudes de New Limit Date (proyectos de la app: la fecha la aprueba el Sponsor). */
+  solicitudesFecha?: SolicitudCliente[];
+  /** Quién tiene cada rol (PM, CKU, Sponsor) en el proyecto: para el responsable del atraso de la New Limit Date. */
+  nombresRolAtraso?: NombresPorRolAtraso | null;
 }
 
 const tdCelda = { padding: 0, borderLeft: "1px solid var(--border-subtle)" } as const;
-const thDatos = { padding: "10px 8px" } as const;
+/** Los títulos de las columnas de datos se parten en varias líneas si no caben (p. ej. «Costo por horas»), en vez de salirse de la columna. */
+const thDatos = { padding: "10px 8px", whiteSpace: "normal", lineHeight: 1.2, overflowWrap: "anywhere" } as const;
 /** Ancho de la columna del «ojito» (ver toda la fila), al final de cada fila. */
 const ANCHO_OJO = 36;
 
-/** Ancho mínimo de una columna de datos: por debajo, la tabla se ensancha y se desplaza (con pocas columnas todo cabe en una vista). */
-const MIN_COLUMNA = 100;
-/** Parte del ancho de la tabla que ocupa el nombre; el resto se reparte entre las columnas de datos. */
-const PARTE_NOMBRE = 0.22;
 /**
- * Tabla de ancho fijo: el nombre ocupa el 22 % del ancho y todas las columnas de datos miden lo mismo (se reparten el resto).
+ * Ancho (px) de cada columna de datos, para que la tabla quepa SIN scroll horizontal en una pantalla normal (pedido 2026-12-11).
+ * Es el ancho justo para leer su contenido (una fecha, un nombre, una etiqueta); si sobra espacio, se reparte entre todas en la misma proporción,
+ * y solo con una pantalla muy angosta la tabla se desplaza. Una columna con `ancho` guardado manda sobre esto.
+ */
+const textoFechaInicio = (iso: string) => tipoFecha.valor.texto(iso, {});
+
+const ANCHO_POR_ROL: Record<string, number> = { responsable: 160, horas_dia: 72, dias_plan: 96 };
+const ANCHO_POR_TIPO: Record<string, number> = {
+  status: 96, dropdown: 92, timeline: 118, fecha: 92, formula: 92, persona: 130, numero: 90, checkbox: 70, costo_horas: 96, costo_cpm: 96, horas_plan: 90,
+};
+const ANCHO_PREDETERMINADO = 100;
+const anchoDe = (c: Columna): number => c.ancho ?? (c.rol ? ANCHO_POR_ROL[c.rol] : undefined) ?? ANCHO_POR_TIPO[c.tipo] ?? ANCHO_PREDETERMINADO;
+
+/** Parte del ancho de la tabla que ocupa el nombre; el resto se reparte entre las columnas de datos. */
+const PARTE_NOMBRE = 0.17;
+/**
+ * Tabla de ancho fijo: el nombre ocupa el 17 % del ancho y las columnas de datos se reparten el resto según su ancho (anchoDe).
  * `antes` y `despues`: anchos en px de las columnas de control (casilla, flechas, ojito, «＋») que van antes y después del nombre.
  */
 function tablaPareja(cols: Columna[], antes: number[], despues: number[]) {
   const fijos = [...antes, ...despues].reduce((a, b) => a + b, 0);
   return {
     // Sin esto, con muchas columnas quedarían más angostas que una fecha: la tabla se ensancha y se desplaza.
-    estilo: { tableLayout: "fixed", minWidth: Math.ceil((MIN_COLUMNA * cols.length + fijos) / (1 - PARTE_NOMBRE)) } as const,
+    estilo: { tableLayout: "fixed", minWidth: Math.ceil((cols.reduce((s, c) => s + anchoDe(c), 0) + fijos) / (1 - PARTE_NOMBRE)) } as const,
     colgroup: (
       <colgroup>
         {antes.map((w, i) => <col key={`a${i}`} style={{ width: w }} />)}
         <col style={{ width: `${PARTE_NOMBRE * 100}%` }} />
-        {cols.map((c) => <col key={c.id} />)}
+        {cols.map((c) => <col key={c.id} style={{ width: anchoDe(c) }} />)}
         {despues.map((w, i) => <col key={`d${i}`} style={{ width: w }} />)}
       </colgroup>
     ),
@@ -143,7 +171,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | null>(null);
+  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "inicio" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -151,22 +179,27 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [alta, setAlta] = useState<{ grupoId: string | null; existenteId?: string } | null>(null);
   /** Popup «¿Es de desarrollo?» abierto para este item, al que se le acaba de poner el Tipo «Entregable». */
   const [entregable, setEntregable] = useState<{ id: string; nombre: string } | null>(null);
+  /** Popup de la New Limit Date (con aprobación del Sponsor) abierto para esta celda. */
+  const [nuevaFecha, setNuevaFecha] = useState<{ elementoId: string; columnaId: string } | null>(null);
   const { me } = useMe();
 
   const alternar = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
 
-  /** Ejecuta una operación y recarga el tablero. Lanza si falla (para los formularios). */
+  /** Ejecuta una operación y recarga el tablero. Lanza si falla (para los formularios). Guardar y volver a leer cuentan como
+   *  UN guardado: «Guardando…» sigue arriba hasta que el cambio ya se ve en la tabla (no antes). */
   async function op(datos: Record<string, unknown>): Promise<unknown> {
     setFallo(null);
-    try {
-      const r = await enviar(url, "POST", datos);
-      await recargar();
-      return r;
-    } catch (e) {
-      setFallo(e instanceof Error ? e.message : "Error");
-      await recargar();
-      throw e;
-    }
+    return conActividad("guardado", async () => {
+      try {
+        const r = await enviar(url, "POST", datos);
+        await recargar();
+        return r;
+      } catch (e) {
+        setFallo(e instanceof Error ? e.message : "Error");
+        await recargar();
+        throw e;
+      }
+    });
   }
   const hacer = (datos: Record<string, unknown>) => { op(datos).catch(() => {}); };
 
@@ -187,11 +220,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         if (x.id !== e.id) return x;
         const valores = { ...x.valores };
         if (valor === null) delete valores[c.id]; else valores[c.id] = valor;
-        return { ...x, valores };
+        // Elegir a mano al Responsable lo saca del rol (lo mismo que hace el servidor).
+        return { ...x, valores, ...(c.rol === "responsable" && x.responsableRol && cambioElPrincipal(x.valores[c.id], valor) ? { responsableRol: null } : {}) };
       }),
     });
     try {
-      await enviar(url, "POST", { op: "valor.cambiar", elementoId: e.id, columnaId: c.id, valor });
+      await conActividad("guardado", async () => {
+        await enviar(url, "POST", { op: "valor.cambiar", elementoId: e.id, columnaId: c.id, valor });
+        // Los Days mueven el CPM de este elemento y de los que le siguen (el servidor los recalcula): se vuelve a leer el tablero.
+        if (c.rol === "dias_plan" && data?.tablero.fechaInicio) await recargar();
+      });
     } catch (err) {
       setFallo(err instanceof Error ? err.message : "Error");
       void recargar();
@@ -201,7 +239,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   // Fórmulas, espejos y archivos: se calculan aquí con el mismo código que usan las métricas.
   const calc = useMemo(() => (data ? calcularTablero(data, {
-    personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp,
+    personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp, fechaInicio: data.tablero.fechaInicio,
   }) : null), [data]);
   const tablerosLista = useCarga<{ tableros: { id: string; nombre: string }[] }>(editorCol ? "/api/tableros/tableros" : "").data?.tableros ?? [];
   const [traidos, setTraidos] = useState<string | null>(null);
@@ -251,17 +289,20 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       return e ? statusDelElemento(data!.columnas, e) : null;
     },
     async subir(elementoId, columnaId, archivo) {
-      const p = await enviar<{ archivoId: string; ruta: string; token: string }>(url, "POST", {
-        op: "archivo.preparar", elementoId, columnaId, nombre: archivo.name, tamano: archivo.size, tipoMime: archivo.type,
+      // Preparar, subir a Storage, confirmar y volver a leer: un solo «Guardando…» (la subida a Storage no pasa por authedFetch).
+      await conActividad("guardado", async () => {
+        const p = await enviar<{ archivoId: string; ruta: string; token: string }>(url, "POST", {
+          op: "archivo.preparar", elementoId, columnaId, nombre: archivo.name, tamano: archivo.size, tipoMime: archivo.type,
+        });
+        const r = await getSupabaseBrowser().storage.from("tableros").uploadToSignedUrl(p.ruta, p.token, archivo, { contentType: archivo.type || undefined });
+        if (r.error) throw new Error(r.error.message);
+        await enviar(url, "POST", { op: "archivo.confirmar", archivoId: p.archivoId });
+        await recargar();
       });
-      const r = await getSupabaseBrowser().storage.from("tableros").uploadToSignedUrl(p.ruta, p.token, archivo, { contentType: archivo.type || undefined });
-      if (r.error) throw new Error(r.error.message);
-      await enviar(url, "POST", { op: "archivo.confirmar", archivoId: p.archivoId });
-      await recargar();
     },
     async descargar(archivoId) {
       try {
-        const { url: firmada } = await enviar<{ url: string }>(url, "POST", { op: "archivo.descargar", archivoId });
+        const { url: firmada } = await enviar<{ url: string }>(url, "POST", { op: "archivo.descargar", archivoId }, { actividad: "carga" });
         window.open(firmada, "_blank", "noopener");
       } catch (e) { setFallo(e instanceof Error ? e.message : "Error"); }
     },
@@ -295,7 +336,23 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const formulario = altaConFormulario(tablero.categoria);
   /** ¿Esta celda se puede editar? Las mismas reglas en la tabla y en el detalle. */
   const editableCelda = (e: Elemento, c: Columna) =>
-    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
+    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !cpmAutomatico(tablero, columnas, c) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
+
+  /** Medición por item: el responsable del atraso de un elemento (solo en los proyectos de la app creados desde una iniciativa). */
+  const atrasoDe = (e: Elemento): AtrasoDelElemento | null => {
+    if (!seMidePorItem(tablero)) return null;
+    const nivel = e.parentId ? "sub" : "item";
+    const colResp = columnas.find((c) => c.nivel === nivel && c.rol === "responsable" && c.tipo === "persona");
+    const colNueva = columnas.find((c) => c.nivel === nivel && c.rol === "nueva_fecha_limite");
+    const porAprobacion = !!colNueva && !!fechaValida(e.valores[colNueva.id]);
+    return {
+      rol: esRolAtraso(e.atrasoRol) ? e.atrasoRol : null,
+      nombres: data.nombresRolAtraso ?? { pm: [], cku: [], sponsor: [] },
+      porAprobacion,
+      editable: !porAprobacion && !!colResp && editableCelda(e, colResp),
+      onElegir: (rol) => { void hacer({ op: "elemento.atraso_rol", elementoId: e.id, rol }); },
+    };
+  };
 
   /** ¿Se puede eliminar (archivar) este elemento? Los de Monday se eliminan en Monday; las iniciativas, solo un Admin. */
   const puedeEliminar = (e: Elemento) =>
@@ -304,7 +361,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const marcados = elementos.filter((e) => !e.parentId && seleccion.has(e.id));
   /** Los subelementos marcados (de cualquier elemento): comparten columnas, así que un cambio en uno se aplica a todos. */
   const marcadosSub = elementos.filter((e) => e.parentId && seleccion.has(e.id));
-  const sinFase = tablero.categoria === "estrategia"; // la Estrategia no es un proyecto VALOR: sus grupos no tienen Fase
   const conMarcas = puedeCrear;
   const anchoItems = tablaPareja(colsItem, [...(conMarcas ? [30] : []), 36], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
 
@@ -318,6 +374,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const puedeSoftware = puedeCrear && !soloLoMio;
   /** El botón general de alertas va en los tableros nacidos de una plantilla o de una iniciativa (los que antes llevaban la columna «Alertas»). */
   const conAlertas = !esIni && (!!tablero.plantillaId || !!tablero.desdeIniciativa);
+  /** Con la columna «Days» el CPM se puede calcular solo desde la fecha de inicio del proyecto. */
+  const conInicio = !esIni && columnas.some((c) => c.nivel === "item" && c.rol === "dias_plan");
   /** El menú «Administrar» del encabezado (solo Admin): lo que antes eran botones sueltos. */
   const accionesAdmin: AccionMenu[] = [
     ...(puedeEstructura ? [
@@ -326,6 +384,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     ] : []),
     ...(puedeActualizarPlantilla ? [{
       etiqueta: "Actualizar a la plantilla", detalle: "Trae lo nuevo de su plantilla (opcional; no borra nada)", onClick: () => setModal("actualizar"),
+    }] : []),
+    ...(puedeEstructura && tablero.desdeIniciativa ? [{
+      etiqueta: "Reasignar roles", detalle: "Los elementos con rol (PM, CKU) toman a quien lo tiene hoy en la iniciativa", onClick: () => setModal("roles"),
     }] : []),
     ...(puedeAdmin && tablero.mondayBoardId ? [{ etiqueta: "Comparar con Monday", onClick: () => setModal("comparar") }] : []),
     ...(puedeAdmin && tablero.mondayBoardId && tieneAccionTableros(me?.permissions, "tableros_crear") ? [{
@@ -459,16 +520,34 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   function celdas(e: Elemento, cols: Columna[]) {
     return (
       <>
-        {cols.map((c) => (
-          <td key={c.id} style={tdCelda}>
+        {cols.map((c) => {
+          // La New Limit Date de un proyecto de la app no se edita: se solicita y la aprueba el Sponsor (popup).
+          const celda = nuevaFechaConAprobacion(tablero, c) ? (
+            <CeldaNuevaFecha
+              valor={fechaValida(e.valores[c.id])} marca={marcaDeCelda(data!.solicitudesFecha ?? [], e.id, c.id)}
+              onAbrir={() => setNuevaFecha({ elementoId: e.id, columnaId: c.id })}
+            />
+          ) : (
             <Celda
               columna={columnaPara(e, c)} valor={valorDeCelda(calc!, e, c)} personas={personas} elementoId={e.id} entorno={entorno}
               // Fórmula y espejo se calculan solos; los archivos sí se suben (si puede editar).
               editable={editableCelda(e, c)}
               onCambiar={(v) => cambiarEnTabla(e, c, v)}
             />
-          </td>
-        ))}
+          );
+          // El Responsable de un proyecto puede ser un ROL (PM, CKU) en vez de una persona fija.
+          const porRol = tablero.categoria === "proyecto" && c.rol === "responsable" && c.tipo === "persona";
+          return (
+            <td key={c.id} style={tdCelda}>
+              {porRol ? (
+                <div className="flex items-center">
+                  <div className="min-w-0 flex-1">{celda}</div>
+                  <RolResponsable rol={e.responsableRol ?? null} editable={editableCelda(e, c)} onElegir={(rol) => { void hacer({ op: "elemento.rol_responsable", elementoId: e.id, rol }); }} />
+                </div>
+              ) : celda}
+            </td>
+          );
+        })}
         <td style={{ padding: "2px 0", textAlign: "center" }}>
           <button type="button" className={`${botonMini} inline-flex items-center py-1`} onClick={() => setDetalle(e.id)} title="Ver toda la información de la fila" aria-label={`Ver toda la información de ${e.nombre}`}>
             <Ojo />
@@ -482,7 +561,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     const subs = subsPorPadre.get(padre.id) ?? [];
     const ancho = tablaPareja(colsSub, [...(conMarcas ? [30] : []), ...(puedeCrear ? [44] : [])], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
     return (
-      <div className="my-1 ml-2 overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border)" }}>
+      <div className="my-1 overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border)" }}>
         <table className="pmo" style={ancho.estilo}>
           {ancho.colgroup}
           <thead>
@@ -620,6 +699,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             onEditarSoftware: puedeSoftware ? () => setModal("software") : null,
           }}
           alertas={conAlertas ? { cantidad: pendientes, onAbrir: () => { setModal("alertas"); if (conRevision) void revisarDeNuevo(); } } : null}
+          inicio={conInicio ? { texto: tablero.fechaInicio ? textoFechaInicio(tablero.fechaInicio) : null, onAbrir: u.esAdmin ? () => setModal("inicio") : null } : null}
           iniciativa={tablero.desdeIniciativa ? { iniId: tablero.desdeIniciativa, onAbrir: () => setModal("iniciativa") } : null}
         />
         </>)}
@@ -667,15 +747,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
               {formulario && puedeCrear && (
                 <button type="button" className={botonMini} onClick={() => setAlta({ grupoId: g.id })} title={`Nueva ${formulario.sustantivo} en este grupo`} aria-label={`Nueva ${formulario.sustantivo} en ${g.titulo}`}>＋</button>
               )}
-              {sinFase ? null : puedeEstructura ? (
-                <select
-                  value={g.fase ?? ""} onChange={(e) => hacer({ op: "grupo.editar", grupoId: g.id, fase: e.target.value || null })}
-                  aria-label="Fase VALOR" title="Fase VALOR del grupo" {...estiloControl} className={`${estiloControl.className} py-0.5 text-[0.72rem]`}
-                >
-                  <option value="">Fase —</option>
-                  {FASES_VALOR.map((f) => <option key={f} value={f}>Fase {f}</option>)}
-                </select>
-              ) : g.fase && <span className="text-[0.72rem] text-[var(--text-muted)]">Fase {g.fase}</span>}
               {puedeEstructura && (
                 <>
                   <button type="button" className={botonMini} disabled={gi === 0} onClick={() => hacer({ op: "grupo.mover", grupoId: g.id, direccion: -1 })} aria-label="Subir grupo">↑</button>
@@ -741,9 +812,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                           </tr>
                           {abierto && (
                             <tr>
-                              {conMarcas && <td />}
-                              <td />
-                              <td colSpan={colsItem.length + 2 + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 6px 8px" }}>
+                              {/* El cuadro de subelementos ocupa todo el ancho de la fila (pegado a la izquierda): así no necesita su propio scroll horizontal. */}
+                              <td colSpan={colsItem.length + 3 + (conMarcas ? 1 : 0) + (puedeEstructura ? 1 : 0)} style={{ padding: "2px 4px 8px" }}>
                                 {subelementos(e)}
                               </td>
                             </tr>
@@ -834,9 +904,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
       {entregable && (
         <PasosEntregableModal
-          nombre={entregable.nombre} pasos={data.pasosEntregable ?? []} onCerrar={() => setEntregable(null)}
-          onAceptar={async () => {
-            await op({ op: "entregable.pasos", elementoId: entregable.id });
+          nombre={entregable.nombre} pasos={data.pasosEntregable ?? []} pasosOtro={data.pasosEntregableOtro ?? []} onCerrar={() => setEntregable(null)}
+          onAceptar={async (desarrollo) => {
+            await op({ op: "entregable.pasos", elementoId: entregable.id, desarrollo });
             setAbiertos((s) => new Set(s).add(entregable.id)); // se ven sus pasos de una vez
           }}
         />
@@ -856,9 +926,36 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           onCerrar={() => setModal(null)}
         />
       )}
+      {modal === "inicio" && (
+        <FechaInicioModal
+          actual={tablero.fechaInicio ?? null}
+          onGuardar={async (fechaInicio) => { await op({ op: "tablero.fecha_inicio", fechaInicio }); }}
+          onCerrar={() => setModal(null)}
+        />
+      )}
       {modal === "iniciativa" && tablero.desdeIniciativa && (
         <IniciativaModal tableroId={tablero.id} iniId={tablero.desdeIniciativa} onCerrar={() => setModal(null)} />
       )}
+      {nuevaFecha && (() => {
+        const e = porId.get(nuevaFecha.elementoId);
+        const c = columnas.find((x) => x.id === nuevaFecha.columnaId);
+        if (!e || !c) return null;
+        const colLimite = columnas.find((x) => x.nivel === c.nivel && x.rol === "fecha_limite");
+        // Sin el banner de error del tablero: el popup muestra el suyo.
+        const accion = async (datos: Record<string, unknown>) => { await enviar(url, "POST", datos); await recargar(); };
+        return (
+          <SolicitudFechaModal
+            elemento={[rutaDe(e), e.nombre].filter(Boolean).join(" › ")} valor={fechaValida(e.valores[c.id])}
+            fechaLimite={colLimite ? fechaValida(valorDeCelda(calc, e, colLimite)) : null}
+            solicitudes={solicitudesDeCelda(data.solicitudesFecha ?? [], e.id, c.id).historial} nombresRol={data.nombresRolAtraso ?? { pm: [], cku: [], sponsor: [] }}
+            puedeSolicitar={puede(u, "editar_valor", tablero, R, { columna: c, elemento: e }) && !esDatoDeMonday(tablero, e, c)}
+            onSolicitar={(d) => accion({ op: "nueva_fecha.solicitar", elementoId: e.id, columnaId: c.id, ...d })}
+            onCancelar={(solicitudId) => accion({ op: "nueva_fecha.cancelar", solicitudId })}
+            onResolver={(solicitudId, decision, motivo) => accion({ op: "nueva_fecha.resolver", solicitudId, decision, motivo })}
+            onCerrar={() => setNuevaFecha(null)}
+          />
+        );
+      })()}
       {elementoDetalle && (
         <DetalleFilaModal
           nombre={elementoDetalle.nombre} ruta={rutaDe(elementoDetalle)} elementoId={elementoDetalle.id}
@@ -868,11 +965,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           alertas={calc.alertas.get(elementoDetalle.id) ?? []} faltanCosto={calc.faltanCosto.get(elementoDetalle.id) ?? []}
           cronograma={conCostos ? calc.cronogramas.get(elementoDetalle.id) ?? null : null}
           subelementos={elementoDetalle.parentId ? 0 : subsPorPadre.get(elementoDetalle.id)?.length ?? 0}
+          atraso={atrasoDe(elementoDetalle)}
           onEditar={() => { setDetalle(null); setPanel(elementoDetalle.id); }}
           onCerrar={() => setDetalle(null)}
         />
       )}
       {modal === "actualizar" && <ActualizarPlantillaModal url={url} onActualizado={recargar} onCerrar={() => setModal(null)} />}
+      {modal === "roles" && <ReasignarRolesModal url={url} personas={personas} onHecho={recargar} onCerrar={() => setModal(null)} />}
       {modal === "comparar" && <CompararModal tableroId={tablero.id} onCerrar={() => setModal(null)} />}
       {modal === "plantilla" && (
         <GuardarPlantillaModal

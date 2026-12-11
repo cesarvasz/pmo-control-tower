@@ -58,6 +58,19 @@ export function unwrap<R extends Respuesta>(res: R): R["data"] {
   return res.data;
 }
 
+/** `unwrap(await consulta)` como promesa, para juntar varias consultas en un Promise.all que SÍ corra en paralelo:
+ *  en `Promise.all([unwrap(await a), unwrap(await b)])` el `await a` termina antes de que `b` se cree (van una tras otra). */
+export async function leer<R extends Respuesta>(consulta: PromiseLike<R>): Promise<R["data"]> {
+  return unwrap(await consulta);
+}
+
+/** Como `leer`, para listas: sin filas = []. */
+export async function leerFilas<T>(consulta: PromiseLike<{ data: T[] | null; error: PostgrestError | null }>): Promise<T[]> {
+  const { data, error } = await consulta;
+  if (error) fail(error);
+  return data ?? [];
+}
+
 /** Como unwrap, para `.single()`: la fila tiene que existir. */
 export function unwrapOne<R extends Respuesta>(res: R): NonNullable<R["data"]> {
   const data = unwrap(res);

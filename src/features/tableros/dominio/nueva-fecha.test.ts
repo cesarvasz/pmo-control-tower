@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import {
+  aprobadoresDe, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MIN_RAZON, nombresDe, nuevaFechaConAprobacion, puedeResolver,
+  solicitudesDeCelda, sponsorIdsDeIniciativa, textoResponsableAtraso, type EstadoSolicitud,
+} from "./nueva-fecha";
+
+const RAZON = "El proveedor entregó tarde el ambiente de pruebas.";
+
+describe("nuevaFechaConAprobacion", () => {
+  it("solo la New Limit Date de un proyecto que vive en la app", () => {
+    const app = { categoria: "proyecto", sincronizaMonday: false };
+    expect(nuevaFechaConAprobacion(app, { rol: "nueva_fecha_limite" })).toBe(true);
+    expect(nuevaFechaConAprobacion({ categoria: "proyecto" }, { rol: "nueva_fecha_limite" })).toBe(true);
+    expect(nuevaFechaConAprobacion(app, { rol: "fecha_limite" })).toBe(false);
+    expect(nuevaFechaConAprobacion(app, { rol: null })).toBe(false);
+    // De Monday: se escribe allá. Otras categorías: sin cambio.
+    expect(nuevaFechaConAprobacion({ categoria: "proyecto", sincronizaMonday: true }, { rol: "nueva_fecha_limite" })).toBe(false);
+    expect(nuevaFechaConAprobacion({ categoria: "iniciativas", sincronizaMonday: false }, { rol: "nueva_fecha_limite" })).toBe(false);
+  });
+});
+
+describe("leerSolicitud", () => {
+  const ok = { fecha: "2027-02-15", razon: RAZON, responsableRol: "cku" };
+
+  it("acepta fecha, razón y rol responsable (limpios)", () => {
+    expect(leerSolicitud({ ...ok, razon: `  ${RAZON}\n\n\n\nMás detalle  ` }, null)).toEqual({
+      datos: { fecha: "2027-02-15", razon: `${RAZON}\n\nMás detalle`, responsableRol: "cku" }, errores: [],
+    });
+    for (const rol of ["pm", "cku", "sponsor"]) expect(leerSolicitud({ ...ok, responsableRol: rol }, null).datos?.responsableRol).toBe(rol);
+  });
+
+  it("dice todo lo que falta", () => {
+    const r = leerSolicitud({ fecha: "15/02/2027", razon: "corta", responsableRol: " " }, null);
+    expect(r.datos).toBeNull();
+    expect(r.errores).toEqual(["Elige la nueva fecha", `Explica la razón del cambio (mínimo ${MIN_RAZON} caracteres)`, "Elige el rol responsable del atraso (PM, CKU o Sponsor)"]);
+  });
+
+  it("el responsable es un ROL de la lista (PM, CKU, Sponsor): una persona, un id o un rol desconocido no valen", () => {
+    for (const malo of ["pku", "Ana López", "a1b2c3d4-0000-4000-8000-000000000000", ""]) {
+      expect(leerSolicitud({ ...ok, responsableRol: malo }, null).errores).toEqual(["Elige el rol responsable del atraso (PM, CKU o Sponsor)"]);
+    }
+    expect(leerSolicitud({ fecha: ok.fecha, razon: ok.razon, responsableId: "p-1" }, null).errores).toEqual(["Elige el rol responsable del atraso (PM, CKU o Sponsor)"]);
+  });
+
+  it("textoResponsableAtraso: el rol con su nombre; sin persona, solo el rol; las solicitudes de antes (sin rol) muestran la persona elegida", () => {
+    expect(textoResponsableAtraso("cku", "Ana López")).toBe("CKU · Ana López");
+    expect(textoResponsableAtraso("sponsor", "Ana López y Luis Pérez")).toBe("Sponsor · Ana López y Luis Pérez");
+    expect(textoResponsableAtraso("pm", "")).toBe("PM");
+    expect(textoResponsableAtraso(null, "Marta Díaz")).toBe("Marta Díaz");
+  });
+
+  it("no pide la misma fecha que ya está vigente; fechas fuera de rango no valen", () => {
+    expect(leerSolicitud(ok, "2027-02-15").errores).toEqual(["Esa ya es la New Limit Date vigente"]);
+    expect(leerSolicitud({ ...ok, fecha: "2019-12-31" }, null).errores).toEqual(["Elige la nueva fecha"]);
+    expect(leerSolicitud({ ...ok, fecha: "2027-02-30" }, null).errores).toEqual(["Elige la nueva fecha"]);
+  });
+
+  it("razón demasiado larga", () => {
+    expect(leerSolicitud({ ...ok, razon: "x".repeat(1001) }, null).errores[0]).toMatch(/muy larga/);
+  });
+});
+
+describe("leerMotivoRechazo", () => {
+  it("obligatorio y con un mínimo", () => {
+    expect(leerMotivoRechazo("  Falta el plan de mitigación  ")).toBe("Falta el plan de mitigación");
+    expect(leerMotivoRechazo("no")).toBeNull();
+    expect(leerMotivoRechazo(null)).toBeNull();
+  });
+});
+
+describe("puedeResolver", () => {
+  const s = { estado: "pendiente" as EstadoSolicitud, aprobadores: [{ email: "sponsor@c807.com", nombre: "Ana" }] };
+  it("el aprobador (sin importar mayúsculas) o un Admin; solo mientras está pendiente", () => {
+    expect(puedeResolver(s, "Sponsor@C807.com", false)).toBe(true);
+    expect(puedeResolver(s, "pm@c807.com", false)).toBe(false);
+    expect(puedeResolver(s, "pm@c807.com", true)).toBe(true);
+    expect(puedeResolver({ ...s, estado: "aprobada" }, "sponsor@c807.com", true)).toBe(false);
+  });
+});
+
+describe("aprobadoresDe / nombresDe", () => {
+  it("limpia el JSON guardado: correos en minúsculas, sin repetidos, nombre o correo", () => {
+    expect(aprobadoresDe([{ email: "Ana@c807.com", nombre: "Ana" }, { email: "ana@c807.com", nombre: "Otra" }, { email: "luis@c807.com" }, null, "x"]))
+      .toEqual([{ email: "ana@c807.com", nombre: "Ana" }, { email: "luis@c807.com", nombre: "luis@c807.com" }]);
+    expect(aprobadoresDe(null)).toEqual([]);
+  });
+  it("lista legible", () => {
+    expect(nombresDe([{ nombre: "Ana" }])).toBe("Ana");
+    expect(nombresDe([{ nombre: "Ana" }, { nombre: "Luis" }, { nombre: "Marta" }])).toBe("Ana, Luis y Marta");
+    expect(nombresDe([])).toBe("");
+  });
+});
+
+describe("sponsorIdsDeIniciativa", () => {
+  const columnasIni = [{ id: "rel-est", tipo: "relacion" }, { id: "cku", tipo: "persona" }];
+  const espejo = { columna: "rel-est", campo: "col-sponsor" };
+  const ligados = [
+    { id: "est-1", valores: { "col-sponsor": ["ana", "luis"] } },
+    { id: "est-2", valores: { "col-sponsor": ["luis", "marta"] } },
+    { id: "est-3", valores: {} },
+  ];
+
+  it("los Sponsors de la Estrategia ligada (sin repetidos)", () => {
+    expect(sponsorIdsDeIniciativa({ espejo, columnasIni, valoresIni: { "rel-est": ["est-1", "est-2"] }, ligados })).toEqual(["ana", "luis", "marta"]);
+  });
+
+  it("sin Estrategia, Estrategia sin Sponsor, o espejo que no viene de una relación: nadie", () => {
+    expect(sponsorIdsDeIniciativa({ espejo, columnasIni, valoresIni: {}, ligados })).toEqual([]);
+    expect(sponsorIdsDeIniciativa({ espejo, columnasIni, valoresIni: { "rel-est": ["est-3"] }, ligados })).toEqual([]);
+    expect(sponsorIdsDeIniciativa({ espejo: { columna: "cku", campo: "email" }, columnasIni, valoresIni: { cku: ["x"] }, ligados })).toEqual([]);
+  });
+});
+
+describe("solicitudes de una celda", () => {
+  const s = (id: string, estado: EstadoSolicitud, creadoAt: string, columnaId = "c1") => ({ id, elementoId: "e1", columnaId, estado, creadoAt });
+  const lista = [
+    s("a", "rechazada", "2026-12-01T10:00:00Z"),
+    s("b", "aprobada", "2026-12-03T10:00:00Z"),
+    s("otra", "pendiente", "2026-12-05T10:00:00Z", "c2"),
+  ];
+
+  it("historial de la más nueva a la más vieja, solo de esa celda", () => {
+    const r = solicitudesDeCelda(lista, "e1", "c1");
+    expect(r.historial.map((x) => x.id)).toEqual(["b", "a"]);
+    expect(r.pendiente).toBeNull();
+    expect(r.ultima?.id).toBe("b");
+  });
+
+  it("marca: pendiente gana; rechazada solo si fue lo último que se pidió", () => {
+    expect(marcaDeCelda(lista, "e1", "c1")).toBeNull();
+    expect(marcaDeCelda(lista, "e1", "c2")).toBe("pendiente");
+    expect(marcaDeCelda([...lista, s("c", "rechazada", "2026-12-04T10:00:00Z")], "e1", "c1")).toBe("rechazada");
+    expect(marcaDeCelda([...lista, s("c", "rechazada", "2026-12-04T10:00:00Z"), s("d", "pendiente", "2026-12-06T10:00:00Z")], "e1", "c1")).toBe("pendiente");
+    expect(marcaDeCelda([], "e1", "c1")).toBeNull();
+  });
+});

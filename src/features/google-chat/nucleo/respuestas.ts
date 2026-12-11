@@ -48,6 +48,11 @@ export function actualizarMensaje(texto: string): RespuestaChat {
   return { hostAppDataAction: { chatDataAction: { updateMessageAction: { message: { text: texto } } } } };
 }
 
+/** Cambia el mensaje donde estaba el botón que se tocó por otro completo (texto + tarjetas), p. ej. una tarjeta ya resuelta, sin botones. */
+export function reemplazarMensaje(m: { text: string; cardsV2?: unknown[] }): RespuestaChat {
+  return { hostAppDataAction: { chatDataAction: { updateMessageAction: { message: m } } } };
+}
+
 /** Un botón que abre una página (p. ej. la app). */
 export const botonEnlace = (texto: string, url: string): Widget => ({ text: texto, onClick: { openLink: { url } } });
 

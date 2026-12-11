@@ -28,7 +28,7 @@ export function definicionDeProyecto(def: DefinicionTablero, pm: string[]): Defi
   return {
     ...def,
     elementos: def.elementos.map((e) => {
-      if (e.padre) return e;
+      if (e.padre || e.responsableRol) return e; // el de un rol lo resuelve definicionConRoles (no se le pone el PM si falta su persona)
       const actual = e.valores[responsable.clave];
       return Array.isArray(actual) && actual.length ? e : { ...e, valores: { ...e.valores, [responsable.clave]: pm } };
     }),

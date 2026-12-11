@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMe } from "@/context/PermissionsContext";
-import { authedFetch, getAccessToken } from "@/lib/api";
+import { authedFetch } from "@/lib/api";
 import { esCuentaEnEspera, esRolSponsor } from "@/lib/permissions";
 import { calcProjEntrega, projProcess } from "@/lib/proj";
 import { buildDashboardData } from "@/lib/dashboardData";
@@ -116,13 +116,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      // Access token de la sesión (Supabase Auth) para autenticar la llamada al servidor.
-      const token = await getAccessToken();
-      if (!token) throw new Error("Sesión no válida. Vuelve a iniciar sesión.");
-      const res = await fetch("/api/dashboard", {
-        cache: "no-store",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      // authedFetch adjunta el token de la sesión y avisa de la carga (barra de progreso de arriba).
+      const res = await authedFetch("/api/dashboard");
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `HTTP ${res.status}`);
@@ -279,10 +274,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setData((prev) => (prev ? { ...prev, npsRecords: conRespuestaCkuInvalidada(prev.npsRecords, token, email, invalidated) } : prev));
   }, []);
 
-  // Carga inicial una sola vez, cuando hay sesión Y la cuenta puede ver datos (aprobada y sin
-  // contraseña temporal pendiente; si no, el servidor respondería 403). Los datos NO se refrescan
-  // solos: solo al entrar/recargar la página o con el botón "Actualizar" del Topbar.
-  const puedeCargar = !!user && !!me && !esCuentaEnEspera(me) && !me.mustChangePassword;
+  // Carga inicial una sola vez, en cuanto hay sesión: arranca JUNTO con /api/me en vez de esperarlo (ahorra una vuelta
+  // completa al servidor al entrar). Si al llegar el perfil resulta que la cuenta no puede ver datos (en espera o con
+  // contraseña temporal pendiente), no se pide; si ya se había pedido, el layout muestra su pantalla y el 403 no se ve.
+  // Los datos NO se refrescan solos: solo al entrar/recargar la página o con el botón "Actualizar" del Topbar.
+  const puedeCargar = !!user && !(me && (esCuentaEnEspera(me) || me.mustChangePassword));
   useEffect(() => {
     if (puedeCargar && !fetchedOnce.current) {
       fetchedOnce.current = true;
@@ -296,11 +292,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, [user, puedeCargar, refresh]);
 
-  return (
-    <DataContext.Provider value={{ data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution, setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku }}>
-      {children}
-    </DataContext.Provider>
-  );
+  // Un solo objeto mientras nada cambie: si el proveedor se vuelve a pintar por otra razón (p. ej. se renovó el perfil), las
+  // pantallas que leen useData() no se recalculan de gusto.
+  const valor = useMemo<DataContextValue>(() => ({
+    data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution,
+    setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku,
+  }), [
+    data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution,
+    setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku,
+  ]);
+
+  return <DataContext.Provider value={valor}>{children}</DataContext.Provider>;
 }
 
 export function useData(): DataContextValue {

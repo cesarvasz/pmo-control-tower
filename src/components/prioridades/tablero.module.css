@@ -1,0 +1,164 @@
+/* Tablero de Prioridades GG (/prioridades): réplica del diseño del HTML que la PMO usa en la reunión de los lunes
+   (Tablero_Prioridades_GG_2027). Colores LITERALES de la marca C807, no variables del tema: igual que el Status Card
+   (lib/reportTheme.ts), el tablero debe verse idéntico en pantalla, con tema claro u oscuro, y al imprimirse.
+   Los anchos de respuesta usan @container (el ancho del tablero, no de la ventana) porque la app tiene menú lateral. */
+
+.tablero {
+  --verde: #0B8A3E; --oscuro: #0D4A1E; --lima: #C3D500; --claro: #EEF7F0; --borde: #CFE3D5;
+  --texto: #1F2A24; --suave: #55635B; --fondo: #F5F8F6;
+  --ok: #1E8E3E; --alerta: #B26A00; --critico: #C62828; --nodata: #8A948E;
+  container-type: inline-size;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px;
+  border-radius: 16px;
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: normal; /* el HTML no fija interlineado; la app (Tailwind) pone 1.5 en todo */
+  color: var(--texto);
+  background: var(--fondo);
+}
+.tablero *, .tablero *::before, .tablero *::after { box-sizing: border-box; }
+
+/* ── Banda de encabezado ── */
+.banda { position: relative; background: var(--verde); border-radius: 14px; overflow: hidden; color: #fff; padding: 22px 28px; min-height: 112px; }
+.lima { position: absolute; top: 0; right: 0; width: 250px; height: 100%; background: var(--lima); clip-path: polygon(55px 0, 100% 0, 100% 100%, 0 100%); }
+.panel { position: absolute; top: 0; right: 0; width: 222px; height: 100%; background: var(--oscuro); clip-path: polygon(65px 0, 100% 0, 100% 100%, 10px 100%); }
+.logo { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: 104px; height: 104px; }
+.kicker { position: relative; font-size: 12px; letter-spacing: 2px; font-weight: 700; color: #E4F2A0; }
+.banda h1 { position: relative; margin: 6px 0 0; font-size: 28px; font-weight: 700; line-height: 1.15; max-width: calc(100% - 260px); }
+
+/* ── Pestañas ── */
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+.tabs button, .anio { border: 1.5px solid var(--borde); background: #fff; color: var(--oscuro); border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; min-height: 40px; }
+.tabs button[aria-selected="true"] { background: var(--oscuro); border-color: var(--oscuro); color: #fff; }
+.tabs button:focus-visible, .anio:focus-visible, .chips button:focus-visible { outline: 3px solid var(--lima); outline-offset: 2px; }
+.anio { margin-left: auto; padding: 8px 12px; }
+
+/* ── Rejillas y tarjetas ── */
+.grid { display: grid; gap: 14px; }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mt { margin-top: 14px; }
+.card { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 16px; min-width: 0; }
+.card h2, .detalle summary { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--oscuro); display: flex; align-items: center; gap: 10px; }
+.card h2::before, .detalle summary::before { content: ""; width: 22px; height: 5px; border-radius: 3px; background: var(--lima); flex: none; }
+.lbl { font-size: 11px; letter-spacing: 1px; font-weight: 700; color: var(--verde); text-transform: uppercase; }
+.val { font-size: 16px; font-weight: 700; color: var(--oscuro); margin-top: 3px; }
+.valTexto { font-size: 14px; font-weight: 400; }
+
+/* ── Semáforos ── */
+.pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; border: 1.5px solid currentColor; background: #fff; white-space: nowrap; }
+.pill svg { width: 12px; height: 12px; }
+.sVerde { color: var(--ok); } .sAmarillo { color: var(--alerta); } .sRojo { color: var(--critico); } .sNd { color: var(--nodata); }
+
+/* ── Metas ── */
+.meta { border: 1px solid var(--borde); border-radius: 10px; padding: 12px; }
+.meta .nums { display: flex; justify-content: space-between; align-items: baseline; margin: 6px 0 8px; font-size: 13px; color: var(--suave); }
+.pct { font-size: 26px; font-weight: 800; color: var(--oscuro); line-height: 1; }
+.bar { height: 10px; border-radius: 5px; background: #E3ECE6; overflow: hidden; }
+.bar > span { display: block; height: 100%; border-radius: 5px; background: var(--verde); }
+
+/* ── Tablas ── */
+.tablero table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tablero th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #fff; background: var(--oscuro); padding: 8px; }
+.tablero td { padding: 8px; border-bottom: 1px solid var(--borde); vertical-align: top; }
+.tablero tbody tr:nth-child(even) td { background: var(--claro); }
+.tablero td a { color: var(--verde); font-weight: 700; text-decoration: none; }
+.tablero td a:hover { text-decoration: underline; }
+
+/* ── Acuerdos ── */
+.acuerdo { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.acuerdo:last-child { border-bottom: 0; }
+.acuerdo .cuerpo { flex: 1; }
+.acuerdo .linea { font-size: 14px; line-height: 1.4; }
+.acuerdo .sep { color: var(--nodata); margin: 0 4px; }
+.acuerdo .resp { font-weight: 700; }
+.acuerdo .fecha { color: var(--suave); }
+.acuerdo .pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.desestimado .linea { text-decoration: line-through; color: var(--nodata); }
+.est { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+.estEncurso { background: #EEE8FB; color: #5B3FA8; }
+.estEnriesgo { background: #F5A800; color: #1F1F1F; }
+.estDesestimado { background: #111; color: #fff; }
+.estCumplido { background: var(--verde); color: #fff; }
+.estVencido { background: var(--critico); color: #fff; }
+.flags { display: flex; gap: 6px; margin-left: auto; }
+.flag { font: inherit; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; cursor: pointer; background: #fff; border: 1.5px solid var(--borde); color: var(--suave); }
+.flag:hover { border-color: var(--oscuro); color: var(--oscuro); }
+.filtro { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 6px; font-size: 13px; color: var(--suave); }
+.filtro label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; color: var(--oscuro); }
+.filtro input { accent-color: var(--verde); width: 16px; height: 16px; }
+
+/* ── Formulario ── */
+.nuevo { margin: 12px 0 0; padding: 12px 0 0; border: 0; border-top: 2px dashed var(--borde); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; }
+.full { grid-column: 1 / -1; }
+.nuevo label { font-size: 11px; letter-spacing: 1px; font-weight: 700; color: var(--verde); text-transform: uppercase; display: flex; flex-direction: column; gap: 4px; }
+.nuevo input, .nuevo select, .nuevo textarea { font: inherit; font-size: 14px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--texto); background: #fff; border: 1.5px solid var(--borde); border-radius: 8px; padding: 8px; }
+.nuevo textarea { resize: vertical; min-height: 54px; }
+.nuevo input:focus, .nuevo select:focus, .nuevo textarea:focus { outline: 2px solid var(--lima); border-color: var(--verde); }
+.nuevo:disabled input, .nuevo:disabled select, .nuevo:disabled textarea { background: #FAFBFA; cursor: not-allowed; }
+.btn { border: 0; border-radius: 999px; padding: 9px 16px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; background: var(--oscuro); color: #fff; }
+.btn.sec { background: #fff; color: var(--oscuro); border: 1.5px solid var(--borde); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.nota { font-size: 12px; color: var(--suave); }
+
+/* ── CPM: línea de tiempo por fases VALOR y entregables ── */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.chips button { border: 1.5px solid var(--borde); background: #fff; color: var(--oscuro); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.chips button[aria-pressed="true"] { background: var(--oscuro); border-color: var(--oscuro); color: #fff; }
+.cpm { font-size: 12px; overflow-x: auto; }
+.cpm .fila { display: grid; grid-template-columns: minmax(120px, 1fr) 86px minmax(200px, 52%); align-items: center; border-bottom: 1px solid var(--borde); min-height: 26px; }
+.cpm .cab { min-height: 34px; }
+.cpm .nom { display: flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 6px; }
+.cpm .ent .nom { font-weight: 400; color: var(--suave); padding-left: 14px; }
+.cpm .ent .nom::before { content: "›"; color: var(--nodata); }
+.cpm .nomTexto { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cpm .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.cpm .etq { justify-self: center; font-size: 10px; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+.etqCompletada { background: #E3F4E8; color: var(--ok); } .etqAtrasada { background: #FDE7E7; color: var(--critico); }
+.etqEncurso { background: #EEE8FB; color: #5B3FA8; } .etqAfuturo { background: #E6F0FB; color: #1F6FC2; } .etqSinfecha { background: #ECEFED; color: var(--nodata); }
+.cpm .pista { position: relative; height: 26px; border-left: 1px solid var(--borde); }
+.cpm .cab .pista { height: 34px; }
+.cpm .mes { position: absolute; top: 0; bottom: 0; border-left: 1px dashed #E3ECE6; }
+.cpm .cab .mes { border-left: 1px solid var(--borde); font-size: 10px; color: var(--suave); padding-left: 3px; padding-top: 16px; line-height: 18px; white-space: nowrap; }
+.cpm .hoy { position: absolute; top: 0; bottom: 0; border-left: 2px solid #1F2A24; z-index: 2; }
+.cpm .cab .hoy { top: 14px; }
+.cpm .cab .hoy::after { content: "Hoy"; position: absolute; top: -15px; left: -12px; font-size: 10px; font-weight: 700; color: #fff; background: #1F2A24; border-radius: 4px; padding: 0 4px; line-height: 14px; }
+.cpm .barra { position: absolute; top: 7px; height: 12px; min-width: 6px; border-radius: 6px; overflow: hidden; border: 1.5px solid; }
+.cpm .ent .barra { top: 8px; height: 10px; }
+.cpm .barra > span { display: block; height: 100%; }
+.bCompletada { border-color: var(--ok); background: var(--ok); } .bCompletada > span { background: var(--ok); }
+.bAtrasada { border-color: var(--critico); background: #F6C9C9; } .bAtrasada > span { background: var(--critico); }
+.bEncurso { border-color: var(--verde); background: #CDEBD6; } .bEncurso > span { background: var(--verde); }
+.bAfuturo { border-color: #1F6FC2; background: #E6F0FB; } .bAfuturo > span { background: #1F6FC2; }
+.cpm .ley { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 11px; color: var(--suave); }
+.cpm .ley a { color: var(--verde); font-weight: 700; text-decoration: none; margin-left: auto; }
+.cpm .ley a:hover { text-decoration: underline; }
+
+/* ── Salud, vacíos, detalle y pie ── */
+.evm { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
+.vacio { color: var(--nodata); font-style: italic; font-size: 13px; margin: 0; }
+.detalle summary { cursor: pointer; list-style: none; margin: 0; }
+.detalle summary::-webkit-details-marker { display: none; }
+.detalle summary::after { content: "▸"; color: var(--suave); margin-left: auto; }
+.detalle[open] summary { margin-bottom: 12px; }
+.detalle[open] summary::after { content: "▾"; }
+.detalle .resumenLigado { font-weight: 400; color: var(--suave); font-size: 13px; }
+.detalle p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--suave); }
+.detalle p a { color: var(--verde); font-weight: 700; }
+.detalle h3 { margin: 14px 0 8px; font-size: 13px; color: var(--oscuro); }
+.piePagina { margin-top: 16px; font-size: 12px; color: var(--suave); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 4px solid var(--lima); padding-top: 10px; }
+
+@container (max-width: 860px) {
+  .g4, .g3, .g2 { grid-template-columns: 1fr; }
+  .banda h1 { max-width: 100%; font-size: 22px; }
+  .lima, .panel, .logo { display: none; }
+}
+
+@media print {
+  .nuevo, .noPrint, .tabs { display: none !important; }
+  .tablero { background: #fff; padding: 0; }
+  .card { break-inside: avoid; }
+}

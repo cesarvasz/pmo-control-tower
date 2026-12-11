@@ -1,21 +1,34 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+
+/** Pasado este tiempo cargando, el Loader avisa que sigue trabajando (para que no parezca colgado). */
+const LOADER_LENTO_MS = 8_000;
 
 // ── Loader / Error ─────────────────────────────────────────────────────
-// Logo PMO con la "O" convertida en rueda de carga giratoria + "Procesando…".
+// Logo PMO con la "O" convertida en rueda de carga giratoria + qué está haciendo («Cargando datos…»).
 // Se muestra la variante de letras verdes en temas claros (light/c807/rose)
 // y la de letras blancas en temas oscuros (dark/ironman) vía CSS (globals.css).
-export function Loader() {
+export function Loader({ texto = "Cargando datos…" }: { texto?: string }) {
+  const [lento, setLento] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLento(true), LOADER_LENTO_MS);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div
-      className="flex min-h-[80vh] flex-col items-center justify-center"
+      className="flex min-h-[80vh] flex-col items-center justify-center gap-2"
       role="status"
       aria-live="polite"
     >
       <img className="loader-pmo loader-pmo--light" src="/loader-pmo-verde.svg" alt="" />
       <img className="loader-pmo loader-pmo--dark" src="/loader-pmo-blanco.svg" alt="" />
-      <span className="sr-only">Procesando…</span>
+      <span className="text-[0.85rem] text-[var(--text-muted)]">{texto}</span>
+      {lento && (
+        <span className="reveal text-[0.78rem] text-[var(--text-muted)] opacity-80">
+          Está tardando un poco más de lo normal; sigue trabajando…
+        </span>
+      )}
     </div>
   );
 }

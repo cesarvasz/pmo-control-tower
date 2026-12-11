@@ -50,16 +50,37 @@ export interface ResumenIniciativa {
   onAbrir(): void;
 }
 
-export default function ResumenTablero({ costos, alertas, iniciativa }: {
+export interface ResumenInicio {
+  /** Fecha de inicio del proyecto (AAAA-MM-DD) ya formateada para mostrar; null = todavía sin fecha (el CPM sigue manual). */
+  texto: string | null;
+  /** null = no puede cambiarla. */
+  onAbrir: (() => void) | null;
+}
+
+export default function ResumenTablero({ costos, alertas, iniciativa, inicio }: {
   costos: ResumenCostos | null; alertas: ResumenAlertas | null;
+  /** Fecha de inicio del proyecto (de ella sale el CPM). */
+  inicio: ResumenInicio | null;
   /** Botón para ver la iniciativa de origen (solo proyectos nacidos de una iniciativa). */
   iniciativa: ResumenIniciativa | null;
 }) {
-  if (!costos && !alertas && !iniciativa) return null;
+  if (!costos && !alertas && !iniciativa && !inicio) return null;
   const encendida = !!alertas && alertas.cantidad > 0;
   return (
     // En la MISMA fila de la barra (Tabla/Gantt, + Grupo, buscar…), empujado a la derecha: Plan Cost, Final Cost y el botón de alertas.
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      {inicio && (
+        <Cifra
+          titulo="Inicio del proyecto" valor={inicio.texto ?? "Sin fecha"} rojo={!inicio.texto}
+          detalle={inicio.texto ? "De esta fecha se calcula el CPM con los Days de cada elemento" : "Sin fecha de inicio el CPM no se calcula solo: se captura a mano"}
+          accion={inicio.onAbrir && (
+            <button
+              type="button" onClick={inicio.onAbrir} title="Cambiar la fecha de inicio (recalcula el CPM de todo el proyecto)" aria-label="Cambiar la fecha de inicio del proyecto"
+              className="rounded px-1.5 text-[0.85rem] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+            >✎</button>
+          )}
+        />
+      )}
       {costos && (
         <>
           <Cifra

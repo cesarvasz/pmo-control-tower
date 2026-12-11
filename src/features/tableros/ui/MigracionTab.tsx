@@ -96,7 +96,8 @@ export default function MigracionTab() {
   const { me } = useMe();
   const puede = tieneAccionTableros(me?.permissions, "tableros_crear");
   const { data, error, recargar } = useCarga<{ boards: BoardImportable[] }>(puede ? URL_API : "");
-  const sync = useCarga<{ corridas: Corrida[]; fuente: Fuente }>(puede ? URL_SYNC : "");
+  // Se consulta cada 5 s mientras corre una sincronización: en silencio, para que la barra de progreso no parpadee.
+  const sync = useCarga<{ corridas: Corrida[]; fuente: Fuente }>(puede ? URL_SYNC : "", { actividad: "silenciosa" });
   const [estado, setEstado] = useState<Record<string, Estado>>({});
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [viendo, setViendo] = useState<string | null>(null);

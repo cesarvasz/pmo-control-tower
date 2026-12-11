@@ -9,6 +9,7 @@ import { claseDeAprobacion } from "@/lib/ini";
 import type {
   EstrategiaInfo,
   MondayColumnValue,
+  MedicionInfo,
   MondayItem,
   ProjBoard,
   ProjItem,
@@ -30,7 +31,23 @@ export const PROJ_COL = {
   endDate: "End Date",   // fecha real de cierre del item
   actualEnd: "Actual End", // fecha real de cierre del subitem (hito)
   newLimitDate: "New Limit Date", // nueva fecha límite (subitem, y item en los boards nuevos), si se reprogramó (vacía si no)
+  medicion: "Medición", // solo los proyectos de la app con plantilla nueva: JSON {d: dueño, a: rol del atraso, k: CKUs} (ver lib/medicionItem.ts)
 };
+
+/** Lee la columna «Medición» (la escribe el adaptador de tableros): su sola presencia marca al item como medido por item. */
+export function leerMedicion(cv: MondayColumnValue[]): MedicionInfo | undefined {
+  const texto = colByTitle(cv, PROJ_COL.medicion);
+  if (!texto) return undefined;
+  try {
+    const j = JSON.parse(texto) as { d?: unknown; a?: unknown; k?: unknown };
+    const rol = (v: unknown): v is "pm" | "cku" | "sponsor" => v === "pm" || v === "cku" || v === "sponsor";
+    return {
+      dueno: j.d === "pm" || j.d === "cku" ? j.d : null,
+      atraso: rol(j.a) ? j.a : null,
+      ckus: Array.isArray(j.k) ? j.k.filter((x): x is string => typeof x === "string") : [],
+    };
+  } catch { return undefined; }
+}
 
 // Plantilla "NEW" de boards de Proyectos (PM-010/011/012): "Cost $" y "Limit Date"
 // son columnas fórmula (Cost $ = Effort Spent × 9 · Limit Date = fin de un rango
@@ -170,6 +187,7 @@ export function projProcess(boardName: string, boardId: string, items: MondayIte
     const { colId: statusColId, options: statusOptions } = statusMeta(cv);
     // Solo si el tablero lo tiene (Monday no): así no aparece como diferencia en la paridad con Monday.
     const codigo = colByTitle(cv, PROJ_COL.codigo);
+    const medicion = leerMedicion(cv);
 
     const subitems = (item.subitems || [])
       .filter((sub) => !isOutOfScope(colByTitle(sub.column_values || [], PROJ_COL.status)))
@@ -181,8 +199,10 @@ export function projProcess(boardName: string, boardId: string, items: MondayIte
       const sStatus = colByTitle(scv, PROJ_COL.status);
       const { colId: sStatusColId, options: sStatusOptions } = statusMeta(scv);
       const sCodigo = colByTitle(scv, PROJ_COL.codigo);
+      const sMedicion = leerMedicion(scv);
       return {
         id: sub.id, name: sub.name,
+        ...(sMedicion ? { medicion: sMedicion } : {}),
         pmsId: colByTitle(scv, PROJ_COL.pmsId),
         ...(sCodigo ? { codigo: sCodigo } : {}),
         status: sStatus,
@@ -207,6 +227,7 @@ export function projProcess(boardName: string, boardId: string, items: MondayIte
     return {
       boardId, boardName, id: item.id, name: item.name,
       ...(codigo ? { codigo } : {}),
+      ...(medicion ? { medicion } : {}),
       grupo: item.group?.title || "",
       pm, resp, responsible, status, deadline, startDate, cpmStart, endDate, newLimitDate, cost, benefit,
       entrega: calcProjEntrega(status, endDate, deadline),

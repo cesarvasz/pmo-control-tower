@@ -24,6 +24,7 @@ export const ROLES_COLUMNA: RolColumna[] = [
   { clave: "beneficio", etiqueta: "Beneficio", descripcion: "Beneficio esperado (Beneficio Confirmado).", tipos: ["numero", "formula"] },
   { clave: "esfuerzo_plan", etiqueta: "Esfuerzo planeado", descripcion: "Horas planeadas.", tipos: ["numero", "formula", "horas_plan"] },
   { clave: "horas_dia", etiqueta: "Horas por día", descripcion: "Horas diarias que dedica el Responsable; con los días hábiles del CPM dan las Horas plan y el costo.", tipos: ["numero"] },
+  { clave: "dias_plan", etiqueta: "Days", descripcion: "Días hábiles que dura el elemento. Con la fecha de inicio del proyecto, la app calcula con ellos el CPM en cadena (un item con subelementos muestra los días de su CPM).", tipos: ["numero"] },
   { clave: "esfuerzo_real", etiqueta: "Esfuerzo real", descripcion: "Horas reales.", tipos: ["numero", "formula"] },
   { clave: "tipo_elemento", etiqueta: "Tipo (Hito / Entregable / Actividad)", descripcion: "Qué clase de elemento es.", tipos: ["status", "dropdown"] },
   { clave: "fase_valor", etiqueta: "Fase VALOR", descripcion: "Fase cuando no sale del grupo (caso Programa, PM-019).", tipos: ["status", "dropdown"] },

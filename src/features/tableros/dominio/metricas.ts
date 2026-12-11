@@ -12,6 +12,7 @@ import { projProcess } from "@/lib/proj";
 import { tipoColumna } from "./tipos-columna";
 import { etiquetaStatus, type ConfigStatus } from "./tipos-columna/status";
 import { porOrden, type Columna, type Elemento, type Nivel, type TableroCompleto } from "./tablero";
+import { claveNombre } from "./personas";
 import { calcularTablero, valorDeCelda, type Calculados, type ContextoCalculo, type PersonaCalc } from "./calculos";
 
 /** Título que projProcess espera para cada rol (por nivel cuando difiere). */
@@ -96,7 +97,21 @@ function settingsStatus(c: Columna): string {
   return JSON.stringify({ labels });
 }
 
-function valoresMonday(e: Elemento, cols: Columna[], personas: Map<string, PersonaMetricas>, ctx: ContextoCalculo, calc: Calculados): MondayColumnValue[] {
+/** Proyecto de la app medido por item (ver lib/medicionItem.ts): los nombres de quienes son CKU del proyecto. */
+export interface OpcionesMedicion { ckus: string[] }
+
+/** La columna «Medición» de un elemento: su dueño (rol de su Responsable), el rol al que le cuenta su atraso y los CKU del proyecto. */
+export function columnaMedicion(e: Pick<Elemento, "responsableRol" | "atrasoRol" | "responsables">, personas: Map<string, PersonaMetricas>, m: OpcionesMedicion): MondayColumnValue {
+  const nombres = e.responsables.map((id) => personas.get(id)?.nombre ?? "");
+  const dueno = e.responsableRol === "pm" || e.responsableRol === "cku" ? e.responsableRol
+    : nombres.some((n) => m.ckus.some((k) => claveNombre(k) === claveNombre(n))) ? "cku" : null;
+  const atraso = e.atrasoRol === "pm" || e.atrasoRol === "cku" || e.atrasoRol === "sponsor" ? e.atrasoRol : null;
+  return { id: "medicion_app", text: JSON.stringify({ d: dueno, a: atraso, k: m.ckus }), column: { title: "Medición", settings_str: "{}" } };
+}
+
+function valoresMonday(
+  e: Elemento, cols: Columna[], personas: Map<string, PersonaMetricas>, ctx: ContextoCalculo, calc: Calculados, medicion?: OpcionesMedicion,
+): MondayColumnValue[] {
   // Una columna sin rol no puede tapar el título que usa un rol.
   const titulosDeRol = new Set(cols.filter((c) => c.rol).map(tituloParaMetricas));
   const out: MondayColumnValue[] = [];
@@ -110,6 +125,7 @@ function valoresMonday(e: Elemento, cols: Columna[], personas: Map<string, Perso
     if (["persona", "relacion", "espejo"].includes(c.tipo)) cv.display_value = text;
     out.push(cv);
   }
+  if (medicion) out.push(columnaMedicion(e, personas, medicion));
   return out;
 }
 
@@ -120,7 +136,7 @@ export function nombreBoard(t: { codigo: string | null; nombre: string }): strin
 /** Tablero → items con la forma de Monday. Los ids de Monday se conservan en lo importado (las
  *  bases del EVM, las atribuciones de atraso, etc. están guardadas por ese id). */
 export function tableroAMondayItems(
-  t: TableroCompleto, personas: Map<string, PersonaMetricas>, extra: Omit<ContextoCalculo, "personas"> = {},
+  t: TableroCompleto, personas: Map<string, PersonaMetricas>, extra: Omit<ContextoCalculo, "personas"> = {}, medicion?: OpcionesMedicion,
 ): MondayItem[] {
   const ctx: ContextoCalculo = { ...extra, personas };
   const calc = calcularTablero(t, ctx);
@@ -140,20 +156,20 @@ export function tableroAMondayItems(
     name: e.nombre,
     email: null,
     group: { title: titulo.get(e.grupoId ?? "") ?? "" },
-    column_values: valoresMonday(e, colsItem, personas, ctx, calc),
+    column_values: valoresMonday(e, colsItem, personas, ctx, calc, medicion),
     subitems: subs.filter((s) => s.parentId === e.id).map((s) => ({
       id: s.mondayItemId ?? s.id,
       name: s.nombre,
       email: null,
       board: { id: boardId },
-      column_values: valoresMonday(s, colsSub, personas, ctx, calc),
+      column_values: valoresMonday(s, colsSub, personas, ctx, calc, medicion),
     })),
   }));
 }
 
 /** Tablero → ProjItem[] con el mismo projProcess de siempre. */
 export function tableroAProjItems(
-  t: TableroCompleto, personas: Map<string, PersonaMetricas>, extra: Omit<ContextoCalculo, "personas"> = {},
+  t: TableroCompleto, personas: Map<string, PersonaMetricas>, extra: Omit<ContextoCalculo, "personas"> = {}, medicion?: OpcionesMedicion,
 ): ProjItem[] {
-  return projProcess(nombreBoard(t.tablero), t.tablero.mondayBoardId ?? t.tablero.id, tableroAMondayItems(t, personas, extra));
+  return projProcess(nombreBoard(t.tablero), t.tablero.mondayBoardId ?? t.tablero.id, tableroAMondayItems(t, personas, extra, medicion));
 }

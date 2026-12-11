@@ -150,7 +150,7 @@ export async function aplicarActualizacion(tablero: Tablero, me: { uid: string |
       return {
         id: elementoNuevo.get(e.def.clave)!, tablero_id: tablero.id, grupo_id: padreId ? null : grupoId, parent_id: padreId,
         nombre: e.def.nombre, orden, valores: valoresConIds(e.def.valores, padreId ? "sub" : "item", columnasPorClave, columnaId) as Json,
-        creado_por: me.uid, creado_at: ahora, actualizado_at: ahora,
+        creado_por: me.uid, creado_at: ahora, actualizado_at: ahora, responsable_rol: e.def.responsableRol ?? null,
       };
     });
     for (const lote of enTrozos(filasNuevas.filter((f) => !f.parent_id), 500)) unwrap(await db.from("elementos").insert(lote));

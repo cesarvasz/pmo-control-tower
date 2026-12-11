@@ -5,7 +5,7 @@
 //   Estrategia → Iniciativas → PML / VALOR Lite → Proyectos.
 // El Directorio RH no se importa como tablero: ya es la tabla `personas`.
 
-import { enTrozos, getSupabaseAdmin, selectAll, unwrap } from "@/lib/supabase-admin";
+import { enTrozos, getSupabaseAdmin, leer, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import { leerBoardsEspejo } from "@/lib/mondayMirrorRead";
 import { sincronizarBoard } from "@/lib/mondayMirrorSync";
@@ -44,8 +44,8 @@ export interface BoardImportable {
 export async function listarBoardsImportables(): Promise<BoardImportable[]> {
   const db = getSupabaseAdmin();
   const [boards, tableros] = await Promise.all([
-    unwrap(await db.from("monday_boards").select("id, nombre, tipo").in("tipo", TIPOS_IMPORTABLES).eq("activo", true).order("nombre")) ?? [],
-    unwrap(await db.from("tableros").select("id, monday_board_id").not("monday_board_id", "is", null).is("archivado_at", null)) ?? [],
+    leerFilas(db.from("monday_boards").select("id, nombre, tipo").in("tipo", TIPOS_IMPORTABLES).eq("activo", true).order("nombre")),
+    leerFilas(db.from("tableros").select("id, monday_board_id").not("monday_board_id", "is", null).is("archivado_at", null)),
   ]);
   const importado = new Map(tableros.map((t) => [t.monday_board_id!, t.id]));
   const orden = (t: string) => TIPOS_IMPORTABLES.indexOf(t as TipoBoard);
@@ -90,7 +90,7 @@ async function relacionesImportadas(excepto: string, destinos: string[]): Promis
     const [elementos, columnas] = await Promise.all([
       selectAll<{ id: string; nombre: string }>((d, h) => db.from("elementos").select("id, nombre")
         .eq("tablero_id", t.id).is("parent_id", null).is("archivado_at", null).order("id").range(d, h)),
-      unwrap(await db.from("tablero_columnas").select("id, monday_column_id").eq("tablero_id", t.id).eq("nivel", "item").is("archivada_at", null)) ?? [],
+      leerFilas(db.from("tablero_columnas").select("id, monday_column_id").eq("tablero_id", t.id).eq("nivel", "item").is("archivada_at", null)),
     ]);
     const porNombre = new Map<string, string>();
     for (const e of elementos) if (!porNombre.has(claveNombre(e.nombre))) porNombre.set(claveNombre(e.nombre), e.id);
@@ -122,7 +122,7 @@ export async function definicionDesdeLaCopia(mondayBoardId: string) {
   const subBoard = unwrap(await db.from("monday_boards").select("columnas").eq("padre_board_id", mondayBoardId).limit(1).maybeSingle());
   const destinos = destinosDeRelaciones(board.columnas as unknown as Record<string, ColumnaMonday>, (subBoard?.columnas ?? {}) as unknown as Record<string, ColumnaMonday>);
   const [rhBoard, filas, dir, relaciones] = await Promise.all([
-    unwrap(await db.from("monday_boards").select("columnas").eq("tipo", "rh").eq("activo", true).limit(1).maybeSingle()),
+    leer(db.from("monday_boards").select("columnas").eq("tipo", "rh").eq("activo", true).limit(1).maybeSingle()),
     selectAll<FilaMonday>((d, h) => db.from("monday_items")
       .select("id, parent_id, orden, nombre, grupo, column_values").eq("board_id", mondayBoardId).is("deleted_at", null)
       .order("id").range(d, h) as unknown as PromiseLike<{ data: FilaMonday[] | null; error: null }>),
@@ -179,11 +179,11 @@ export async function importarBoard(
   let permisos: Record<string, unknown>[] = [];
   if (previo) {
     const [cols, els, perms, rutas] = await Promise.all([
-      unwrap(await db.from("tablero_columnas").select("id, nivel, monday_column_id").eq("tablero_id", previo.id)) ?? [],
+      leerFilas(db.from("tablero_columnas").select("id, nivel, monday_column_id").eq("tablero_id", previo.id)),
       selectAll<{ id: string; monday_item_id: string | null }>((d, h) => db.from("elementos").select("id, monday_item_id")
         .eq("tablero_id", previo.id).order("id").range(d, h)),
-      unwrap(await db.from("tablero_permisos").select("*").eq("tablero_id", previo.id)) ?? [],
-      unwrap(await db.from("elemento_archivos").select("ruta").eq("tablero_id", previo.id)) ?? [],
+      leerFilas(db.from("tablero_permisos").select("*").eq("tablero_id", previo.id)),
+      leerFilas(db.from("elemento_archivos").select("ruta").eq("tablero_id", previo.id)),
     ]);
     idsFijos = {
       tableroId: previo.id,

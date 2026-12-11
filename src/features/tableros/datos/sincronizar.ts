@@ -5,7 +5,7 @@
 // corrida a la vez, y solo una llamada la avanza a la vez (candado).
 
 import { randomUUID } from "node:crypto";
-import { enTrozos, getSupabaseAdmin, PG, selectAll, unwrap } from "@/lib/supabase-admin";
+import { enTrozos, getSupabaseAdmin, leerFilas, PG, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import type { Json, Tables, TablesUpdate } from "@/types/supabase";
 import { abrirCopia, boardsACopiar, cerrarCopia, copiarBoards, fallarCopia, sincronizarBoard } from "@/lib/mondayMirrorSync";
@@ -65,8 +65,8 @@ export async function sincronizarTablero(tableroId: string, opciones: { simular?
 
   const [copia, grupos, columnas, elementos] = await Promise.all([
     definicionDesdeLaCopia(t.monday_board_id),
-    unwrap(await db.from("tablero_grupos").select("*").eq("tablero_id", tableroId)) ?? [],
-    unwrap(await db.from("tablero_columnas").select("*").eq("tablero_id", tableroId)) ?? [],
+    leerFilas(db.from("tablero_grupos").select("*").eq("tablero_id", tableroId)),
+    leerFilas(db.from("tablero_columnas").select("*").eq("tablero_id", tableroId)),
     selectAll<Tables<"elementos">>((d, h) => db.from("elementos").select("*").eq("tablero_id", tableroId).order("id").range(d, h)),
   ]);
 

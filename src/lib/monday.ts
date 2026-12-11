@@ -2,6 +2,7 @@
 // SOLO SERVIDOR. Usa MONDAY_API_KEY (sin NEXT_PUBLIC_) → nunca llega al cliente.
 // Este módulo solo debe importarse desde Route Handlers / código de servidor.
 
+import { conCache, HORA, MINUTO } from "@/lib/cacheServidor";
 import { decidirFuente, fuenteDatos, type FuenteEfectiva } from "@/lib/fuenteDatos";
 import { soloBoardsDeProyecto } from "@/lib/proj";
 import { reunionesParaCalendario } from "@/lib/reuniones";
@@ -46,10 +47,21 @@ export async function mondayFetch<T>(query: string, variables?: Record<string, u
   return json.data;
 }
 
-/** Web App de Google (Apps Script) TAL CUAL: calendario + hoja, sin las reuniones de la app. Lo usa la importación del histórico.
+/** Los Apps Script de Google tardan de 4 a 5 s en responder y estaban en el camino de cada carga del tablero (y de Gestión de
+ *  Iniciativas). Su última copia se sirve al instante y se renueva en segundo plano (ver cacheServidor): FRESCA 5 min; hasta 24 h
+ *  se sirve mientras se renueva; más vieja, se espera a Google como antes. `fresco` (el cron del histórico) siempre va a la fuente. */
+const CACHE_APPS_SCRIPT = { frescoMs: 5 * MINUTO, vigenteMs: 24 * HORA, persistir: true } as const;
+
+export interface OpcionesFuente {
+  /** Ir a la fuente aunque haya copia (el histórico semanal no se guarda con datos de una copia). */
+  fresco?: boolean;
+}
+
+/** Web App de Google (Apps Script) TAL CUAL: calendario + hoja, sin las reuniones de la app ni caché. Lo usa la importación del histórico.
  *  Retrocompatible: si la respuesta es un array (formato viejo) = solo calendario. Lanza si no responde. */
 export async function fetchWebAppCrudo(): Promise<{ calData: CalMeetingRaw[]; sheetRows: SheetRow[] }> {
   const res = await fetch(env("CALENDAR_WEBAPP_URL"), { redirect: "follow", cache: "no-store" });
+  if (!res.ok) throw new Error(`Calendario (Apps Script): HTTP ${res.status}`);
   const json = await res.json();
   return Array.isArray(json)
     ? { calData: json as CalMeetingRaw[], sheetRows: [] as SheetRow[] }
@@ -57,15 +69,15 @@ export async function fetchWebAppCrudo(): Promise<{ calData: CalMeetingRaw[]; sh
 }
 
 /** El calendario del sistema: las reuniones de la base (agendadas desde la app o importadas) más lo que todavía sirva el Apps Script,
- *  sin repetir la misma reunión (la de la base gana). Cuando el histórico ya esté importado y se apague el Apps Script, queda solo la base. */
-export async function fetchWebApp(): Promise<{ calData: CalMeetingRaw[]; sheetRows: SheetRow[] }> {
-  try {
-    const web = await fetchWebAppCrudo();
-    return { ...web, calData: unirCalendarios(await reunionesAgendadasEnApp(), web.calData) };
-  } catch (e) {
-    console.warn("WebApp fetch failed:", e);
-    return { calData: await reunionesAgendadasEnApp(), sheetRows: [] };
-  }
+ *  sin repetir la misma reunión (la de la base gana). Cuando el histórico ya esté importado y se apague el Apps Script, queda solo la base.
+ *  Lo de la base se lee siempre al momento (una reunión recién agendada se ve ya); solo lo del Apps Script sale de la copia. */
+export async function fetchWebApp(opciones: OpcionesFuente = {}): Promise<{ calData: CalMeetingRaw[]; sheetRows: SheetRow[] }> {
+  const [web, deLaApp] = await Promise.all([
+    conCache({ clave: "calendario-webapp", ...CACHE_APPS_SCRIPT, forzar: opciones.fresco, traer: fetchWebAppCrudo })
+      .catch((e) => { console.warn("WebApp fetch failed:", e); return null; }),
+    reunionesAgendadasEnApp(),
+  ]);
+  return web ? { ...web, calData: unirCalendarios(deLaApp, web.calData) } : { calData: deLaApp, sheetRows: [] };
 }
 
 /** Las reuniones agendadas desde la app (tabla reuniones), con la forma del calendario; si no se pueden leer, no hay (nunca rompe el dashboard). */
@@ -73,15 +85,21 @@ async function reunionesAgendadasEnApp(): Promise<CalMeetingRaw[]> {
   try { return await reunionesParaCalendario(); } catch (e) { console.warn("Reuniones de la app: no se pudieron leer:", e instanceof Error ? e.message : e); return []; }
 }
 
-/** Web App del Apps Script de recordatorios: devuelve el registro de correos enviados.
- *  Opcional: si REMINDERS_WEBAPP_URL no está configurado o falla, retorna []. */
-export async function fetchReminderLog(): Promise<ReminderEnvio[]> {
+/** Web App del Apps Script de recordatorios: devuelve el registro de correos enviados (con la misma caché que el calendario).
+ *  Opcional: si REMINDERS_WEBAPP_URL no está configurado o falla (y no hay copia), retorna []. */
+export async function fetchReminderLog(opciones: OpcionesFuente = {}): Promise<ReminderEnvio[]> {
   const url = process.env.REMINDERS_WEBAPP_URL;
   if (!url) return [];
   try {
-    const res = await fetch(url, { redirect: "follow", cache: "no-store" });
-    const json = await res.json();
-    return (json.envios ?? []) as ReminderEnvio[];
+    return await conCache({
+      clave: "recordatorios-webapp", ...CACHE_APPS_SCRIPT, forzar: opciones.fresco,
+      traer: async () => {
+        const res = await fetch(url, { redirect: "follow", cache: "no-store" });
+        if (!res.ok) throw new Error(`Recordatorios (Apps Script): HTTP ${res.status}`);
+        const json = await res.json();
+        return (json.envios ?? []) as ReminderEnvio[];
+      },
+    });
   } catch (e) {
     console.warn("Reminder log fetch failed:", e);
     return [];
@@ -268,8 +286,14 @@ const DASHBOARD_TTL_MS = 60_000;
 let dashboardCache: { data: DashboardRaw; at: number } | null = null;
 let dashboardInflight: Promise<DashboardRaw> | null = null;
 
-/** Single Fetch con caché TTL, coalescencia de peticiones y fallback a copia previa. */
-export async function fetchDashboardRaw(): Promise<DashboardRaw> {
+/** Single Fetch con caché TTL, coalescencia de peticiones y fallback a copia previa.
+ *  `fresco` (el cron del histórico semanal): sin copias, todo de la fuente; el resultado queda como copia para los demás. */
+export async function fetchDashboardRaw(opciones: OpcionesFuente = {}): Promise<DashboardRaw> {
+  if (opciones.fresco) {
+    const data = await fetchDashboardRawUncached(opciones);
+    dashboardCache = { data, at: Date.now() };
+    return data;
+  }
   if (dashboardCache && Date.now() - dashboardCache.at < DASHBOARD_TTL_MS) {
     return dashboardCache.data;
   }
@@ -305,10 +329,10 @@ const DATOS_DE_LA_APP_VACIOS = {
 /** FUENTE_DATOS=tableros (Fase 6): lo de Monday sale de los tableros de Supabase, que la
  *  sincronización mantiene al día; calendario, hoja y recordatorios, de Apps Script como siempre.
  *  `fetchedAt` es cuándo empezó la última sincronización (de cuándo son los datos de Monday). */
-async function fetchDashboardRawDeTableros(): Promise<DashboardRaw> {
+async function fetchDashboardRawDeTableros(opciones: OpcionesFuente): Promise<DashboardRaw> {
   const { fuenteMondayDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
   const [{ fuente, actualizadoAl }, webApp, reminderLog] = await Promise.all([
-    fuenteMondayDesdeTableros(), fetchWebApp(), fetchReminderLog(),
+    fuenteMondayDesdeTableros(), fetchWebApp(opciones), fetchReminderLog(opciones),
   ]);
   if (!fuente.iniItems.length) throw new Error("Iniciativas: el tablero está vacío o no existe en Supabase");
   if (!fuente.reqItems.length) throw new Error("REQ: el tablero de PML está vacío o no existe en Supabase");
@@ -325,10 +349,10 @@ async function fetchDashboardRawDeTableros(): Promise<DashboardRaw> {
 /** Trae TODO de Monday/Apps Script en paralelo y devuelve datos crudos serializables.
  *  Degrada con parciales: las fuentes de enriquecimiento (RH, Estrategia, calendario,
  *  boards de Proyectos) que fallen quedan vacías; Iniciativas y REQ son obligatorias. */
-async function fetchDashboardRawUncached(): Promise<DashboardRaw> {
+async function fetchDashboardRawUncached(opciones: OpcionesFuente = {}): Promise<DashboardRaw> {
   if ((await fuenteEfectiva()).fuente === "tableros") {
     // Si leer los tableros falla, se cae a Monday en vez de dejar la app sin datos.
-    try { return await fetchDashboardRawDeTableros(); }
+    try { return await fetchDashboardRawDeTableros(opciones); }
     catch (e) { console.error("FUENTE_DATOS=tableros: no se pudo leer de los tableros; se lee de Monday.", e); }
   }
   const iniId = env("MONDAY_INI_BOARD_ID");
@@ -349,9 +373,9 @@ async function fetchDashboardRawUncached(): Promise<DashboardRaw> {
     mondayFetch<BoardsResp>(richBoardQuery(reqId)),
     mondayFetch<BoardsResp>(boardItemsQuery(rhId)),
     mondayFetch<BoardsResp>(estBoardQuery(estId)),
-    fetchWebApp(),
+    fetchWebApp(opciones),
     discoverProjBoards(),
-    fetchReminderLog(),
+    fetchReminderLog(opciones),
   ]);
 
   // Iniciativas y REQ son obligatorias: si fallan, se propaga el error

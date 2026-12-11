@@ -8,6 +8,7 @@ quien no es CKU, Sponsor, PM ni Admin solo le dice «Si necesitas apoyo con el e
 |---|---|---|---|
 | `/iniciativa` | 1 | Nueva iniciativa (nombre + descripción → tablero de Iniciativas); recibe archivos en el chat | CKU del Directorio RH o Admin (no pide cuenta en la app) |
 | `/status-card` | 2 | Status Card de un proyecto (elegir de la lista → tarjeta en el chat) | Cuenta en la app con la página Resumen Ejecutivo o Proyectos |
+| — (sin comando) | — | **New Limit Date por aprobar**: el bot le escribe al Sponsor por su cuenta, con «Aprobar» / «Rechazar» | El Sponsor del proyecto (o un Admin) |
 
 ## Estructura (para agregar flujos)
 
@@ -20,13 +21,15 @@ src/features/google-chat/
 │  ├─ despachar.ts                   saludo → menú · archivos → recibirArchivos · comando/botón → flujo · cancelar
 │  ├─ usuario.ts                     correo de Google → persona del Directorio RH + cuenta de la app (si tiene)
 │  ├─ token.ts                       verificación del ID token de Google
-│  ├─ chat-api.ts                    Chat API como la app (cuenta de servicio): bajar archivos, escribir después
+│  ├─ chat-api.ts                    Chat API como la app (cuenta de servicio): bajar archivos, escribir y cambiar mensajes
+│  ├─ contactos.ts                   con quién puede hablar el bot por su cuenta (id de Chat + mensaje directo)
 │  ├─ eventos.ts · respuestas.ts     leer eventos / respuestas que entiende Chat (puros)
 │  ├─ formulario.ts                  campos texto/número/lista, validar, tarjeta de formulario (puro)
 │  └─ menu.ts                        el menú del saludo (puro)
 └─ flujos/
    ├─ iniciativa/   flujo.ts · datos.ts · textos.ts
-   └─ status-card/  flujo.ts · datos.ts · tarjeta.ts
+   ├─ status-card/  flujo.ts · datos.ts · tarjeta.ts
+   └─ nueva-fecha/  botones.ts (Aprobar / Rechazar) · tarjeta.ts
 ```
 
 **Agregar un flujo:**
@@ -38,6 +41,30 @@ src/features/google-chat/
 
 Los botones llevan los parámetros `flujo` y `accion`. «abrir» y «cancelar» los atiende el núcleo; las demás acciones van
 a `enviar`. Un `AvisoChat` lanzado desde un flujo se le muestra al usuario tal cual.
+
+## New Limit Date por aprobar (el bot escribe primero, 2026-12-11)
+
+En un proyecto que vive en la app, la «New Limit Date» se **solicita** desde la celda (fecha + razón + responsable del
+atraso) y solo entra en vigor si el **Sponsor** la aprueba (reglas en `docs/tableros/diseno.md`). El bot le manda al
+Sponsor (o a los Admins si el proyecto no tiene Sponsor) una tarjeta en su **mensaje directo** con «✅ Aprobar»,
+«Rechazar» (abre un diálogo con el motivo, obligatorio) y «Abrir en la app» (`/aprobaciones`, el respaldo). Al resolverse,
+todas las tarjetas de esa solicitud cambian a «aprobada / rechazada / cancelada» sin botones y el PM recibe aviso.
+Lunes a viernes a las 9:00 (cron `/api/cron/recordatorios-nueva-fecha`, `vercel.json`) llega un recordatorio de lo que
+lleva más de un día pendiente.
+
+- **Botones sin menú:** `BotonesChat` (nucleo/flujo.ts) en `BOTONES` (nucleo/registro.ts): no tienen comando ni salen en el
+  saludo; cada receptor revisa quién toca el botón (`flujos/nueva-fecha/botones.ts` → `tableros/datos/nueva-fecha.ts`).
+- **¿A quién le puede escribir el bot?** Como app (cuenta de servicio, `chat.bot`), la Chat API **no acepta el correo**
+  para encontrar el mensaje directo con alguien: pide su id de Chat (`users/123…`). Ese id llega en cada evento y se guarda
+  en `google_chat_contactos` (`nucleo/contactos.ts`) junto con el espacio del mensaje directo. Por eso **solo le llega al
+  Sponsor que ya le escribió al bot** (o al que el administrador de Workspace se lo instaló). La primera vez que un
+  Sponsor le escribe, le llegan las solicitudes que tenía pendientes. Si no le llega, el popup de la celda le dice al PM a
+  quién no le llegó y le da el enlace `/aprobaciones` para compartirlo.
+- **Para que llegue a todos los Sponsors** hace falta lo de *Visibilidad* (abajo): publicar la app como privada en el
+  Marketplace y que el administrador de Workspace la **instale para la organización** (eso crea el mensaje directo con cada
+  persona). Hasta entonces, solo los ≤ 5 correos de *Visibility* pueden usar el bot.
+- **Por confirmar con la primera prueba real:** que «Aprobar» en una tarjeta creada con la Chat API llegue al endpoint
+  (mismo formato de botón que las respuestas) y que `updateMessageAction` cambie la tarjeta.
 
 ## Flujo /status-card
 

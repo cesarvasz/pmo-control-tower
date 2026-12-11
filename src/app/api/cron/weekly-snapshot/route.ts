@@ -37,7 +37,7 @@ export async function GET(request: Request) {
 
   try {
     const [raw, baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, roi, clonacion] = await Promise.all([
-      fetchDashboardRaw(),
+      fetchDashboardRaw({ fresco: true }), // el histórico no se guarda con copias de caché (calendario, recordatorios)
       getReqBaselines(),
       getProjItemBaselines(),
       listNpsRecords(),

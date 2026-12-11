@@ -76,7 +76,11 @@ export async function POST(request: Request) {
 
 Errores de dominio nuevos: lanza `new Error("codigo-kebab")` y agrega el caso en [src/lib/api-errors.ts](src/lib/api-errors.ts).
 
-**Llamadas desde el cliente:** usa `authedFetch()` de [src/lib/api.ts](src/lib/api.ts) (adjunta el access token de Supabase Auth). No uses `fetch` directo a `/api/*`.
+**Llamadas desde el cliente:** usa `authedFetch()` de [src/lib/api.ts](src/lib/api.ts) (adjunta el access token de Supabase Auth). No uses `fetch` directo a `/api/*`. Además alimenta el indicador global de actividad ([src/lib/actividad.ts](src/lib/actividad.ts): «Cargando… / Guardando… / Guardado / No se guardó» en el Topbar y la barra de progreso arriba): GET cuenta como carga y lo demás como guardado. Un POST que solo lee lleva `{ actividad: "carga" }`; un sondeo de fondo, `{ actividad: "silenciosa" }`. Un guardado de varios pasos (escribir y recargar) va dentro de `conActividad("guardado", …)` para que cuente como uno.
+
+**Fuentes externas lentas** (Apps Script: calendario, recordatorios, hojas de ROI; tardan de 3 a 25 s): pásalas por `conCache` de [src/lib/cacheServidor.ts](src/lib/cacheServidor.ts) — copia fresca, copia vigente que se sirve al instante y se renueva en segundo plano, y la última copia si la fuente falla. `persistir` la guarda también en la tabla `cache_externo` (solo datos chicos). Lo que se guarda como histórico (el cron semanal) va siempre a la fuente (`fresco`).
+
+**Consultas a Supabase en paralelo:** `Promise.all([unwrap(await a), unwrap(await b)])` NO es paralelo (el `await` de `a` termina antes de crear `b`); usa `leer(a)` / `leerFilas(a)` de [src/lib/supabase-admin.ts](src/lib/supabase-admin.ts). Cada vuelta a la base cuesta ~100–200 ms: en rutas que corren a menudo (abrir un tablero, cada cambio), junta las lecturas que no dependen entre sí.
 
 **Permisos:** todo pasa por el catálogo de [src/lib/registry.ts](src/lib/registry.ts).
 - Página nueva → una entrada en `PAGES` (y la carpeta en `app/(app)/`). Aparece sola en sidebar, editor de roles y gating.

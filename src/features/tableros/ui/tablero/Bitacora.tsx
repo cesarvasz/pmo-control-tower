@@ -6,6 +6,7 @@
 import { Fragment, useEffect, useRef, useState, type ClipboardEvent, type ReactNode } from "react";
 import { ErrorBox } from "@/components/ui";
 import { getSupabaseBrowser } from "@/lib/supabase-browser";
+import { empezarActividad, mensajeDeError } from "@/lib/actividad";
 import { armarHilos, MAX_ADJUNTOS_COMENTARIO, tamanoLegible, trozosConEnlaces, type AdjuntoComentario, type Comentario } from "../../dominio/bitacora";
 
 /** El texto de un comentario con sus enlaces clicables (se abren en otra pestaña). */
@@ -45,22 +46,30 @@ function Miniatura({ archivo }: { archivo: File }) {
 /** Publica una actualización (o respuesta) con sus archivos. Los archivos suben directo a Storage con una URL
  *  firmada, uno por uno; devuelve los que no se pudieron subir (el comentario sí queda). Lanza si el comentario falla. */
 export async function publicarComentario(url: string, elementoId: string, texto: string, archivos: File[], respuestaA?: string): Promise<string[]> {
-  const { id } = await enviar<{ id: string }>(url, "POST", {
-    op: "comentario.crear", elementoId, texto, respuestaA, conArchivos: archivos.length > 0,
-  });
+  // El comentario y todos sus archivos cuentan como UN guardado en el aviso de arriba (la subida a Storage no pasa por authedFetch).
+  const terminar = empezarActividad("guardado");
   const fallidos: string[] = [];
-  for (const a of archivos) {
-    try {
-      const p = await enviar<{ archivoId: string; ruta: string; token: string }>(url, "POST", {
-        op: "archivo.preparar", elementoId, comentarioId: id, nombre: a.name, tamano: a.size, tipoMime: a.type,
-      });
-      const r = await getSupabaseBrowser().storage.from("tableros").uploadToSignedUrl(p.ruta, p.token, a, { contentType: a.type || undefined });
-      if (r.error) throw new Error(r.error.message);
-      await enviar(url, "POST", { op: "archivo.confirmar", archivoId: p.archivoId });
-    } catch (e) {
-      fallidos.push(`${a.name} (${e instanceof Error ? e.message : "error"})`);
+  try {
+    const { id } = await enviar<{ id: string }>(url, "POST", {
+      op: "comentario.crear", elementoId, texto, respuestaA, conArchivos: archivos.length > 0,
+    });
+    for (const a of archivos) {
+      try {
+        const p = await enviar<{ archivoId: string; ruta: string; token: string }>(url, "POST", {
+          op: "archivo.preparar", elementoId, comentarioId: id, nombre: a.name, tamano: a.size, tipoMime: a.type,
+        });
+        const r = await getSupabaseBrowser().storage.from("tableros").uploadToSignedUrl(p.ruta, p.token, a, { contentType: a.type || undefined });
+        if (r.error) throw new Error(r.error.message);
+        await enviar(url, "POST", { op: "archivo.confirmar", archivoId: p.archivoId });
+      } catch (e) {
+        fallidos.push(`${a.name} (${e instanceof Error ? e.message : "error"})`);
+      }
     }
+  } catch (e) {
+    terminar(mensajeDeError(e));
+    throw e;
   }
+  terminar(fallidos.length ? `No se ${fallidos.length === 1 ? "pudo subir 1 archivo" : `pudieron subir ${fallidos.length} archivos`}` : null);
   return fallidos;
 }
 
@@ -224,7 +233,7 @@ export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin
 
   async function descargar(archivoId: string) {
     try {
-      const { url: firmada } = await enviar<{ url: string }>(url, "POST", { op: "archivo.descargar", archivoId });
+      const { url: firmada } = await enviar<{ url: string }>(url, "POST", { op: "archivo.descargar", archivoId }, { actividad: "carga" });
       window.open(firmada, "_blank", "noopener");
     } catch (e) { setFallo(e instanceof Error ? e.message : "Error"); }
   }

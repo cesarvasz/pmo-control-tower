@@ -12,17 +12,42 @@ export interface EventoChat {
   authorizationEventObject?: { userIdToken?: string; systemIdToken?: string };
   chat?: {
     user?: { name?: string; displayName?: string; email?: string; type?: string };
-    messagePayload?: { message?: MensajeChat; space?: { name?: string } };
-    addedToSpacePayload?: unknown;
+    messagePayload?: { message?: MensajeChat; space?: EspacioChat };
+    addedToSpacePayload?: { space?: EspacioChat };
     removedFromSpacePayload?: unknown;
     appCommandPayload?: {
       isDialogEvent?: boolean;
       dialogEventType?: string;
       appCommandMetadata?: { appCommandId?: number | string };
       message?: { slashCommand?: { commandId?: number | string } };
+      space?: EspacioChat;
     };
-    buttonClickedPayload?: { isDialogEvent?: boolean; dialogEventType?: string; message?: MensajeChat; space?: { name?: string } };
+    buttonClickedPayload?: { isDialogEvent?: boolean; dialogEventType?: string; message?: MensajeChat; space?: EspacioChat };
   };
+}
+
+/** Un espacio de Chat (lo que usa el bot): su nombre y si es el mensaje directo de una persona con el bot. */
+export interface EspacioChat {
+  name?: string;
+  /** «DIRECT_MESSAGE», «SPACE», «GROUP_CHAT». */
+  spaceType?: string;
+  /** Forma vieja de spaceType: «DM», «ROOM». */
+  type?: string;
+  /** true = el mensaje directo entre UNA persona y el bot. */
+  singleUserBotDm?: boolean;
+}
+
+/** El espacio del evento (venga de un mensaje, un botón, un comando o de que lo agregaron). */
+export function espacioDeEvento(e: EventoChat): EspacioChat | null {
+  const c = e.chat ?? {};
+  return c.messagePayload?.space ?? c.buttonClickedPayload?.space ?? c.appCommandPayload?.space ?? c.addedToSpacePayload?.space ?? null;
+}
+
+/** ¿Es el mensaje directo de una persona con el bot? (ahí le escribe el bot cuando tiene algo que pedirle, p. ej. aprobar una fecha). */
+export function esMensajeDirectoConBot(s: EspacioChat | null | undefined): boolean {
+  if (!s?.name) return false;
+  if (s.singleUserBotDm !== undefined) return s.singleUserBotDm;
+  return s.spaceType === "DIRECT_MESSAGE" || s.type === "DM";
 }
 
 /** Un mensaje de Chat (lo que usa el bot). Los archivos vienen en `attachment` (recurso Attachment de la Chat API). */

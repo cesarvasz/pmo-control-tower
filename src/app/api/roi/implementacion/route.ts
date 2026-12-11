@@ -5,7 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { requirePage } from "@/lib/users";
-import { fetchImplementacionRows } from "@/lib/implementacion";
+import { implementacionConCache, pideFresco } from "@/lib/roiConCache";
 import { apiError } from "@/lib/api-errors";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     await requirePage(request.headers.get("authorization"), "roi");
-    const { rows, generado } = await fetchImplementacionRows();
+    const { rows, generado } = await implementacionConCache(pideFresco(request));
     return NextResponse.json({ rows, generado });
   } catch (err) {
     return apiError(err);

@@ -14,6 +14,7 @@ import TableroVista from "./TableroVista";
 import type { PlantillaResumen } from "../../datos/plantillas";
 
 const URL_API = "/api/tableros/tableros";
+const CATEGORIAS_CON_PAGINA = ["iniciativas", "estrategia"];
 const fmtFecha = (iso: string) => new Date(iso).toLocaleDateString("es-GT", { day: "2-digit", month: "short", year: "numeric" });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -56,6 +57,9 @@ export default function TablerosTab() {
   }
 
   // Sin plantilla el tablero nace «Libre» (la categoría ya no se elige: la trae la plantilla).
+  // Iniciativas y Estrategia tienen su propia página (/gestion-iniciativas, /estrategia): aquí no se listan.
+  // La API sigue devolviéndolos porque otras pantallas los usan (p. ej. columnas «Vínculo a tablero»).
+  const lista = data.tableros.filter((t) => !CATEGORIAS_CON_PAGINA.includes(t.categoria));
   const pide = categoriaTablero(CATEGORIA_DEFECTO)?.columnasIniciales ?? [];
   const plantilla = plantillas.find((p) => p.id === plantillaId);
 
@@ -93,9 +97,9 @@ export default function TablerosTab() {
       )}
 
 
-      {data.tableros.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : (
+      {lista.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {data.tableros.map((t) => (
+          {lista.map((t) => (
             <button
               key={t.id} type="button" onClick={() => setAbierto(t.id)}
               className="rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5"

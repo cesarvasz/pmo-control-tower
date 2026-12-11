@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
 import { useGroups } from "@/context/GroupsContext";
 import { buildNav, type NavLeaf } from "@/lib/registry";
+import { PendienteEnlace } from "@/components/Actividad";
 
 const SVG_ICONS: Record<string, React.ReactNode> = {
   "control-tower": (
@@ -76,6 +77,8 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
             {resolveIcon(item.icon)}
           </span>
           {!collapsed && <span>{item.label}</span>}
+          {/* Mientras abre la página: puntito aquí y barra de progreso arriba. */}
+          <PendienteEnlace />
         </Link>
       </li>
     );

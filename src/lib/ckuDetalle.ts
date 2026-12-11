@@ -8,6 +8,7 @@
 import { actividadExcusadaCku, buildEntregaRows, buildReprocesoRows, calidadActividadCkuResp, cerroDentroDeNuevaFecha, entregaActividadCku, entregablesDelCku, notaCalidadCku, projPhaseKey, redondearPct, type MotivoCalidadActividad } from "@/lib/dashboard";
 import { esActividadATiempo } from "@/lib/ckuAjustes";
 import { claseDeItemProyecto, claseDePml, fuenteDeClase, type Clase } from "@/lib/claseProyecto";
+import { cuentaPara, unidadesMedidas, type UnidadMedida as UnidadPorItem } from "@/lib/medicionItem";
 import { lateExcused, type DelayMap } from "@/lib/delay";
 import { EVM_WEIGHTS, FUENTES_EVM, FUENTE_EVM_LABEL, weightedEvm, type FuenteEvm } from "@/lib/health";
 import { splitBoardName } from "@/lib/proj";
@@ -249,6 +250,40 @@ function armarProyectosCalidad(fase3: ProjItem[], reproceso: DelayMap, clases: R
   return proyectos.sort((a, b) => pct(a) - pct(b) || a.proyecto.localeCompare(b.proyecto));
 }
 
+// ── Proyectos medidos por item (plantilla nueva de la app, ver lib/medicionItem.ts) ──
+// Cada item y subitem ya cerrado le cuenta al CKU si salió bien en un item suyo, o si el atraso se le cargó a él (rol CKU). Se listan como un
+// proyecto más: proyecto → item → (el item mismo y sus subitems).
+
+/** Las unidades por item que cuentan para este CKU en Cumplimiento (con su veredicto) o en Calidad (con su nota). */
+function porItemDelCku(proj: ProjItem[], cku: string, de: "cumplimiento" | "calidad"): UnidadPorItem[] {
+  return unidadesMedidas(proj).filter((u) => {
+    const v = de === "cumplimiento" ? u.cumplimiento : u.calidad;
+    return v !== null && cuentaPara(u, de === "cumplimiento" ? u.cumplimiento === "a-tiempo" : u.calidad === 100, { rol: "cku", nombre: cku });
+  });
+}
+
+/** Agrupa unidades por proyecto y por item; `actividad` convierte una unidad en su renglón. */
+function arbolPorItem<A extends { nombre: string }, T extends { proyecto: string; boardId: string; clase: Clase; items: { id: string; nombre: string; status: string; deadline: Date | null; responsable: string | null; actividades: A[] }[] }>(
+  unidades: UnidadPorItem[], clases: Record<string, ClaseEntry>, actividad: (u: UnidadPorItem) => A, proyecto: (base: { proyecto: string; boardId: string; clase: Clase }) => T,
+): T[] {
+  const porBoard = new Map<string, T>();
+  for (const u of unidades) {
+    const it = u.item;
+    let proy = porBoard.get(it.boardId);
+    if (!proy) {
+      const { code, name } = splitBoardName(it.boardName);
+      proy = proyecto({ proyecto: code ? `${code} · ${name}` : name, boardId: it.boardId, clase: claseDeItemProyecto(it, clases) });
+      porBoard.set(it.boardId, proy);
+    }
+    let item = proy.items.find((x) => x.id === it.id);
+    if (!item) { item = { id: it.id, nombre: it.name, status: it.status, deadline: it.deadline, responsable: it.responsible?.trim() || null, actividades: [] }; proy.items.push(item); }
+    item.actividades.push(actividad(u));
+  }
+  return [...porBoard.values()].sort((a, b) => a.proyecto.localeCompare(b.proyecto));
+}
+
+const nombreDeUnidad = (u: UnidadPorItem) => (u.sub ? u.sub.name : `${u.item.name} (el item)`);
+
 export interface FuenteResumen {
   /** Fuente de la nota EVM: Iniciativas o una Clase (A/B/C). */
   fuente: FuenteEvm;
@@ -339,7 +374,26 @@ export function detalleCumplimiento(s: Scope & { cku: string }, delays: DelayMap
       }
     }
   }
-  return { ...resumir(unidades, (u) => u.estado !== "atraso"), proyectos };
+  // Proyectos medidos por item: items y subitems ya cerrados que le cuentan al CKU.
+  const porItem = porItemDelCku(s.proj, s.cku, "cumplimiento");
+  const arbol = arbolPorItem<ActividadCumplimiento, ProyectoCumplimiento>(porItem, clases, (u): ActividadCumplimiento => ({
+    id: u.id, nombre: nombreDeUnidad(u), status: (u.sub ?? u.item).status, deadline: u.limite, cierre: u.hecho,
+    estado: u.cumplimiento === "a-tiempo" ? "ok" : "atraso", ajustada: false, nuevaFecha: u.nuevaFecha,
+    porNuevaFecha: u.cumplimiento === "a-tiempo" && !!u.hecho && !!u.limite && u.hecho.getTime() > u.limite.getTime(),
+    responsable: u.sub?.responsible?.trim() || null,
+  }), (b) => ({ ...b, responsableFase: null, items: [] }));
+  for (const proy of arbol) {
+    for (const it of proy.items) {
+      for (const a of it.actividades) {
+        unidades.push({
+          id: a.id, fuente: "proj", fuenteEvm: fuenteDeClase(proy.clase), nombre: a.nombre, fase: it.nombre, proyecto: proy.proyecto,
+          estado: a.estado === "ok" ? "ok" : "atraso", cuenta: true, valor: a.estado === "ok" ? 1 : 0, responsable: null,
+        });
+      }
+      it.actividades.sort(porFechaLimite);
+    }
+  }
+  return { ...resumir(unidades, (u) => u.estado !== "atraso"), proyectos: [...proyectos, ...arbol] };
 }
 
 /** Detalle de Calidad de Entregas de un CKU (misma convención de mapas que detalleCumplimiento).
@@ -372,5 +426,22 @@ export function detalleCalidad(s: Scope & { cku: string }, reproceso: DelayMap, 
       }
     }
   }
-  return { ...resumir(unidades, (u) => u.nota === 100), proyectosCalidad };
+  const porItem = porItemDelCku(s.proj, s.cku, "calidad");
+  const arbol = arbolPorItem<ActividadCalidad, ProyectoCalidadCku>(porItem, clases, (u): ActividadCalidad => ({
+    id: u.id, nombre: nombreDeUnidad(u), status: (u.sub ?? u.item).status, deadline: u.limite, cierre: u.hecho, nuevaFecha: u.nuevaFecha,
+    responsable: u.sub?.responsible?.trim() || null, nota: u.calidad, motivo: u.calidad === 100 ? "a-tiempo" : "tarde", excusada: false,
+  }), (b) => ({ ...b, items: [] }));
+  for (const proy of arbol) {
+    for (const it of proy.items) {
+      for (const a of it.actividades) {
+        if (a.nota === null) continue;
+        unidades.push({
+          id: a.id, fuente: "proj", fuenteEvm: fuenteDeClase(proy.clase), nombre: a.nombre, fase: it.nombre, proyecto: proy.proyecto,
+          estado: a.nota === 100 ? "ok" : "atraso", cuenta: true, valor: a.nota / 100, nota: a.nota, responsable: null,
+        });
+      }
+      it.actividades.sort(porFechaLimite);
+    }
+  }
+  return { ...resumir(unidades, (u) => u.nota === 100), proyectosCalidad: [...proyectosCalidad, ...arbol] };
 }

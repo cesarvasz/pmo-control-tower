@@ -22,8 +22,7 @@ function getCol(item: MondayItem, id: string): string {
   return item.column_values.find((c) => c.id === id)?.text ?? "";
 }
 
-async function syncBaselines(reqItems: MondayItem[]) {
-  const baselines = await getReqBaselines();
+async function syncBaselines(reqItems: MondayItem[], baselines: Awaited<ReturnType<typeof getReqBaselines>>) {
 
   // Items a guardar/actualizar:
   // - Sin baseline → siempre guardar (costRH + costSft, aunque costSft sea 0).
@@ -59,8 +58,7 @@ async function syncBaselines(reqItems: MondayItem[]) {
  *  aquí se mantiene la lectura de TODA la colección de una sola vez (más
  *  barato que un getAll por board cuando de todos modos se necesitan los ~14
  *  boards juntos), pero la decisión de qué guardar es la MISMA función pura. */
-async function syncProjItemBaselines(projRaw: ProjBoardRaw[]) {
-  const baselines = await getProjItemBaselines();
+async function syncProjItemBaselines(projRaw: ProjBoardRaw[], baselines: Awaited<ReturnType<typeof getProjItemBaselines>>) {
   const toSave: { id: string; boardId: string; cost: number }[] = [];
 
   for (const board of projRaw) {
@@ -97,22 +95,29 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: code }, { status: 500 });
   }
 
-  // 2. Single Fetch a Monday + sync baselines en Supabase.
+  // 2. Single Fetch a Monday + sync baselines en Supabase. Lo de Supabase no depende de Monday: se lee A LA VEZ
+  //    que fetchDashboardRaw (antes esperaba a que terminara); solo la decisión de qué base guardar necesita a los dos.
   try {
-    const data = await fetchDashboardRaw();
-    const [baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases] = await Promise.all([
-      syncBaselines(data.reqItems),
-      syncProjItemBaselines(data.projRaw),
-      listNpsRecords(),
-      getAttributions("delay"),
-      getAttributions("reproceso"),
-      getAttributions("delay-cku"),
-      getAttributions("reproceso-cku"),
-      getMetodologiaCalifs(),
-      getAtrasoDetalles(),
-      getBoardAlcances(),
-      getOnHold(),
-      getClases(),
+    const [data, [reqBaselines, projBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases]] = await Promise.all([
+      fetchDashboardRaw(),
+      Promise.all([
+        getReqBaselines(),
+        getProjItemBaselines(),
+        listNpsRecords(),
+        getAttributions("delay"),
+        getAttributions("reproceso"),
+        getAttributions("delay-cku"),
+        getAttributions("reproceso-cku"),
+        getMetodologiaCalifs(),
+        getAtrasoDetalles(),
+        getBoardAlcances(),
+        getOnHold(),
+        getClases(),
+      ]),
+    ]);
+    const [baselines, projItemBaselines] = await Promise.all([
+      syncBaselines(data.reqItems, reqBaselines),
+      syncProjItemBaselines(data.projRaw, projBaselines),
     ]);
     return NextResponse.json({ ...data, baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases });
   } catch (err) {
