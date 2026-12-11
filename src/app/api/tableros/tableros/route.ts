@@ -1,5 +1,5 @@
 // src/app/api/tableros/tableros/route.ts
-// Tableros propios (en prueba, página /tableros). Pasa por la puerta de Tableros.
+// Tableros propios (página /tableros). Pasa por la puerta de Tableros.
 //  GET                                                → { tableros } que el usuario puede ver
 //  POST { nombre, codigo?, categoria?, plantillaId? } → crea un tablero, en blanco o desde una
 //                                                       plantilla (acción tableros_crear) → { id }

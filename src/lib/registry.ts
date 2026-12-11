@@ -10,6 +10,7 @@
 // lista de grupos como parámetro (módulo PURO cliente+servidor).
 
 import type { Group, Permissions, Role } from "@/lib/permissions";
+import { ACCIONES_TABLEROS } from "@/features/tableros/dominio/acciones";
 
 export interface PageDef {
   key: string;
@@ -70,6 +71,9 @@ export const PAGES: PageDef[] = [
   { key: "roles",       label: "Roles",         href: "/roles",     icon: "🛡", requiredAction: "manage_roles" },
   { key: "grupos",      label: "Grupos",        href: "/grupos",    icon: "🗂", requiredAction: "manage_roles" },
   { key: "calidad-cumplimiento", label: "Calidad & Cumplimiento", href: "/calidad-cumplimiento", icon: "🎯" },
+  // Los tableros propios de la app (pestañas Tableros, Plantillas, Directorio, Permisos…). Se entra con la acción «tableros_ver»
+  // (se le da a un rol desde /roles); lo demás lo gobiernan las otras acciones de Tableros y los permisos de cada tablero.
+  { key: "tableros", label: "Tableros", href: "/tableros", icon: "🗃", requiredAction: "tableros_ver" },
 ];
 
 // ── Acciones (lo que un rol puede HACER) ───────────────────────────────
@@ -82,6 +86,8 @@ export const ACTIONS: ActionDef[] = [
   { key: "edit_implementacion_metas", label: "Editar cumplimiento de Implementación", description: "Capturar y modificar el cumplimiento por cliente (Vol y CM1) y el % a alcanzar por mes de la pestaña Implementación en ROI." },
   { key: "edit_reunion_diaria", label: "Editar la Reunión Diaria", description: "Elegir el backup de quien informa, escribir las buenas noticias, las necesidades de ayuda y los atascos de la Reunión Diaria, y cerrar la reunión del día (guarda la foto del informe)." },
   { key: "schedule_meetings", label: "Agendar reuniones de Iniciativas (Google Calendar)", description: "Agendar, reprogramar y cancelar la Meeting 1 y la Meeting 2 de una iniciativa desde la app, en el Google Calendar del propio usuario (con Meet e invitaciones por correo). Un PM solo agenda las iniciativas donde es el PM; Admin, cualquiera." },
+  // Acciones globales de Tableros (se definen en features/tableros/dominio/acciones.ts).
+  ...ACCIONES_TABLEROS.map((a) => ({ key: a.clave, label: a.etiqueta, description: a.descripcion })),
 ];
 
 // Páginas "puras" (sin requiredAction) — las únicas que van en el mapa de

@@ -1,8 +1,7 @@
-// REGISTRO de acciones globales de Tableros (capa 1 de permisos). Mientras Tableros vive solo en
-// su página de prueba (/tableros), estas acciones NO están en el catálogo de la app
-// (src/lib/registry.ts): las tiene quien tenga "manage_roles" (Admin). Cuando Tableros entre a la
-// app, se pasan a ACTIONS y desde /roles se le pueden dar a cualquier rol; este archivo ya las
-// lee por su clave, así que no hay que cambiar nada más.
+// REGISTRO de acciones globales de Tableros (capa 1 de permisos). Tableros ya está en el catálogo de
+// la app (src/lib/registry.ts): estas acciones salen de aquí a ACTIONS, así que desde /roles se le
+// pueden dar a cualquier rol, y la página /tableros está en el menú (requiere «tableros_ver»).
+// Quien tenga "manage_roles" (Admin) conserva todas por el puente de abajo.
 
 import type { Permissions } from "@/lib/permissions";
 
@@ -13,7 +12,7 @@ export interface AccionTableros {
 }
 
 export const ACCIONES_TABLEROS: AccionTableros[] = [
-  { clave: "tableros_ver", etiqueta: "Entrar a Tableros", descripcion: "Ver la página de Tableros (por ahora en prueba)." },
+  { clave: "tableros_ver", etiqueta: "Entrar a Tableros", descripcion: "Ver la página de Tableros y abrir cualquier tablero (qué ve y edita adentro lo deciden los permisos de cada tablero)." },
   { clave: "tableros_crear", etiqueta: "Crear tableros", descripcion: "Crear tableros nuevos, en blanco o desde una plantilla." },
   { clave: "plantillas_administrar", etiqueta: "Administrar plantillas", descripcion: "Guardar tableros como plantilla, editarlas y archivarlas." },
   { clave: "directorio_administrar", etiqueta: "Administrar el directorio", descripcion: "Importar y editar las personas del directorio y ligarlas a usuarios." },
@@ -22,7 +21,7 @@ export const ACCIONES_TABLEROS: AccionTableros[] = [
   { clave: "permisos_tableros_administrar", etiqueta: "Administrar permisos de tableros", descripcion: "Decidir qué rol ve y edita qué tablero o categoría." },
 ];
 
-/** Acción que, mientras Tableros está en prueba, da TODAS las de arriba. */
+/** Acción que da TODAS las de arriba (Admin). */
 export const ACCION_PUENTE = "manage_roles";
 
 export function tieneAccionTableros(perms: Permissions | undefined, clave: string): boolean {

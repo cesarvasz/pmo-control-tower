@@ -89,7 +89,7 @@ export default function CatalogoTab() {
             ))}
           </Tabla>
           <p className="mt-2 text-[0.75rem] text-[var(--text-muted)]">
-            Mientras Tableros está en prueba, las tiene quien puede gestionar roles (Admin).
+            Se le dan a cada rol desde /roles; quien puede gestionar roles (Admin) las tiene todas.
           </p>
         </Tarjeta>
       </div>
