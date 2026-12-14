@@ -9,7 +9,8 @@ import { tipoColumna } from "./tipos-columna";
 import { limpiarPasos, type PasoEntregable } from "./pasos-entregable";
 import { esRolProyecto, type RolProyecto } from "./roles-proyecto";
 import { ROL_ID_ELEMENTO } from "./id-elemento";
-import { FASES_VALOR, porOrden, type FaseValor, type Nivel, type TableroCompleto } from "./tablero";
+import { etiquetaStatus, type ConfigStatus } from "./tipos-columna/status";
+import { FASES_VALOR, porOrden, type Columna, type Elemento, type FaseValor, type Nivel, type TableroCompleto } from "./tablero";
 
 export interface GrupoDef {
   clave: string; titulo: string; color: string | null; fase: FaseValor | null;
@@ -53,15 +54,29 @@ export interface DefinicionTablero {
   pasosEntregable?: PasoEntregable[];
   /** Lo mismo para un entregable que NO es de desarrollo («Otro»). Sin esta clave rige `PASOS_OTRO_BASE` (Lecciones aprendidas). */
   pasosEntregableOtro?: PasoEntregable[];
+  /** Fechas CPM BLOQUEADAS (2026-12-14): en los tableros nacidos de esta plantilla, solo un Admin escribe a mano las fechas CPM (columna con rol «plan»).
+   *  Sin esta clave (o en false) las edita quien pueda editar el tablero. No toca el CPM automático, que se calcula solo (dominio/cronograma-auto.ts). */
+  cpmBloqueado?: boolean;
+  /** Niveles cuya columna «ID» va OCULTA en los tableros nacidos de esta plantilla (2026-12-14). La columna ID no viaja en la plantilla (la crea la app sola
+   *  con el código de cada proyecto), así que solo se guarda si el tablero origen la tenía oculta. */
+  idsOcultos?: Nivel[];
 }
 
 /** Tipos cuyos valores tiene sentido copiar a una plantilla (no personas, fechas ni avances). */
 const TIPOS_QUE_VAN_EN_PLANTILLA = new Set(["texto", "dropdown", "numero"]);
 
+/** ¿Este valor de Status es un estado de «sin iniciar» (p. ej. «Future Steps»)? Ese es el punto de partida de cada proyecto, no un avance. */
+function statusSinIniciar(c: Columna, v: unknown): boolean {
+  if (c.tipo !== "status" || typeof v !== "string") return false;
+  const cfg = tipoColumna("status")!.config.validar(c.config) as ConfigStatus;
+  return etiquetaStatus(cfg, v)?.categoria === "sin_iniciar";
+}
+
 /**
  * Tablero → definición, para guardarlo como plantilla. Con `conElementos`, se llevan los nombres
- * de sus elementos y subelementos y solo los valores "de estructura" (texto, lista, número): no
- * personas, fechas, status ni casillas, que son de cada proyecto.
+ * de sus elementos y subelementos y solo los valores "de estructura" (texto, lista, número) y el
+ * Status cuando es de «sin iniciar» (el estado de arranque): no personas, fechas, casillas ni avances
+ * (En curso, Hecho…), que son de cada proyecto.
  */
 export function tableroADefinicion(t: TableroCompleto, conElementos: boolean): DefinicionTablero {
   const grupos = [...t.grupos].sort(porOrden);
@@ -69,23 +84,29 @@ export function tableroADefinicion(t: TableroCompleto, conElementos: boolean): D
   const columnas = t.columnas.filter((c) => c.rol !== ROL_ID_ELEMENTO)
     .sort((a, b) => (a.nivel === b.nivel ? porOrden(a, b) : a.nivel === "item" ? -1 : 1));
   const copiables = new Set(columnas.filter((c) => TIPOS_QUE_VAN_EN_PLANTILLA.has(c.tipo)).map((c) => c.id));
+  const status = new Map(columnas.filter((c) => c.tipo === "status").map((c) => [c.id, c]));
+  const responsables = new Set(columnas.filter((c) => c.tipo === "persona" && c.rol === "responsable").map((c) => c.id));
   const items = t.elementos.filter((e) => !e.parentId).sort(porOrden);
   const subs = t.elementos.filter((e) => e.parentId).sort(porOrden);
-  const valores = (v: Record<string, unknown>) =>
-    Object.fromEntries(Object.entries(v).filter(([k, x]) => copiables.has(k) && x !== null && x !== undefined));
+  // El Responsable viaja con su persona, salvo en los elementos marcados con un rol (PM / CKU): ahí lo resuelve cada proyecto con su PM y su CKU.
+  const valores = (e: Elemento) =>
+    Object.fromEntries(Object.entries(e.valores).filter(([k, x]) => x !== null && x !== undefined
+      && (copiables.has(k) || (status.has(k) && statusSinIniciar(status.get(k)!, x)) || (responsables.has(k) && !esRolProyecto(e.responsableRol)))));
 
   // El responsable por rol sí va en la plantilla (la persona no: es de cada proyecto).
   const conRol = (e: { responsableRol?: string | null }) => (esRolProyecto(e.responsableRol) ? { responsableRol: e.responsableRol } : {});
+  const idsOcultos = (["item", "sub"] as const).filter((n) => t.columnas.some((c) => c.rol === ROL_ID_ELEMENTO && c.nivel === n && c.oculta));
 
   return {
     version: 1,
     grupos: grupos.map((g) => ({ clave: g.id, titulo: g.titulo, color: g.color, fase: g.fase })),
     columnas: columnas.map((c) => ({ clave: c.id, nivel: c.nivel, titulo: c.titulo, tipo: c.tipo, rol: c.rol, config: c.config, oculta: c.oculta, ancho: c.ancho })),
     elementos: !conElementos ? [] : [
-      ...items.map((e) => ({ clave: e.id, grupo: e.grupoId, padre: null, nombre: e.nombre, valores: valores(e.valores), ...conRol(e) })),
+      ...items.map((e) => ({ clave: e.id, grupo: e.grupoId, padre: null, nombre: e.nombre, valores: valores(e), ...conRol(e) })),
       ...subs.filter((s) => items.some((i) => i.id === s.parentId))
-        .map((s) => ({ clave: s.id, grupo: null, padre: s.parentId, nombre: s.nombre, valores: valores(s.valores), ...conRol(s) })),
+        .map((s) => ({ clave: s.id, grupo: null, padre: s.parentId, nombre: s.nombre, valores: valores(s), ...conRol(s) })),
     ],
+    ...(idsOcultos.length ? { idsOcultos } : {}),
   };
 }
 
@@ -139,11 +160,14 @@ export function validarDefinicion(v: unknown): DefinicionTablero {
       ...(esRolProyecto(e.responsableRol) ? { responsableRol: e.responsableRol } : {}),
     });
   }
+  const idsOcultos = (["item", "sub"] as const).filter((n) => Array.isArray(o.idsOcultos) && o.idsOcultos.includes(n));
   const pasos = limpiarPasos(o.pasosEntregable);
   const pasosOtro = limpiarPasos(o.pasosEntregableOtro);
   return {
     version: 1, grupos, columnas, elementos,
     ...(pasos ? { pasosEntregable: pasos } : {}), ...(pasosOtro ? { pasosEntregableOtro: pasosOtro } : {}),
+    ...(o.cpmBloqueado === true ? { cpmBloqueado: true } : {}),
+    ...(Array.isArray(o.idsOcultos) && idsOcultos.length ? { idsOcultos } : {}),
   };
 }
 

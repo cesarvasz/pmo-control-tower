@@ -108,10 +108,25 @@ function ConfigTextoEd({ config, onCambiar }: PropsConfig<ConfigTexto>) {
 }
 
 function ConfigPersonaEd({ config, onCambiar }: PropsConfig<ConfigPersona>) {
+  const roles = ["PM", "CKU", "PKU", "SPONSOR", "DEV", "BI"];
+  const rol = config.rol ?? "";
   return (
-    <label className="flex items-center gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">
-      <input type="checkbox" checked={config.multiple} onChange={(x) => onCambiar({ multiple: x.target.checked })} /> Permitir varias personas
-    </label>
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">
+        <input type="checkbox" checked={config.multiple} onChange={(x) => onCambiar({ ...config, multiple: x.target.checked })} /> Permitir varias personas
+      </label>
+      <label className="flex items-center gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">
+        Solo personas con rol
+        <select
+          value={rol} onChange={(x) => onCambiar(x.target.value ? { ...config, rol: x.target.value } : { multiple: config.multiple })}
+          className="rounded border border-[var(--border)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[0.8rem]"
+        >
+          <option value="">Todas</option>
+          {rol && !roles.includes(rol) && <option value={rol}>{rol}</option>}
+          {roles.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+      </label>
+    </div>
   );
 }
 

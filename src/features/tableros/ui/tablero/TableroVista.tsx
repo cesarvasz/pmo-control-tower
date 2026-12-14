@@ -45,7 +45,7 @@ import ResumenTablero from "./ResumenTablero";
 import CostosSoftwareModal from "./CostosSoftwareModal";
 import FechaInicioModal from "./FechaInicioModal";
 import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
-import { cpmAutomatico } from "../../dominio/cronograma-auto";
+import { cpmAutomatico, puedeEditarCpm } from "../../dominio/cronograma-auto";
 import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
 import DetalleFilaModal, { type AtrasoDelElemento } from "./DetalleFilaModal";
 import IniciativaModal from "./IniciativaModal";
@@ -73,6 +73,8 @@ interface Datos extends TableroCompleto {
   /** Los pasos que lleva un «Entregable» de desarrollo (los de la plantilla del tablero). */
   pasosEntregable?: PasoEntregable[];
   pasosEntregableOtro?: PasoEntregable[];
+  /** Su plantilla bloquea las fechas CPM: solo un Admin las escribe a mano. */
+  cpmBloqueado?: boolean;
   /** Costos de software del proyecto (se suman al Plan Cost de arriba); solo en tableros con costo por CPM. */
   costosSoftware?: CostoSoftware[];
   /** Solicitudes de New Limit Date (proyectos de la app: la fecha la aprueba el Sponsor). */
@@ -102,9 +104,9 @@ const ANCHO_PREDETERMINADO = 100;
 const anchoDe = (c: Columna): number => c.ancho ?? (c.rol ? ANCHO_POR_ROL[c.rol] : undefined) ?? ANCHO_POR_TIPO[c.tipo] ?? ANCHO_PREDETERMINADO;
 
 /** Parte del ancho de la tabla que ocupa el nombre; el resto se reparte entre las columnas de datos. */
-const PARTE_NOMBRE = 0.17;
+const PARTE_NOMBRE = 0.23;
 /**
- * Tabla de ancho fijo: el nombre ocupa el 17 % del ancho y las columnas de datos se reparten el resto según su ancho (anchoDe).
+ * Tabla de ancho fijo: el nombre ocupa el 23 % del ancho (17 % hasta el 2026-12-14: los nombres largos no se leían) y las columnas de datos se reparten el resto según su ancho (anchoDe).
  * `antes` y `despues`: anchos en px de las columnas de control (casilla, flechas, ojito, «＋») que van antes y después del nombre.
  */
 function tablaPareja(cols: Columna[], antes: number[], despues: number[]) {
@@ -336,7 +338,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const formulario = altaConFormulario(tablero.categoria);
   /** ¿Esta celda se puede editar? Las mismas reglas en la tabla y en el detalle. */
   const editableCelda = (e: Elemento, c: Columna) =>
-    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !cpmAutomatico(tablero, columnas, c) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
+    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !cpmAutomatico(tablero, columnas, c) && !(c.rol === "plan" && !puedeEditarCpm(data.cpmBloqueado, u.esAdmin)) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
 
   /** Medición por item: el responsable del atraso de un elemento (solo en los proyectos de la app creados desde una iniciativa). */
   const atrasoDe = (e: Elemento): AtrasoDelElemento | null => {

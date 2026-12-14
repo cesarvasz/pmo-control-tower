@@ -39,6 +39,15 @@ export interface IniciativaRecordatorio {
   pmEmails: string;
 }
 
+/** Los «Project ID» que las iniciativas ya tienen puestos (un código que una iniciativa apartó no se vuelve a dar). */
+export async function projectIdsDeIniciativas(): Promise<string[]> {
+  const id = await tableroDeIniciativas();
+  const t = id ? await leerTablero(id, ACCESO_SISTEMA) : null;
+  const col = t ? columnasNuevaIni(t.columnas).projectId : undefined;
+  if (!t || !col) return [];
+  return t.elementos.filter((e) => !e.parentId).map((e) => textoCelda(col, e.valores[col.id])).filter(Boolean);
+}
+
 export async function iniciativasParaRecordatorios(): Promise<IniciativaRecordatorio[]> {
   const id = await tableroDeIniciativas();
   if (!id) return [];

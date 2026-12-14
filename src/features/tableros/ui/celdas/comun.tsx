@@ -5,7 +5,7 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import type { Columna } from "../../dominio/tablero";
 
-export interface PersonaCorta { id: string; nombre: string; activo: boolean }
+export interface PersonaCorta { id: string; nombre: string; activo: boolean; rol?: string | null }
 
 export interface ArchivoCelda { id: string; elementoId: string; columnaId: string | null; nombre: string; tamano: number | null }
 

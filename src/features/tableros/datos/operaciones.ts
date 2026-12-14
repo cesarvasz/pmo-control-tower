@@ -19,7 +19,7 @@ import {
   validarValor, valoresIniciales, vecino, categoriaValida, esDatoDeMonday, textoCelda, MENSAJE_DATO_DE_MONDAY, type Columna, type Elemento, type Tablero,
 } from "../dominio/tablero";
 import { seMidePorItem } from "../dominio/tablero";
-import { tieneAccionTableros } from "../dominio/acciones";
+import { ACCION_PUENTE, tieneAccionTableros } from "../dominio/acciones";
 import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
@@ -28,11 +28,11 @@ import { esRolProyecto, planReasignar, rolesDeIniciativa, type PersonasPorRol, t
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
 import { aColumna, aElemento, aGrupo, aTablero, leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
 import { ErrorTablero } from "./errores";
-import { claseDePlantilla, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
+import { claseDePlantilla, cpmBloqueadoDelTablero, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
 import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantilla";
 import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
 import { recalcularCronograma } from "./cronograma-auto";
-import { cpmAutomatico, esFechaIso, MENSAJE_CPM_AUTOMATICO } from "../dominio/cronograma-auto";
+import { cpmAutomatico, esFechaIso, MENSAJE_CPM_AUTOMATICO, MENSAJE_CPM_BLOQUEADO } from "../dominio/cronograma-auto";
 import { rolesDelProyecto } from "./roles-proyecto";
 import { guardarCostosSoftware } from "./costos-software";
 import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, type PasoEntregable } from "../dominio/pasos-entregable";
@@ -123,6 +123,8 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown):
   if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
   // Con fecha de inicio, el CPM lo calcula la app (Days + orden): no se escribe a mano.
   if (c.rol === "plan" && ctx.tablero.fechaInicio && cpmAutomatico(ctx.tablero, await columnas(ctx), c)) throw new ErrorTablero(409, MENSAJE_CPM_AUTOMATICO);
+  // Si la plantilla bloquea las fechas CPM, solo un Admin las escribe a mano.
+  if (c.rol === "plan" && !ctx.acceso.usuario.esAdmin && await cpmBloqueadoDelTablero(ctx.tablero)) throw new ErrorTablero(403, MENSAJE_CPM_BLOQUEADO);
   // La New Limit Date de un proyecto de la app se SOLICITA y solo la escribe la aprobación del Sponsor (datos/nueva-fecha.ts).
   if (nuevaFechaConAprobacion(ctx.tablero, c)) throw new ErrorTablero(409, MENSAJE_NUEVA_FECHA_CON_APROBACION);
   const valor = validarValor(c, crudo);
@@ -903,8 +905,12 @@ const OPERACIONES: OperacionDef[] = [
         // El proyecto nace con su fecha de inicio: de ella se calcula el CPM (dominio/cronograma-auto.ts).
         const fechaInicio = d.fechaInicio;
         if (!esFechaIso(fechaInicio) || fechaInicio < "2020-01-01" || fechaInicio > "2040-12-31") throw new ErrorTablero(400, "Indica la fecha de inicio del proyecto");
+        // El código del proyecto lo asigna la app (PM-2701, PM-2702…); solo un Admin puede poner otro que no esté en uso. (No vale `ctx.acceso`: esta
+        // operación corre con el acceso del sistema, que siempre es Admin; se mira al usuario.)
+        const codigoElegido = typeof d.codigo === "string" ? d.codigo.trim() : "";
+        if (codigoElegido && !ctx.me.permissions.actions[ACCION_PUENTE]) throw new ErrorTablero(403, "Solo un Admin puede elegir el código del proyecto");
         proyecto = await crearProyectoDeIniciativa({
-          me: ctx.me, iniId, nombre: e.nombre, plantillaId, roles: rolesDeIniciativa(k, e), fechaInicio,
+          me: ctx.me, iniId, nombre: e.nombre, plantillaId, roles: rolesDeIniciativa(k, e), fechaInicio, ...(codigoElegido ? { codigo: codigoElegido } : {}),
           codigosReservados: filas.map((x) => textoCelda(k.projectId!, x.valores[k.projectId!.id])),
         });
         creado = true;

@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { etiquetaStatus, type ConfigStatus } from "../../dominio/tipos-columna/status";
 import type { ConfigDropdown } from "../../dominio/tipos-columna/dropdown";
-import type { ConfigPersona } from "../../dominio/tipos-columna/persona";
+import { personaConRol, type ConfigPersona } from "../../dominio/tipos-columna/persona";
 import { claveNombre } from "../../dominio/personas";
 import { conPrincipal as conPrincipal_, conSecundarios, principalDe, secundariosDe } from "../../dominio/responsables";
 import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
@@ -129,10 +129,10 @@ export function CeldaPersona({ columna, valor, config, editable, personas, onCam
   const titulo = conPrinc && secundarios.length
     ? `Principal: ${texto}\nSecundarios: ${secundarios.map((id) => nombre.get(id) ?? "¿?").join(", ")}`
     : texto;
-  // Activas primero; las inactivas solo si ya están elegidas.
+  // Solo las activas (y, si la columna fija un rol, solo las de ese rol); las que ya están elegidas se conservan aunque ya no cumplan.
   const opciones = useMemo(() => personas
-    .filter((p) => p.activo || elegidos.includes(p.id))
-    .map((p) => ({ id: p.id, texto: p.nombre, tenue: !p.activo })), [personas, elegidos]);
+    .filter((p) => elegidos.includes(p.id) || (p.activo && personaConRol(p.rol, config.rol)))
+    .map((p) => ({ id: p.id, texto: p.nombre, tenue: !p.activo })), [personas, elegidos, config.rol]);
   return (
     <div>
       <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))} title={titulo}>

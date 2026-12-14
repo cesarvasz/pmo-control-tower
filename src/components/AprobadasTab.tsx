@@ -95,7 +95,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   };
 
   // Optimista: la Clase cambia al instante; si el servidor la rechaza, se muestra por qué y se vuelve a cargar lo real.
-  const clasificar = async (f: FilaAprobada, plantillaId: string, fechaInicio: string | null) => {
+  const clasificar = async (f: FilaAprobada, plantillaId: string, fechaInicio: string | null, codigo?: string) => {
     const plantilla = plantillas?.find((p) => p.id === plantillaId);
     if (!plantilla || guardando) return;
     setError(""); setAviso(""); setGuardando(f.id);
@@ -103,7 +103,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     setRecien((r) => new Set(r).add(f.id));
     try {
       const res = await authedFetch("/api/iniciativas/clase", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, plantillaId, ...(fechaInicio ? { fechaInicio } : {}) }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, plantillaId, ...(fechaInicio ? { fechaInicio } : {}), ...(codigo ? { codigo } : {}) }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string; proyecto?: (ProyectoIni & { creado: boolean }) | null };
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
@@ -227,7 +227,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
           <InicioProyectoModal
             titulo={`${pendiente.fila.id} · ${pendiente.fila.nombre}`} plantilla={p.nombre} clase={p.clase}
             onCerrar={() => setPendiente(null)}
-            onConfirmar={(fecha) => { const { fila, plantillaId } = pendiente; setPendiente(null); void clasificar(fila, plantillaId, fecha); }}
+            onConfirmar={(fecha, codigo) => { const { fila, plantillaId } = pendiente; setPendiente(null); void clasificar(fila, plantillaId, fecha, codigo); }}
           />
         ) : null;
       })()}

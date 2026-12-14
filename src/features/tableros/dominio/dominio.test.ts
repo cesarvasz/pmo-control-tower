@@ -5,7 +5,7 @@ import { dropdown } from "./tipos-columna/dropdown";
 import { timeline } from "./tipos-columna/timeline";
 import { numero } from "./tipos-columna/numero";
 import { fecha } from "./tipos-columna/fecha";
-import { persona } from "./tipos-columna/persona";
+import { persona, personaConRol } from "./tipos-columna/persona";
 import { ROLES_COLUMNA, rolesParaTipo } from "./roles";
 import { CATEGORIAS_STATUS, categoriaDeTextoMonday } from "./estados";
 import { CATEGORIAS_TABLERO, rolesFaltantes } from "./categorias";
@@ -180,5 +180,42 @@ describe("personas", () => {
   it("liga con usuarios por correo sin importar mayúsculas", () => {
     const m = ligarPorEmail([{ email: "ana@empresa.com" }, { email: null }], [{ id: "u1", email: "ANA@empresa.com" }]);
     expect([...m]).toEqual([["ana@empresa.com", "u1"]]);
+  });
+});
+
+// ── Fechas CPM bloqueadas por la plantilla ───────────────────────────────────
+import { puedeEditarCpm } from "./cronograma-auto";
+import { validarDefinicion } from "./definicion";
+
+describe("fechas CPM bloqueadas por la plantilla", () => {
+  it("la definición conserva cpmBloqueado solo si es true", () => {
+    expect(validarDefinicion({ grupos: [{ clave: "g" }], cpmBloqueado: true }).cpmBloqueado).toBe(true);
+    expect(validarDefinicion({ grupos: [{ clave: "g" }], cpmBloqueado: false })).not.toHaveProperty("cpmBloqueado");
+    expect(validarDefinicion({ grupos: [{ clave: "g" }], cpmBloqueado: "si" })).not.toHaveProperty("cpmBloqueado");
+    expect(validarDefinicion({ grupos: [{ clave: "g" }] })).not.toHaveProperty("cpmBloqueado");
+  });
+
+  it("puedeEditarCpm: bloqueado, solo un Admin; sin bloqueo, quien edite el tablero", () => {
+    expect(puedeEditarCpm(true, false)).toBe(false);
+    expect(puedeEditarCpm(true, true)).toBe(true);
+    expect(puedeEditarCpm(false, false)).toBe(true);
+    expect(puedeEditarCpm(undefined, false)).toBe(true);
+  });
+});
+
+describe("columna Persona con rol del directorio", () => {
+  it("la config conserva el rol solo si trae uno", () => {
+    expect(persona.config.validar({ multiple: false, rol: " PM " })).toEqual({ multiple: false, rol: "PM" });
+    expect(persona.config.validar({ multiple: true, rol: "" })).toEqual({ multiple: true });
+    expect(persona.config.validar({})).toEqual({ multiple: true });
+  });
+  it("personaConRol: sin rol en la columna ofrece a todos; con rol, solo a los de ese rol (sin mayúsculas ni tildes)", () => {
+    expect(personaConRol("DEV", undefined)).toBe(true);
+    expect(personaConRol(null, "")).toBe(true);
+    expect(personaConRol("PM", "PM")).toBe(true);
+    expect(personaConRol("cku", "CKU")).toBe(true);
+    expect(personaConRol("DEV, CKU", "CKU")).toBe(true);
+    expect(personaConRol("PKU", "CKU")).toBe(false);
+    expect(personaConRol(null, "PM")).toBe(false);
   });
 });

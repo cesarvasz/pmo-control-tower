@@ -44,7 +44,7 @@ export default function GuardarPlantillaModal({ nombreInicial, onGuardar, onCerr
         </label>
         <label className="flex items-start gap-1.5 text-[0.8rem] text-[var(--text-secondary)]">
           <input type="checkbox" checked={conElementos} onChange={(e) => setConElementos(e.target.checked)} className="mt-0.5" />
-          <span>Incluir los elementos y subelementos (solo sus nombres y valores de texto, lista y número; sin personas, fechas ni avances).</span>
+          <span>Incluir los elementos y subelementos (sus nombres, valores de texto, lista y número, el Responsable y el Status solo si es «sin iniciar»; sin fechas ni avances). Si la columna ID está oculta, la plantilla la deja oculta.</span>
         </label>
         <p className="text-[0.72rem] text-[var(--text-muted)]">Si ya existe una plantilla con ese nombre, se actualiza (sube de versión).</p>
         {fallo && <Nota tono="mal">{fallo}</Nota>}

@@ -68,7 +68,11 @@ export const CKU_CON_IMPLEMENTACION = "Victoria Escobar";
 
 const normName = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
-export const sameCku = (a: string | undefined, b: string) => normName(a ?? "") === normName(b);
+/** `a` puede traer varios CKUs separados por coma («Ana, Luis»: una Iniciativa con varios CKUs); basta con que `b` sea uno de ellos. */
+export const sameCku = (a: string | undefined, b: string) => {
+  const quiero = normName(b);
+  return (a ?? "").split(",").some((x) => normName(x) === quiero);
+};
 
 /** CKU (de PLAYER_CKUS) al que pertenece este correo según el Directorio RH, o null si el
  *  correo no está en el Directorio o esa persona no es uno de los players. Es lo que permite

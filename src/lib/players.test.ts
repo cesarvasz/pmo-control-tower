@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { swapPmCku } from "@/lib/players";
+import { sameCku, swapPmCku } from "@/lib/players";
 import { lateExcused, type DelayMap } from "@/lib/delay";
 
 const m = (responsible: string | null): DelayMap =>
@@ -363,5 +363,16 @@ describe("encuesta NPS creada por el CKU (/players): cuenta en su Player y en ni
     const r = calcNpsFromRecords(s.npsRecords, "Javier Juarez");
     expect(r.responses[0].reason).toBe("más tiempo");
     expect(r.questions[0].question).toMatch(/CKU me ayuda a entender/);
+  });
+});
+
+describe("sameCku — una Iniciativa puede traer varios CKUs", () => {
+  it("coincide con un solo CKU o con cualquiera de una lista", () => {
+    expect(sameCku("Ana López", "ana lopez")).toBe(true);
+    expect(sameCku("Ana López, Luis Pérez", "Luis Pérez")).toBe(true);
+    expect(sameCku("Ana López, Luis Pérez", "Ana López")).toBe(true);
+    expect(sameCku("Ana López, Luis Pérez", "Pedro")).toBe(false);
+    expect(sameCku(undefined, "Ana")).toBe(false);
+    expect(sameCku("", "")).toBe(true); // sin CKU ni búsqueda: igual que antes
   });
 });

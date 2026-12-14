@@ -3,7 +3,16 @@
 // La columna con rol Responsable alimenta elementos.responsables ("solo lo mío").
 import { definirTipo, esObjeto, listaUnica, partirTextoMonday } from "./tipo";
 
-export interface ConfigPersona { multiple: boolean }
+/** `rol` (opcional): solo se ofrecen en la lista las personas del directorio con ese rol (p. ej. "PM", "CKU"). Sin rol = todas. */
+export interface ConfigPersona { multiple: boolean; rol?: string }
+
+/** ¿Esta persona se ofrece en una columna con ese rol? El rol del directorio puede traer varios ("DEV, CKU"); se compara sin mayúsculas ni tildes. */
+export function personaConRol(rolPersona: string | null | undefined, rolColumna: string | undefined): boolean {
+  const quiero = clave(rolColumna ?? "");
+  if (!quiero) return true;
+  return (rolPersona ?? "").split(",").some((r) => clave(r) === quiero);
+}
+const clave = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validarValor(v: unknown, c: ConfigPersona): string[] | null {
@@ -19,7 +28,10 @@ export const persona = definirTipo<string[], ConfigPersona>({
   descripcion: "Una o varias personas del directorio.",
   config: {
     defecto: { multiple: true },
-    validar: (c) => ({ multiple: !(esObjeto(c) && c.multiple === false) }),
+    validar: (c) => {
+      const rol = esObjeto(c) && typeof c.rol === "string" ? c.rol.trim() : "";
+      return { multiple: !(esObjeto(c) && c.multiple === false), ...(rol ? { rol } : {}) };
+    },
   },
   valor: {
     validar: validarValor,

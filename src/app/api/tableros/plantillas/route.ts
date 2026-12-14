@@ -3,8 +3,8 @@
 // crear un tablero desde una, con POST /api/tableros/tableros { plantillaId }.
 //  GET               → { plantillas }
 //  GET ?id=<uuid>    → { definicion, categoria }: la estructura completa, para editarla (acción plantillas_administrar)
-//  PATCH { id, nombre?, descripcion?, clase?, definicion? } → edita la plantilla (acción plantillas_administrar); clase A/B/C o null;
-//                      definicion = grupos y columnas editados (versión +1)
+//  PATCH { id, nombre?, descripcion?, clase?, definicion?, cpmBloqueado? } → edita la plantilla (acción plantillas_administrar); clase A/B/C o null;
+//                      definicion = grupos y columnas editados (versión +1); cpmBloqueado = true/false: solo un Admin escribe las fechas CPM (sin versión nueva)
 //  DELETE ?id=<uuid> → archiva la plantilla (acción plantillas_administrar)
 
 import { NextResponse } from "next/server";
@@ -37,10 +37,10 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     await exigirAccion(request, "plantillas_administrar");
-    const body = (await request.json().catch(() => null)) as { id?: unknown; nombre?: unknown; descripcion?: unknown; clase?: unknown; definicion?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { id?: unknown; nombre?: unknown; descripcion?: unknown; clase?: unknown; definicion?: unknown; cpmBloqueado?: unknown } | null;
     const id = typeof body?.id === "string" ? body.id : "";
     if (!UUID_RE.test(id)) throw new ErrorTablero(400, "Parámetros inválidos");
-    await editarPlantilla(id, { nombre: body?.nombre, descripcion: body?.descripcion, clase: body?.clase, definicion: body?.definicion });
+    await editarPlantilla(id, { nombre: body?.nombre, descripcion: body?.descripcion, clase: body?.clase, definicion: body?.definicion, cpmBloqueado: body?.cpmBloqueado });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return respuestaDeError(err);

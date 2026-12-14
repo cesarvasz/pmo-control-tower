@@ -20,6 +20,8 @@ export interface PlantillaResumen {
   /** Clase A / B / C que toma una iniciativa aprobada al elegir esta plantilla; null = no sirve para clasificar. */
   clase: ClaseAsignable | null;
   version: number;
+  /** Fechas CPM bloqueadas: en los tableros de esta plantilla solo un Admin las escribe a mano. */
+  cpmBloqueado: boolean;
   tableroOrigenId: string | null;
   actualizadoAt: string;
   resumen: ReturnType<typeof resumenDefinicion>;
@@ -34,7 +36,7 @@ export async function listarPlantillas(): Promise<PlantillaResumen[]> {
   return filas.map((p) => {
     const d = validarDefinicion(p.definicion);
     return {
-      id: p.id, nombre: p.nombre, descripcion: p.descripcion, categoria: p.categoria, clase: claseDe(p.clase), version: p.version,
+      id: p.id, nombre: p.nombre, descripcion: p.descripcion, categoria: p.categoria, clase: claseDe(p.clase), version: p.version, cpmBloqueado: d.cpmBloqueado === true,
       tableroOrigenId: p.tablero_origen_id, actualizadoAt: p.actualizado_at, resumen: resumenDefinicion(d),
       columnas: d.columnas.filter((c) => c.nivel === "item").map((c) => ({ titulo: c.titulo, tipo: c.tipo, rol: c.rol })),
     };
@@ -56,6 +58,7 @@ export async function guardarComoPlantilla(
     ...(definicion as object),
     ...(previaDef?.pasosEntregable ? { pasosEntregable: previaDef.pasosEntregable } : {}),
     ...(previaDef?.pasosEntregableOtro ? { pasosEntregableOtro: previaDef.pasosEntregableOtro } : {}),
+    ...(previaDef?.cpmBloqueado ? { cpmBloqueado: true } : {}),
   } as Json;
   const fila = {
     nombre, descripcion: limpiarTexto(datos.descripcion, 1000), categoria: t.tablero.categoria, definicion: definicionFinal,
@@ -85,10 +88,10 @@ export async function claseDePlantilla(id: string): Promise<{ nombre: string; cl
 
 /** Edita lo básico de una plantilla: nombre, descripción y Clase (clase null o "" = sin Clase). Lo que no llega no cambia. */
 export async function editarPlantilla(
-  id: string, datos: { nombre?: unknown; descripcion?: unknown; clase?: unknown; definicion?: unknown },
+  id: string, datos: { nombre?: unknown; descripcion?: unknown; clase?: unknown; definicion?: unknown; cpmBloqueado?: unknown },
 ): Promise<void> {
   const db = getSupabaseAdmin();
-  const actual = unwrap(await db.from("plantillas").select("id, nombre, version").eq("id", id).is("archivada_at", null).maybeSingle());
+  const actual = unwrap(await db.from("plantillas").select("id, nombre, version, definicion").eq("id", id).is("archivada_at", null).maybeSingle());
   if (!actual) throw new ErrorTablero(404, "Plantilla no encontrada");
   const cambios: {
     nombre?: string; descripcion?: string | null; clase?: ClaseAsignable | null; definicion?: Json; version?: number; actualizado_at: string;
@@ -109,6 +112,14 @@ export async function editarPlantilla(
     if (rolesCrudos !== def.columnas.filter((c) => c.rol).length) throw new ErrorTablero(400, "Dos columnas del mismo nivel tienen el mismo rol para las métricas");
     cambios.definicion = def as unknown as Json;
     cambios.version = actual.version + 1;
+  }
+  // Fechas CPM bloqueadas o editables: se guarda en la definición, sin versión nueva (no cambia la estructura).
+  if (datos.cpmBloqueado !== undefined) {
+    if (typeof datos.cpmBloqueado !== "boolean") throw new ErrorTablero(400, "cpmBloqueado debe ser verdadero o falso");
+    const base = (cambios.definicion ?? actual.definicion) as Record<string, unknown>;
+    const { cpmBloqueado: _anterior, ...resto } = base;
+    void _anterior;
+    cambios.definicion = (datos.cpmBloqueado ? { ...resto, cpmBloqueado: true } : resto) as unknown as Json;
   }
   if (datos.nombre !== undefined) {
     const nombre = limpiarTexto(datos.nombre, MAX_NOMBRE);
@@ -137,6 +148,13 @@ export async function leerDefinicionPlantilla(id: string): Promise<{ definicion:
   const p = unwrap(await getSupabaseAdmin().from("plantillas").select("definicion, categoria").eq("id", id).is("archivada_at", null).maybeSingle());
   if (!p) throw new ErrorTablero(404, "Plantilla no encontrada");
   return { definicion: validarDefinicion(p.definicion), categoria: p.categoria };
+}
+
+/** ¿La plantilla de este tablero bloquea las fechas CPM (solo un Admin las escribe a mano)? Sin plantilla, o si ya no existe: no. */
+export async function cpmBloqueadoDelTablero(tablero: { plantillaId: string | null }): Promise<boolean> {
+  if (!tablero.plantillaId) return false;
+  const p = unwrap(await getSupabaseAdmin().from("plantillas").select("definicion").eq("id", tablero.plantillaId).maybeSingle());
+  return !!p && validarDefinicion(p.definicion).cpmBloqueado === true;
 }
 
 /** Los pasos que lleva un entregable en este tablero: los de su plantilla (la lista actual, aunque se haya editado después de crear el tablero)

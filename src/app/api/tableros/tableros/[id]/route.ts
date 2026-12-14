@@ -10,7 +10,7 @@ import { exigirAccesoTablero } from "@/features/tableros/datos/puerta";
 import { accesoDe, leerExtras, leerTablero, leerTableroFila, listarPersonasCorto } from "@/features/tableros/datos/tableros";
 import { ejecutarOperacion } from "@/features/tableros/datos/operaciones";
 import { listarCamposDirectorio } from "@/features/tableros/datos/personas";
-import { pasosDelTablero } from "@/features/tableros/datos/plantillas";
+import { cpmBloqueadoDelTablero, pasosDelTablero } from "@/features/tableros/datos/plantillas";
 import { valoresApp } from "@/features/tableros/datos/calculadas-app";
 import { leerCostosSoftware } from "@/features/tableros/datos/costos-software";
 import { ErrorTablero, respuestaDeError } from "@/features/tableros/datos/errores";
@@ -40,11 +40,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!completo) throw new ErrorTablero(404, "Tablero no encontrado");
     // New Limit Date con aprobación del Sponsor: las solicitudes de sus celdas (pendientes e historial), y si quien mira puede resolverlas.
     const conSolicitudes = completo.columnas.some((c) => nuevaFechaConAprobacion(completo.tablero, c));
-    const [calculadas, pasos, costosSoftware, solicitudes, nombresRolAtraso, extras] = await Promise.all([
+    const [calculadas, pasos, cpmBloqueado, costosSoftware, solicitudes, nombresRolAtraso, extras] = await Promise.all([
       // Las columnas «Calculada por la app» las arma el servidor con las reglas de las métricas.
       valoresApp(completo, new Map(personas.map((p) => [p.id, p]))),
       // Los pasos que lleva un «Entregable» de desarrollo (solo en tableros nacidos de una plantilla).
       pasosDelTablero(completo.tablero),
+      // Si su plantilla bloquea las fechas CPM (solo un Admin las escribe a mano).
+      cpmBloqueadoDelTablero(completo.tablero),
       // Los costos de software se suman al Plan Cost del resumen de arriba: solo en tableros con costo por CPM.
       completo.columnas.some((c) => c.tipo === "costo_cpm") ? leerCostosSoftware(id) : [],
       conSolicitudes ? listarSolicitudesDeTablero(id) : [],
@@ -58,7 +60,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const solicitudesFecha = solicitudes.map((s) => ({ ...s, puedoResolver: puedeResolver(s, me.email, acceso.usuario.esAdmin) }));
     return NextResponse.json({
       ...completo, ...extras, personas: personasVista, camposDirectorio, valoresApp: calculadas,
-      pasosEntregable: pasos.desarrollo, pasosEntregableOtro: pasos.otro, costosSoftware, solicitudesFecha, nombresRolAtraso, acceso,
+      pasosEntregable: pasos.desarrollo, pasosEntregableOtro: pasos.otro, cpmBloqueado, costosSoftware, solicitudesFecha, nombresRolAtraso, acceso,
     });
   } catch (err) {
     return respuestaDeError(err);

@@ -104,5 +104,11 @@ export function cpmAutomatico(
 export const MENSAJE_CPM_AUTOMATICO =
   "El CPM de este proyecto se calcula solo: parte de la fecha de inicio del proyecto y de los «Days» de cada elemento (y de su orden).";
 
+export const MENSAJE_CPM_BLOQUEADO =
+  "Las fechas CPM de este proyecto están bloqueadas por su plantilla: solo un Admin puede editarlas.";
+
+/** ¿Puede este usuario escribir a mano las fechas CPM (rol «plan»)? Si la plantilla las bloquea, solo un Admin. (El CPM automático no se escribe: ver cpmAutomatico.) */
+export const puedeEditarCpm = (cpmBloqueado: boolean | undefined, esAdmin: boolean): boolean => !cpmBloqueado || esAdmin;
+
 /** El aviso de una hoja sin Days (va a las alertas del tablero). */
 export const AVISO_SIN_DIAS = "Sin «Days»: sin ese dato no se calcula su CPM.";

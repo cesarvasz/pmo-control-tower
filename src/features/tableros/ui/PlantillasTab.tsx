@@ -28,7 +28,7 @@ export default function PlantillasTab() {
   const [nota, setNota] = useState<{ tono: "ok" | "mal"; texto: string } | null>(null);
   // Edición de una plantilla (nombre, descripción y Clase). La Clase es la que toma una iniciativa aprobada al elegirla en Aprobadas.
   const [editando, setEditando] = useState<string | null>(null);
-  const [borrador, setBorrador] = useState({ nombre: "", descripcion: "", clase: "" });
+  const [borrador, setBorrador] = useState({ nombre: "", descripcion: "", clase: "", cpmBloqueado: false });
   const [guardando, setGuardando] = useState(false);
   // La plantilla cuya estructura (grupos y columnas) se está editando: ocupa toda la pestaña.
   const [estructura, setEstructura] = useState<PlantillaResumen | null>(null);
@@ -50,14 +50,14 @@ export default function PlantillasTab() {
 
   function editar(p: PlantillaResumen) {
     setEditando(editando === p.id ? null : p.id); setCreandoDe(null); setNota(null);
-    setBorrador({ nombre: p.nombre, descripcion: p.descripcion ?? "", clase: p.clase ?? "" });
+    setBorrador({ nombre: p.nombre, descripcion: p.descripcion ?? "", clase: p.clase ?? "", cpmBloqueado: p.cpmBloqueado });
   }
 
   async function guardar(p: PlantillaResumen) {
     if (!borrador.nombre.trim()) { setNota({ tono: "mal", texto: "La plantilla necesita un nombre." }); return; }
     setGuardando(true);
     try {
-      await enviar(URL_API, "PATCH", { id: p.id, nombre: borrador.nombre, descripcion: borrador.descripcion, clase: borrador.clase || null });
+      await enviar(URL_API, "PATCH", { id: p.id, nombre: borrador.nombre, descripcion: borrador.descripcion, clase: borrador.clase || null, cpmBloqueado: borrador.cpmBloqueado });
       await recargar();
       setEditando(null);
       setNota({ tono: "ok", texto: `Plantilla «${borrador.nombre.trim()}» guardada${borrador.clase ? ` con Clase ${borrador.clase}` : " sin Clase"}.` });
@@ -103,6 +103,10 @@ export default function PlantillasTab() {
                   ? <span className="ml-2 rounded-full border px-2 py-0.5 text-[0.72rem] font-semibold text-[var(--accent)]" style={{ borderColor: "var(--accent)" }}
                       title="Una iniciativa aprobada que elija esta plantilla toma esta Clase">Clase {p.clase}</span>
                   : <span className="ml-2 text-[0.72rem] font-normal text-[var(--text-disabled)]" title="Sin Clase: no aparece al clasificar iniciativas aprobadas">sin Clase</span>}
+                {p.cpmBloqueado && (
+                  <span className="ml-2 rounded-full border px-2 py-0.5 text-[0.72rem] font-semibold text-[var(--warn)]" style={{ borderColor: "var(--warn)" }}
+                    title="En los tableros de esta plantilla, solo un Admin escribe a mano las fechas CPM">🔒 CPM bloqueado</span>
+                )}
               </>}
               accion={
                 <div className="flex gap-1.5">
@@ -147,6 +151,16 @@ export default function PlantillasTab() {
                     Al aprobar una iniciativa, el Admin elige una plantilla en Calidad y Cumplimiento → Aprobadas y la iniciativa toma esta Clase.
                     Solo aparecen allí las plantillas con Clase.
                   </p>
+                  <label className="flex cursor-pointer items-start gap-2 text-[0.8rem] text-[var(--text-secondary)]">
+                    <input type="checkbox" className="mt-0.5" checked={!borrador.cpmBloqueado} onChange={(e) => setBorrador({ ...borrador, cpmBloqueado: !e.target.checked })} />
+                    <span>
+                      <strong>Fechas CPM editables</strong>
+                      <span className="block text-[0.72rem] text-[var(--text-muted)]">
+                        Apagada: en los tableros de esta plantilla solo un Admin escribe a mano las fechas CPM; los demás las ven. Aplica también a los
+                        tableros que ya existen. El CPM automático (con fecha de inicio) no cambia: se calcula solo.
+                      </span>
+                    </span>
+                  </label>
                   <div className="flex gap-2">
                     <Boton primario disabled={guardando} onClick={() => guardar(p)}>{guardando ? "Guardando…" : "Guardar"}</Boton>
                     <Boton onClick={() => setEditando(null)}>Cancelar</Boton>

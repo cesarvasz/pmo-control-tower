@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DefinicionTablero } from "./definicion";
-import { definicionDeProyecto, numeroPM, siguienteCodigoPM } from "./proyecto-iniciativa";
+import { definicionDeProyecto, numeroPM, siguienteCodigoPM, validarCodigoPM } from "./proyecto-iniciativa";
 
 describe("códigos PM", () => {
   it("lee el número de un código o de un nombre", () => {
@@ -13,11 +13,23 @@ describe("códigos PM", () => {
     expect(numeroPM(null)).toBeNull();
   });
 
-  it("el siguiente va después del mayor que ya existe, venga de donde venga", () => {
-    expect(siguienteCodigoPM(["PM-001", "PM-023", null, "PM-022 Legacy"])).toBe("PM-024");
-    expect(siguienteCodigoPM(["PM-023", "PM-030"])).toBe("PM-031"); // una iniciativa ya reservó PM-030
-    expect(siguienteCodigoPM([])).toBe("PM-001");
-    expect(siguienteCodigoPM(["PM-999"])).toBe("PM-1000"); // pasa de 3 dígitos sin romperse
+  it("la serie de los proyectos de iniciativas es PM-27XX: arranca en PM-2701 y sigue al mayor usado", () => {
+    expect(siguienteCodigoPM([])).toBe("PM-2701");
+    // Los códigos de antes (PM-001…PM-027) no cuentan para la serie.
+    expect(siguienteCodigoPM(["PM-001", "PM-023", null, "PM-027 Sponsor de prueba", "PM-1000"])).toBe("PM-2701");
+    expect(siguienteCodigoPM(["PM-2701", "PM-023"])).toBe("PM-2702");
+    expect(siguienteCodigoPM(["PM-2701 | Algo", "PM-2705"])).toBe("PM-2706"); // una iniciativa ya reservó PM-2705
+    expect(siguienteCodigoPM(["PM-2799"])).toBe("PM-2800");
+  });
+
+  it("un código escrito a mano: formato PM- + 3 o 4 dígitos y que no esté en uso", () => {
+    const usados = ["PM-2701", "PM-013 | TDP ADU", null];
+    expect(validarCodigoPM(" pm-2705 ", usados)).toEqual({ ok: true, codigo: "PM-2705" });
+    expect(validarCodigoPM("PM-028", usados)).toEqual({ ok: true, codigo: "PM-028" });
+    expect(validarCodigoPM("PM-2701", usados)).toEqual({ ok: false, error: "El código PM-2701 ya está en uso" });
+    expect(validarCodigoPM("PM-013", usados)).toMatchObject({ ok: false }); // aunque el usado venga dentro de un nombre
+    expect(validarCodigoPM("PM-0013", usados)).toMatchObject({ ok: false }); // el mismo número con otro relleno de ceros
+    for (const malo of ["", "2705", "PM-12", "PM-27055", "PM-27A5", "PML-2705", 5, null]) expect(validarCodigoPM(malo, usados)).toMatchObject({ ok: false });
   });
 });
 

@@ -10,10 +10,32 @@ export function numeroPM(texto: string | null | undefined): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** El siguiente código libre: «PM-» + 3 dígitos, después del mayor que ya existe (en tableros, en boards de Monday y en el Project ID de las iniciativas). */
+/**
+ * Serie de los proyectos que nacen de una iniciativa (pedido 2026-12-14): «PM-27» + número de 2 dígitos (PM-2701, PM-2702…).
+ * Los códigos anteriores (PM-001…PM-027) quedan como están y no cuentan para esta serie.
+ */
+export const SERIE_PM = 27;
+const BASE_SERIE = SERIE_PM * 100;
+
+/** El siguiente código libre de la serie: el que sigue al mayor PM-27XX ya usado (en tableros, en boards de Monday y en el Project ID de las iniciativas); PM-2701 si no hay ninguno. */
 export function siguienteCodigoPM(usados: (string | null | undefined)[]): string {
-  const mayor = usados.reduce<number>((m, t) => Math.max(m, numeroPM(t) ?? 0), 0);
-  return `PM-${String(mayor + 1).padStart(3, "0")}`;
+  const mayor = usados.reduce<number>((m, t) => {
+    const n = numeroPM(t);
+    return n !== null && n > BASE_SERIE && n < BASE_SERIE + 100 ? Math.max(m, n) : m;
+  }, BASE_SERIE);
+  return `PM-${mayor + 1}`;
+}
+
+/**
+ * Valida un código que un Admin escribe a mano en vez del sugerido: «PM-» + 3 o 4 dígitos, que no esté ya en uso (el mismo número no se repite aunque
+ * cambie el relleno de ceros). Devuelve el código normalizado en mayúsculas o el motivo.
+ */
+export function validarCodigoPM(texto: unknown, usados: (string | null | undefined)[]): { ok: true; codigo: string } | { ok: false; error: string } {
+  const m = (typeof texto === "string" ? texto : "").trim().match(/^PM[-\s]?(\d{3,4})$/i);
+  if (!m) return { ok: false, error: "El código debe verse así: PM-2705 (PM- y 3 o 4 dígitos)" };
+  const codigo = `PM-${m[1]}`;
+  if (usados.some((u) => numeroPM(u) === Number(m[1]))) return { ok: false, error: `El código ${codigo} ya está en uso` };
+  return { ok: true, codigo };
 }
 
 /**

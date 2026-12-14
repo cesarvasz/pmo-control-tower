@@ -114,12 +114,12 @@ describe("adaptador de métricas", () => {
 });
 
 describe("plantillas", () => {
-  it("tablero → plantilla: estructura y, si se pide, nombres sin personas, fechas ni avances", () => {
+  it("tablero → plantilla: estructura y, si se pide, nombres, Responsable y valores de estructura; sin fechas ni avances", () => {
     const sin = tableroADefinicion(tablero, false);
     expect(sin.elementos).toEqual([]);
     expect(sin.columnas).toHaveLength(8);
     const con = tableroADefinicion(tablero, true);
-    expect(con.elementos.map((e) => [e.nombre, e.valores])).toEqual([["i1", { c: 100 }], ["s1", {}]]);
+    expect(con.elementos.map((e) => [e.nombre, e.valores])).toEqual([["i1", { c: 100, r: [ANA] }], ["s1", { rs: [ANA] }]]);
   });
 
   it("el «ID» del proyecto (PM-099-001) no pasa a la plantilla: cada tablero nuevo recibe el suyo", () => {
@@ -131,7 +131,7 @@ describe("plantillas", () => {
     const d = tableroADefinicion(conId, true);
     expect(d.columnas).toHaveLength(8);
     expect(d.columnas.some((c) => c.rol === "id_elemento")).toBe(false);
-    expect(d.elementos.map((e) => e.valores)).toEqual([{ c: 100 }, {}]);
+    expect(d.elementos.map((e) => e.valores)).toEqual([{ c: 100, r: [ANA] }, {}]);
   });
 
   it("validarDefinicion descarta lo inválido en vez de fallar", () => {
@@ -144,5 +144,41 @@ describe("plantillas", () => {
     expect(d.columnas.map((c) => [c.clave, c.rol])).toEqual([["c2", "fin_real"], ["c3", null]]);
     expect(d.elementos.map((e) => e.clave)).toEqual(["e1"]);
     expect(validarDefinicion(null).grupos).toHaveLength(1);
+  });
+});
+
+describe("plantillas: el Status de arranque sí viaja", () => {
+  it("un Status «sin iniciar» se guarda en la plantilla; En curso o Hecho (avances) no", () => {
+    const etapas = { etiquetas: [{ id: "3", texto: "Done", color: "#00c875", categoria: "hecho" }, { id: "5", texto: "Future Steps", color: "#2149e8", categoria: "sin_iniciar" }] };
+    const t: TableroCompleto = {
+      ...tablero,
+      columnas: [col("s", "item", "Status", "status", "status", etapas), col("n", "item", "Notas", "texto", null)],
+      elementos: [el("a", "g", null, { s: "5", n: "x" }), el("b", "g", null, { s: "3", n: "y" }), el("c", "g", null, { s: "9" })],
+    };
+    expect(tableroADefinicion(t, true).elementos.map((e) => e.valores)).toEqual([{ s: "5", n: "x" }, { n: "y" }, {}]);
+  });
+});
+
+describe("plantillas: el Responsable y el ID oculto", () => {
+  const PERSONA = "11111111-1111-4111-8111-111111111111";
+  const base = (): TableroCompleto => ({
+    ...tablero,
+    columnas: [col("r", "item", "Responsible", "persona", "responsable"), col("id", "item", "ID", "autonumero", "id_elemento", {}), col("ids", "sub", "ID", "autonumero", "id_elemento", {})],
+    elementos: [
+      el("a", "g", null, { r: [PERSONA], id: "PM-1-001" }),
+      { ...el("b", "g", null, { r: [PERSONA] }), responsableRol: "pm" },
+    ],
+  });
+  it("el Responsable viaja con su persona, salvo en los elementos marcados con un rol (PM/CKU)", () => {
+    expect(tableroADefinicion(base(), true).elementos.map((e) => e.valores)).toEqual([{ r: [PERSONA] }, {}]);
+  });
+  it("guarda qué columnas ID estaban ocultas y validarDefinicion las conserva", () => {
+    const t = base();
+    expect(tableroADefinicion(t, false).idsOcultos).toBeUndefined();
+    const oculto: TableroCompleto = { ...t, columnas: t.columnas.map((c) => (c.id === "id" ? { ...c, oculta: true } : c)) };
+    const d = tableroADefinicion(oculto, false);
+    expect(d.idsOcultos).toEqual(["item"]);
+    expect(validarDefinicion(JSON.parse(JSON.stringify(d))).idsOcultos).toEqual(["item"]);
+    expect(validarDefinicion({ grupos: [], columnas: [], elementos: [], idsOcultos: ["x"] }).idsOcultos).toBeUndefined();
   });
 });
