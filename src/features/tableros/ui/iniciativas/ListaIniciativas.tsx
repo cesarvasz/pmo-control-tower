@@ -24,17 +24,23 @@ import {
 const th = "px-3 py-2 text-left text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]";
 const td = "px-3 py-2 text-[0.82rem] text-[var(--text-primary)]";
 
-export default function ListaIniciativas({ columnas, elementos, personas, valorDe, onAbrir }: {
+export default function ListaIniciativas({ columnas, elementos, personas, valorDe, onAbrir, puedeEliminar, onEliminarVarias }: {
   columnas: Columna[];
   /** Las iniciativas (sin subelementos). */
   elementos: Elemento[];
   personas: PersonaCorta[];
   valorDe(e: Elemento, c: Columna): unknown;
   onAbrir(elementoId: string): void;
+  /** Solo para un Admin: con estas dos la lista deja marcar iniciativas y eliminarlas de una vez. `puedeEliminar` descarta las que no se pueden (p. ej. las de Monday). */
+  puedeEliminar?(e: Elemento): boolean;
+  onEliminarVarias?(ids: string[]): Promise<void>;
 }) {
   const k = columnasNuevaIni(columnas);
   // Grupos colapsados (acordeón); todos abiertos al entrar
   const [cerrados, setCerrados] = useState<Set<string>>(new Set());
+  /** Iniciativas marcadas con la casilla (solo si quien mira puede eliminar). */
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const [eliminando, setEliminando] = useState(false);
   const alternar = (g: string) => setCerrados((s) => { const n = new Set(s); if (!n.delete(g)) n.add(g); return n; });
   const ctx = { nombrePersona: (id: string) => personas.find((p) => p.id === id)?.nombre };
   const texto = (e: Elemento, c?: Columna) => (c ? textoCelda(c, valorDe(e, c), ctx) : "");
@@ -102,6 +108,20 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
   const resueltas = [...paraFiltro.values()];
   const filas = hayFiltroIniciativas(filtro) ? todas.filter((e) => pasaFiltroIniciativas(paraFiltro.get(e.id)!, filtro)) : todas;
   const grupos = agrupar(filas);
+  const conCasillas = !!onEliminarVarias;
+  const marcable = (e: Elemento) => conCasillas && (puedeEliminar ? puedeEliminar(e) : true);
+  /** Solo cuentan las marcadas que se ven con los filtros de ahora (lo que está oculto no se elimina por sorpresa). */
+  const visiblesMarcadas = filas.filter((e) => marcadas.has(e.id) && marcable(e));
+  const marcables = filas.filter(marcable);
+  const alternarMarca = (ids: string[], poner: boolean) => setMarcadas((s) => { const n = new Set(s); for (const id of ids) { if (poner) n.add(id); else n.delete(id); } return n; });
+  async function eliminarMarcadas() {
+    if (!onEliminarVarias || eliminando || !visiblesMarcadas.length) return;
+    const lista = visiblesMarcadas.map((e) => `${texto(e, k.iniId) ? `${texto(e, k.iniId)} · ` : ""}${e.nombre}`);
+    const muestra = lista.slice(0, 8).map((x) => `  • ${x}`).join("\n") + (lista.length > 8 ? `\n  … y ${lista.length - 8} más` : "");
+    if (!confirm(`¿Eliminar ${lista.length} iniciativa${lista.length === 1 ? "" : "s"}?\n\n${muestra}\n\nDejarán de verse en toda la app. Su bitácora y su historial se conservan.`)) return;
+    setEliminando(true);
+    try { await onEliminarVarias(visiblesMarcadas.map((e) => e.id)); } finally { setMarcadas(new Set()); setEliminando(false); }
+  }
   // Opciones del filtro «Etapa»: todos los grupos que hay, en el orden de la lista y con cuántas iniciativas tiene cada uno.
   const opcionesEtapa = agrupar(todas).map(([g, items]) => ({ value: g, label: nombreGrupo(g), count: items.length }));
 
@@ -162,6 +182,18 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
           {filas.length !== todas.length ? `${filas.length} de ${todas.length} iniciativas` : `${todas.length} iniciativas`} · agrupadas por status · las más nuevas primero
         </span>
       </div>
+      {conCasillas && visiblesMarcadas.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[0.82rem]" style={{ borderColor: "var(--accent)", background: "var(--bg-accent-soft)" }}>
+          <span className="font-semibold text-[var(--text-primary)]">{visiblesMarcadas.length} iniciativa{visiblesMarcadas.length === 1 ? "" : "s"} seleccionada{visiblesMarcadas.length === 1 ? "" : "s"}</span>
+          <span className="flex-1" />
+          <button type="button" disabled={eliminando} onClick={() => { void eliminarMarcadas(); }}
+            className="rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold disabled:opacity-50" style={{ borderColor: "var(--bad)", color: "var(--bad)" }}>
+            {eliminando ? "Eliminando…" : "Eliminar seleccionadas"}
+          </button>
+          <button type="button" disabled={eliminando} onClick={() => setMarcadas(new Set())}
+            className="rounded-lg border px-3 py-1.5 text-[0.78rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>Quitar selección</button>
+        </div>
+      )}
       {!filas.length ? (
         <p className="rounded-xl border px-4 py-8 text-center text-[0.85rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>
           Ninguna iniciativa con estos filtros.
@@ -171,6 +203,15 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
         <table className="w-full min-w-[980px] border-collapse">
           <thead style={{ background: "var(--bg-base)" }}>
             <tr>
+              {conCasillas && (
+                <th className={`${th} w-[34px] !px-2 text-center`}>
+                  <input
+                    type="checkbox" className="cursor-pointer accent-[var(--accent)]" aria-label="Seleccionar todas las iniciativas que se ven"
+                    checked={marcables.length > 0 && marcables.every((e) => marcadas.has(e.id))}
+                    onChange={(ev) => alternarMarca(marcables.map((e) => e.id), ev.target.checked)}
+                  />
+                </th>
+              )}
               <th className={`${th} w-[90px]`}>IN-ID</th>
               <th className={th}>Nombre</th>
               <th className={th}>PM</th>
@@ -190,13 +231,21 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
                   className="cursor-pointer select-none focus-visible:outline-none focus-visible:brightness-95"
                 >
                   <td
-                    colSpan={8} className="border-t px-3 py-3 text-[0.95rem] font-bold uppercase tracking-wide"
+                    colSpan={conCasillas ? 9 : 8} className="border-t px-3 py-3 text-[0.95rem] font-bold uppercase tracking-wide"
                     style={{
                       borderColor: "var(--border)", borderLeft: `4px solid ${colorGrupo(etapaTexto)}`,
                       background: `color-mix(in srgb, ${colorGrupo(etapaTexto)} 16%, var(--bg-base))`,
                       color: `color-mix(in srgb, ${colorGrupo(etapaTexto)} 65%, var(--text-primary))`,
                     }}
                   >
+                    {conCasillas && items.some(marcable) && (
+                      <input
+                        type="checkbox" className="mr-2 cursor-pointer align-middle accent-[var(--accent)]" aria-label={`Seleccionar las iniciativas de ${nombreGrupo(etapaTexto)}`}
+                        checked={items.filter(marcable).every((e) => marcadas.has(e.id))}
+                        onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}
+                        onChange={(ev) => alternarMarca(items.filter(marcable).map((e) => e.id), ev.target.checked)}
+                      />
+                    )}
                     <span aria-hidden className="mr-2 inline-block w-3 text-[0.8rem] transition-transform" style={{ transform: cerrados.has(etapaTexto) ? "rotate(-90deg)" : "none" }}>▾</span>
                     {nombreGrupo(etapaTexto)} <span className="font-normal opacity-70">· {items.length}</span>
                   </td>
@@ -207,6 +256,16 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
                 className="cursor-pointer border-t hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
                 style={{ borderColor: "var(--border-subtle)" }} title="Ver la iniciativa (timeline, datos y bitácora)"
               >
+                {conCasillas && (
+                  <td className="px-2 text-center" onClick={(ev) => ev.stopPropagation()}>
+                    {marcable(e) && (
+                      <input
+                        type="checkbox" className="cursor-pointer accent-[var(--accent)]" aria-label={`Seleccionar ${e.nombre}`}
+                        checked={marcadas.has(e.id)} onChange={(ev) => alternarMarca([e.id], ev.target.checked)} onKeyDown={(ev) => ev.stopPropagation()}
+                      />
+                    )}
+                  </td>
+                )}
                 <td className={`${td} whitespace-nowrap font-semibold tabular-nums text-[var(--text-secondary)]`}>{celda(texto(e, k.iniId))}</td>
                 <td className={`${td} min-w-[220px]`}>
                   {e.nombre || vacio}

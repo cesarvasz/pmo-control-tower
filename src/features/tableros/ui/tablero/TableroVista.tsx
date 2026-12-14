@@ -461,6 +461,20 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     else setAvisoLote(`Se eliminaron ${lista.length} elementos`);
   }
 
+  /** Iniciativas marcadas en la lista (solo un Admin las elimina): una operación «iniciativa.eliminar» por cada una; las que fallan se cuentan. */
+  async function eliminarIniciativas(ids: string[]) {
+    const lista = elementos.filter((e) => ids.includes(e.id) && puedeEliminar(e));
+    if (!lista.length) { setFallo("Ninguna de las iniciativas marcadas se puede eliminar (las de Monday se eliminan allá)"); return; }
+    setFallo(null); setAvisoLote(null);
+    await conActividad("guardado", async () => {
+      const r = await Promise.allSettled(lista.map((x) => enviar(url, "POST", { op: "iniciativa.eliminar", elementoId: x.id })));
+      const fallaron = r.filter((x) => x.status === "rejected").length;
+      await recargar();
+      if (fallaron) setFallo(`${fallaron} de ${lista.length} iniciativas no se pudieron eliminar`);
+      else setAvisoLote(`Se eliminaron ${lista.length} iniciativa${lista.length === 1 ? "" : "s"}`);
+    });
+  }
+
   const q = busca.trim().toLowerCase();
   const coincide = (e: Elemento) => !q || e.nombre.toLowerCase().includes(q) || (subsPorPadre.get(e.id) ?? []).some((s) => s.nombre.toLowerCase().includes(q));
   const itemsDe = (g: Grupo) => elementos.filter((e) => !e.parentId && e.grupoId === g.id && coincide(e));
@@ -713,8 +727,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <ListaIniciativas
           columnas={columnas} elementos={elementos.filter((e) => !e.parentId)} personas={personas}
           valorDe={(e, c) => valorDeCelda(calc, e, c)} onAbrir={(id) => setAlta({ grupoId: null, existenteId: id })}
+          {...(u.esAdmin ? { puedeEliminar, onEliminarVarias: eliminarIniciativas } : {})}
         />
       )}
+      {enIni && avisoLote && <Nota tono="ok">{avisoLote}</Nota>}
       {!VistaElegida && vistaActual === "tabla" && conMarcas && marcados.length + marcadosSub.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[0.82rem]" style={{ borderColor: "var(--accent)", background: "var(--bg-accent-soft)" }}>
           <span className="font-semibold text-[var(--text-primary)]">
