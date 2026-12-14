@@ -125,11 +125,11 @@ describe("ckuDeEmail / esRolCku — un rol CKU ve solo lo suyo", () => {
 });
 
 // ── Filtro por mes ───────────────────────────────────────────────────────
-import { cerradosDelMes, claveMesDe, etiquetaMesLargo, fechaCierrePml, mesesConActividades, mesesConPmlCerrados, mesesDelDropdown, pmlsDelMes, proyectosDelMes } from "@/lib/players";
+import { cerradosDelMes, claveMesDe, etiquetaMesLargo, fechaCierrePml, mesDeActividad, mesesConActividades, mesesConPmlCerrados, mesesDelDropdown, pmlsDelMes, proyectosDelMes } from "@/lib/players";
 import { buildBoardHealthMap, calcEntregaStatsCku, calcPmMetrics, calcReprocesoStatsPonderado, entregablesDelCku } from "@/lib/dashboard";
 import type { ProjBoard, ProjItem, ProjSubitem, ReqItem } from "@/types";
 
-describe("filtro por mes de los Players (por el Limit Date de cada actividad)", () => {
+describe("filtro por mes de los Players (cierre del entregable, o Limit Date de cada actividad)", () => {
   const f = (d: string) => new Date(`${d}T00:00:00`);
   const CKU = "Javier Juarez";
   /** Actividad a cargo del CKU: por defecto cerró a tiempo (entrega on-time; calidad 1). */
@@ -158,16 +158,16 @@ describe("filtro por mes de los Players (por el Limit Date de cada actividad)", 
     it("solo los meses con algo que medir, en orden cronológico", () => {
       const pendiente = act("f1", "2026-12-01", { status: "Future Steps", actualEnd: null, entrega: null });   // aún no se mide
       const enCurso = act("w1", "2026-11-10", { status: "Working on it", actualEnd: null, entrega: null });    // en curso: solo cuenta lo completado → no se mide
-      expect(mesesConActividades([oct1, pendiente, sep1, enCurso])).toEqual(["2026-09", "2026-10"]);
+      expect(mesesConActividades([item("m", [oct1, pendiente, sep1, enCurso])])).toEqual(["2026-09", "2026-10"]);
     });
 
     it("una actividad sin Limit Date no pertenece a ningún mes", () => {
-      expect(mesesConActividades([act("x", null, { entrega: "on-time" })])).toEqual([]);
+      expect(mesesConActividades([item("m", [act("x", null, { entrega: "on-time" })])])).toEqual([]);
     });
 
     it("una actividad con New Limit Date se mide (calidad 0) en el mes de su Limit Date original", () => {
       const movida = act("m1", "2026-08-12", { status: "Future Steps", actualEnd: null, entrega: null, newLimitDate: f("2026-12-01") });
-      expect(mesesConActividades([movida])).toEqual(["2026-08"]);
+      expect(mesesConActividades([item("m", [movida])])).toEqual(["2026-08"]);
     });
   });
 
@@ -175,16 +175,16 @@ describe("filtro por mes de los Players (por el Limit Date de cada actividad)", 
     const pendienteDic = act("f1", "2026-12-10", { status: "Future Steps", actualEnd: null, entrega: null });
 
     it("el mes en curso sale siempre, aunque aún no tenga nada cerrado, en orden cronológico", () => {
-      expect(mesesDelDropdown([oct1, sep1, pendienteDic], "2026-12")).toEqual(["2026-09", "2026-10", "2026-12"]);
+      expect(mesesDelDropdown([item("m", [oct1, sep1, pendienteDic])], "2026-12")).toEqual(["2026-09", "2026-10", "2026-12"]);
       expect(mesesDelDropdown([], "2026-12")).toEqual(["2026-12"]);
     });
 
     it("si el mes en curso ya tiene algo medible no se repite", () => {
-      expect(mesesDelDropdown([sep1, oct1], "2026-10")).toEqual(["2026-09", "2026-10"]);
+      expect(mesesDelDropdown([item("m", [sep1, oct1])], "2026-10")).toEqual(["2026-09", "2026-10"]);
     });
 
     it("los demás meses siguen la regla de siempre (solo con algo medible)", () => {
-      expect(mesesDelDropdown([sep1, pendienteDic], "2026-11")).toEqual(["2026-09", "2026-11"]);
+      expect(mesesDelDropdown([item("m", [sep1, pendienteDic])], "2026-11")).toEqual(["2026-09", "2026-11"]);
     });
   });
 
@@ -210,6 +210,35 @@ describe("filtro por mes de los Players (por el Limit Date de cada actividad)", 
     it("no cambia la plantilla del board: un item 'Desarrollo por iteraciones' sin actividades en el mes sigue haciéndolo de plantilla vieja", () => {
       const vieja = { ...item("v", [act("v1", "2026-09-10")]), name: "Desarrollo por iteraciones (Hitos) / Entrega CKU" } as ProjItem;
       expect(entregablesDelCku(proyectosDelMes([vieja, item("n", [act("n1", "2026-10-05")])], "2026-10"), CKU)).toEqual([]);
+    });
+  });
+
+  describe("entregable cerrado: sus actividades cuentan en el mes de su cierre (End Date)", () => {
+    // Cerró el 1-dic con actividades de oct y nov: todas se miden en diciembre, no en su mes de Limit Date.
+    const cerrado = { ...item("c", [act("c1", "2026-10-30"), act("c2", "2026-11-25"), act("c3", "2026-12-01")]), status: "Done", endDate: f("2026-12-01") } as ProjItem;
+
+    it("mesDeActividad: cerrado → mes del End Date; abierto → mes del Limit Date; sin ninguno → null", () => {
+      expect(mesDeActividad(cerrado, cerrado.subitems[0])).toBe("2026-12");
+      expect(mesDeActividad(item("a", []), act("a1", "2026-10-05"))).toBe("2026-10");
+      expect(mesDeActividad(item("a", []), act("a2", null))).toBeNull();
+      // Done sin End Date no tiene mes de cierre: cuenta por su Limit Date.
+      expect(mesDeActividad({ ...cerrado, endDate: null } as ProjItem, cerrado.subitems[0])).toBe("2026-10");
+    });
+
+    it("proyectosDelMes: todas sus actividades van a diciembre y ninguna a octubre/noviembre", () => {
+      expect(proyectosDelMes([cerrado], "2026-12")[0].subitems.map((s) => s.id)).toEqual(["c1", "c2", "c3"]);
+      expect(proyectosDelMes([cerrado], "2026-11")[0].subitems).toEqual([]);
+      expect(proyectosDelMes([cerrado], "2026-10")[0].subitems).toEqual([]);
+    });
+
+    it("un entregable abierto sigue por el Limit Date de cada actividad", () => {
+      const abierto = item("o", [act("o1", "2026-10-30"), act("o2", "2026-11-25")]);
+      expect(proyectosDelMes([abierto], "2026-11")[0].subitems.map((s) => s.id)).toEqual(["o2"]);
+    });
+
+    it("el dropdown ofrece diciembre por el cierre aunque ninguna actividad venciera en diciembre", () => {
+      const soloViejas = { ...item("c", [act("c1", "2026-10-30")]), status: "Done", endDate: f("2026-12-01") } as ProjItem;
+      expect(mesesConActividades([soloViejas])).toEqual(["2026-12"]);
     });
   });
 

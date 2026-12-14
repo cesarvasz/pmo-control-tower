@@ -67,7 +67,7 @@ function Players({ data }: { data: DashboardData }) {
   const mesEnCurso = claveMesDe(today());
   const meses = useMemo(
     () => mesesDelDropdown(
-      [...scopes].flatMap(([cku, s]) => entregablesDelCku(s.proj, cku).flatMap((p) => p.subitems)),
+      [...scopes].flatMap(([cku, s]) => entregablesDelCku(s.proj, cku)),
       mesEnCurso,
       [...scopes].flatMap(([, s]) => s.req),
     ),
@@ -192,7 +192,7 @@ function Players({ data }: { data: DashboardData }) {
           Directorio RH, así que no hay información para mostrarte. Pide a un Admin que lo revise.
         </div>
       ) : (<>
-      {/* Mes: acota a las actividades con Limit Date en ese mes y recalcula Cumplimiento, Calidad y el Player. */}
+      {/* Mes: acota a las actividades de ese mes (cierre del entregable, o su Limit Date si sigue abierto) y recalcula Cumplimiento, Calidad y el Player. */}
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <label htmlFor="players-mes" className="text-[0.78rem] font-semibold text-[var(--text-secondary)]">Mes:</label>
         <select

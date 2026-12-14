@@ -120,9 +120,10 @@ export function buildCkuScope(
 }
 
 // ── Filtro por mes (Players por CKU) ─────────────────────────────────────
-// Una actividad (subitem) corresponde al mes de su Limit Date: el mes en que debía entregarse, sin
-// importar cuándo cerró de verdad ni si después se le movió la fecha (New Limit Date). Las que no
-// tienen Limit Date no pertenecen a ningún mes.
+// Una actividad (subitem) corresponde al mes de su entregable si éste ya CERRÓ (Status Done con End Date: el mes
+// del cierre, pedido del usuario 2026-12-14) y, mientras el entregable sigue abierto, al mes de su Limit Date: el mes
+// en que debía entregarse, sin importar si después se le movió la fecha (New Limit Date). Las que no tienen mes
+// (entregable abierto y sin Limit Date) no pertenecen a ninguno. Ver mesDeActividad.
 
 /** "2026-10": el mes de una fecha (hora local, como las fechas de Monday ya parseadas). */
 export const claveMesDe = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -136,13 +137,24 @@ export function etiquetaMesLargo(clave: string): string {
   return i >= 0 && i < 12 ? `${MESES_LARGO[i]} ${a}` : clave;
 }
 
+/** El mes ("YYYY-MM") en que cuenta una actividad: el del cierre de su entregable si ya cerró (Status Done con End Date;
+ *  así todo lo de un entregable cerrado en diciembre se mide en diciembre aunque sus actividades vencieran antes), y si
+ *  no, el de su Limit Date. null = no pertenece a ningún mes. */
+export function mesDeActividad(p: ProjItem, s: ProjSubitem): string | null {
+  if (entregableCompletado(p.status) && p.endDate) return claveMesDe(p.endDate);
+  return s.deadline ? claveMesDe(s.deadline) : null;
+}
+
 /** Los meses (cronológicos, "YYYY-MM") con al menos una actividad que ya tenga algo que medir: un
  *  veredicto de entrega (cerró con fechas) o una calidad (ver calidadActividadCku). Los meses con
  *  actividades solo pendientes (Future Steps…) no salen: seleccionarlos no mostraría nada. */
-export function mesesConActividades(actividades: ProjSubitem[]): string[] {
+export function mesesConActividades(proj: ProjItem[]): string[] {
   const meses = new Set<string>();
-  for (const s of actividades) {
-    if (s.deadline && (s.entrega !== null || calidadActividadCku(s) !== null)) meses.add(claveMesDe(s.deadline));
+  for (const p of proj) {
+    for (const s of p.subitems) {
+      const mes = mesDeActividad(p, s);
+      if (mes && (s.entrega !== null || calidadActividadCku(s) !== null)) meses.add(mes);
+    }
   }
   return [...meses].sort();
 }
@@ -210,17 +222,17 @@ export function cerradosDelMes(proj: ProjItem[], req: ReqItem[], cku: string, me
 /** Meses que ofrece el dropdown de /players: los que tienen algo que medir — actividades (mesesConActividades) o PML
  *  cerrados (mesesConPmlCerrados) — y, SIEMPRE, el mes en curso aunque todavía no tenga nada cerrado (pedido del
  *  usuario 2026-12-07: antes no salía hasta que cerrara algo en él y la página abría en «Todos los meses»). */
-export function mesesDelDropdown(actividades: ProjSubitem[], mesEnCurso: string, pmls: ReqItem[] = []): string[] {
-  const meses = new Set([...mesesConActividades(actividades), ...mesesConPmlCerrados(pmls), mesEnCurso]);
+export function mesesDelDropdown(proj: ProjItem[], mesEnCurso: string, pmls: ReqItem[] = []): string[] {
+  const meses = new Set([...mesesConActividades(proj),...mesesConPmlCerrados(pmls), mesEnCurso]);
   return [...meses].sort();
 }
 
-/** Deja en cada item solo las actividades cuyo Limit Date cae en el mes (`mes` null = todas, el mismo
+/** Deja en cada item solo las actividades que cuentan en el mes (ver mesDeActividad; `mes` null = todas, el mismo
  *  arreglo). Los items se conservan aunque se queden sin actividades: la plantilla de un board se
  *  decide con sus items (ver esPlantillaNueva), así que no se pueden quitar. No modifica el original. */
 export function proyectosDelMes(proj: ProjItem[], mes: string | null): ProjItem[] {
   if (!mes) return proj;
-  return proj.map((p) => (p.subitems.length === 0 ? p : { ...p, subitems: p.subitems.filter((s) => !!s.deadline && claveMesDe(s.deadline) === mes) }));
+  return proj.map((p) => (p.subitems.length === 0 ? p : { ...p, subitems: p.subitems.filter((s) => mesDeActividad(p, s) === mes) }));
 }
 
 /** Para un CKU, el responsable que PENALIZA es "CKU" (no "PM"). La lógica de excusa
