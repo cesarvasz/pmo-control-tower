@@ -50,7 +50,7 @@ function IniciativasInner() {
 
   const getFiltered = (p: string[], s: string[], est: string, sa: boolean) =>
     iniData.filter((r) => {
-      if (r.estado === "SKIP" || r.estado === "PLAN_FUTURO" || r.estado === "POR_DEFINIR" || r.estado === "CAMBIO_ESTRATEGIA") return false;
+      if (r.estado === "SKIP" || r.estado === "PLAN_FUTURO" || r.estado === "POR_DEFINIR" || r.estado === "CAMBIO_ESTRATEGIA" || r.estado === "REGRESADA" || r.estado === "NO_APROBADA") return false;
       if (p.length && !p.includes(r.pm)) return false;
       if (s.length && !s.includes(r.status)) return false;
       if (est) {

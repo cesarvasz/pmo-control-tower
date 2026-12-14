@@ -8,6 +8,7 @@
 import type { EstadoPaso, PasoTimeline } from "../../dominio/nueva-iniciativa";
 
 const VERDE = "color-mix(in srgb, var(--ok) 82%, black)";
+const ROJO = "color-mix(in srgb, var(--bad) 85%, black)";
 const ESTADO_TEXTO: Record<EstadoPaso, string> = { hecho: "completada", siguiente: "siguiente paso", pendiente: "pendiente" };
 const foco = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]";
 
@@ -57,18 +58,18 @@ export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onRe
             >
               {/* Tramo que une con el paso anterior (verde si ya se llegó hasta aquí) */}
               {i > 0 && (
-                <span aria-hidden className="absolute left-[-50%] top-[11px] h-[2px] w-full" style={{ background: p.estado === "pendiente" ? "var(--border)" : VERDE }} />
+                <span aria-hidden className="absolute left-[-50%] top-[11px] h-[2px] w-full" style={{ background: p.estado === "pendiente" ? "var(--border)" : p.tono === "mal" ? ROJO : VERDE }} />
               )}
               <span
                 aria-hidden
                 className="relative z-[1] grid h-6 w-6 place-items-center rounded-full text-[0.68rem] font-bold transition-colors"
                 style={p.estado === "hecho"
-                  ? { background: VERDE, color: "#fff" }
+                  ? { background: p.tono === "mal" ? ROJO : VERDE, color: "#fff" }
                   : actual
                     ? { background: "var(--bg-surface)", border: "2px solid var(--warn)", boxShadow: "0 0 0 4px color-mix(in srgb, var(--warn) 18%, transparent)" }
                     : { background: "var(--bg-surface)", border: "2px solid var(--border)", color: "var(--text-muted)" }}
               >
-                {p.estado === "hecho" ? "✓" : actual ? <span className="h-2 w-2 rounded-full" style={{ background: "var(--warn)" }} /> : i + 1}
+                {p.estado === "hecho" ? (p.tono === "mal" ? "✕" : "✓") : actual ? <span className="h-2 w-2 rounded-full" style={{ background: "var(--warn)" }} /> : i + 1}
               </span>
               <span className={`mt-1.5 text-[0.8rem] leading-tight ${p.estado === "pendiente" ? "font-medium text-[var(--text-muted)]" : "font-semibold text-[var(--text-primary)]"}`}>
                 {p.accion}
@@ -101,7 +102,7 @@ export default function TimelineIniciativa({ pasos, onCompletar, onAgendar, onRe
               <BotonPaso onClick={() => onCancelarReunion(sig)} aria-label={`Cancelar ${sig.accion}`}>Cancelar reunión</BotonPaso>
             )}
             {conCambiarFecha && <BotonPaso onClick={() => onCambiarFecha!(sig)} aria-label="Cambiar la fecha de Plan Futuro">📅 Cambiar fecha</BotonPaso>}
-            {conCompletar && <BotonPaso fuerte={!conAgendar} onClick={() => onCompletar!(sig)} aria-label={`Completar ${sig.accion}`}>✓ Completar</BotonPaso>}
+            {conCompletar && <BotonPaso fuerte={!conAgendar} onClick={() => onCompletar!(sig)} aria-label={sig.clave === "regresada" ? "Volver a aprobar la iniciativa" : `Completar ${sig.accion}`}>{sig.clave === "regresada" ? "✓ Volver a aprobar" : "✓ Completar"}</BotonPaso>}
           </div>
         </div>
       )}

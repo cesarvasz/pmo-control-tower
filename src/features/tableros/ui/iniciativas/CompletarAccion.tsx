@@ -30,7 +30,8 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
   onCancelar(): void;
 }) {
   const [ahora] = useState(() => new Date());
-  const [siguiente, setSiguiente] = useState<OpcionCompletar | null>(null);
+  // Una iniciativa regresada solo se puede volver a aprobar: esa opción ya viene elegida.
+  const [siguiente, setSiguiente] = useState<OpcionCompletar | null>(accion === "Regresada" ? "Aprobada" : null);
   const [fecha, setFecha] = useState("");
   // Plan Futuro: la fecha en que se retoma tiene que ser posterior a hoy (hora de Guatemala)
   const manana = diaGT(new Date(ahora.getTime() + 24 * 3600_000));
@@ -58,7 +59,8 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
 
   return (
     <PanelAccion
-      titulo={<>Completar «{accion}»</>} etiqueta={`Completar ${accion}`} onCerrar={onCancelar}
+      titulo={accion === "Regresada" ? <>Volver a aprobar la iniciativa</> : <>Completar «{accion}»</>}
+      etiqueta={accion === "Regresada" ? "Volver a aprobar la iniciativa" : `Completar ${accion}`} onCerrar={onCancelar}
       subtitulo={<>Se anota al confirmar: <strong className="font-semibold text-[var(--text-secondary)]">{fmtMomento(ahora)}</strong> (hora de Guatemala)</>}
     >
 
@@ -80,7 +82,7 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
         <div className="flex flex-col gap-1">
           <span className={etiquetaPanel}>¿Quieres aprobar esta iniciativa?</span>
           <p className="text-[0.78rem] text-[var(--text-muted)]">
-            Queda <strong className="text-[var(--text-secondary)]">Aprobada</strong> y entra a Calidad y Cumplimiento → Aprobadas, donde un Admin le asigna la Clase (A, B o C).
+            Queda <strong className="text-[var(--text-secondary)]">Aprobada</strong> y {accion === "Regresada" ? "vuelve" : "entra"} a Calidad y Cumplimiento → Aprobadas, donde un Admin le asigna la Clase (A, B o C).
           </p>
         </div>
       )}

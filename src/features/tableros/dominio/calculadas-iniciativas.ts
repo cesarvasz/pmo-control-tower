@@ -63,6 +63,8 @@ export function etapaIniciativa(i: IniItem): string | null {
     case "EN_ESPERA": return "En espera";
     case "PLAN_FUTURO": return "Plan futuro";
     case "CAMBIO_ESTRATEGIA": return "Cambio de estrategia";
+    case "REGRESADA": return "Regresada · por volver a aprobar";
+    case "NO_APROBADA": return "No aprobada";
     case "POR_DEFINIR": return "Por definir (Meeting 2)";
     case "SKIP": return null;
     default:

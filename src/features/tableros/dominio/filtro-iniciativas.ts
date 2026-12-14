@@ -14,6 +14,8 @@ export const GRUPO_NUEVA = "nueva-iniciativa";
 export const GRUPO_APROBADAS = "aprobadas";
 export const GRUPO_PLAN_FUTURO = "plan-futuro";
 export const GRUPO_SIN_STATUS = "sin-status";
+/** Las que un Admin regresó al PM: tienen clave propia para que el PM las vea al entrar (están en los grupos por defecto). */
+export const GRUPO_REGRESADA = "regresada";
 const PRIMERAS = ["new", "meeting 1", "meeting 2"];
 const clave = (s: string) => s.trim().toLowerCase();
 
@@ -23,12 +25,13 @@ export function grupoDeEtapa(etapa: string): string {
   if (PRIMERAS.includes(clave(etapa))) return GRUPO_NUEVA;
   if (esStatusAprobada(etapa)) return GRUPO_APROBADAS;
   if (clave(etapa) === "plan futuro") return GRUPO_PLAN_FUTURO;
+  if (clave(etapa) === GRUPO_REGRESADA) return GRUPO_REGRESADA;
   return etapa;
 }
 
-/** Grupos que se ven al entrar (pedido del usuario 2026-12-07): las Nuevas Iniciativas y las de Plan Futuro. Las demás
- *  quedan ocultas hasta que se marquen en el filtro «Etapa». */
-export const GRUPOS_POR_DEFECTO = [GRUPO_NUEVA, GRUPO_PLAN_FUTURO];
+/** Grupos que se ven al entrar (pedido del usuario 2026-12-07): las Nuevas Iniciativas y las de Plan Futuro; desde 2026-12-14 también las
+ *  Regresadas (el PM tiene que verlas para volver a aprobarlas). Las demás quedan ocultas hasta que se marquen en el filtro «Etapa». */
+export const GRUPOS_POR_DEFECTO = [GRUPO_NUEVA, GRUPO_REGRESADA, GRUPO_PLAN_FUTURO];
 
 // ── Filtro ───────────────────────────────────────────────────────────────────
 

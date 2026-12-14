@@ -15,6 +15,8 @@ import { hasAction } from "@/lib/permissions";
 import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
 import DatosFaltantesModal from "@/components/DatosFaltantesModal";
 import InicioProyectoModal from "@/components/InicioProyectoModal";
+import RevisionIniciativaModal from "@/components/RevisionIniciativaModal";
+import type { DecisionRevision } from "@/features/tableros/dominio/acciones-iniciativa";
 import MultiSelect, { type MSOption } from "@/components/MultiSelect";
 import { EmptyRow, FilterReset, StatCard } from "@/components/ui";
 import type { IniItem } from "@/types";
@@ -50,6 +52,10 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   const [faltantes, setFaltantes] = useState<FilaAprobada | null>(null);
   /** La iniciativa a la que se le eligió plantilla y todavía no tiene proyecto: espera su fecha de inicio (popup). */
   const [pendiente, setPendiente] = useState<{ fila: FilaAprobada; plantillaId: string } | null>(null);
+  /** La iniciativa que el Admin está rechazando o regresando (popup con el motivo opcional). */
+  const [revisando, setRevisando] = useState<{ fila: FilaAprobada; decision: DecisionRevision } | null>(null);
+  /** Las que se rechazaron o regresaron en esta visita: dejan de verse al instante (ya no están «Aprobada»). */
+  const [revisadas, setRevisadas] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!puedeClase) return;
@@ -64,7 +70,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     return () => { vivo = false; };
   }, [puedeClase]);
 
-  const filas = useMemo(() => filasAprobadas(ini), [ini]);
+  const filas = useMemo(() => filasAprobadas(ini).filter((f) => !revisadas.has(f.id)), [ini, revisadas]);
 
   // Los números de cada filtro cuentan lo que quedaría con los OTROS filtros puestos.
   const pasaDim = (f: FilaAprobada, ignorar?: Dimension) => (["pm", "cku", "sponsor"] as const).every((d) => ignorar === d || !sel[d].length || sel[d].includes(f[d]));
@@ -120,11 +126,28 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     }
   };
 
+  // Rechazar / Regresar: la iniciativa sale de esta lista (queda «No aprobada» o «Regresada»). Si el servidor lo rechaza, el popup muestra por qué.
+  const revisar = async (f: FilaAprobada, decision: DecisionRevision, motivo: string) => {
+    const res = await authedFetch("/api/iniciativas/revision", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, decision, ...(motivo ? { motivo } : {}) }),
+    });
+    const j = (await res.json().catch(() => ({}))) as { error?: string };
+    if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+    setRevisando(null);
+    setRevisadas((r) => new Set(r).add(f.id));
+    setError("");
+    setAviso(decision === "regresar"
+      ? `${f.id} se regresó al PM${f.pm ? ` (${f.pm})` : ""}: le aparece en Gestión de Iniciativas como «Regresada» con la opción de volver a aprobarla.`
+      : `${f.id} quedó como «No aprobada»: se cerró y ya no cuenta en ninguna métrica.`);
+    void refresh();
+  };
+
   return (
     <div>
       <p className="mb-4 text-[0.82rem] text-[var(--text-muted)]">
         Iniciativas ya aprobadas. Al aprobarlas en Gestión de Iniciativas no se pide la Clase: aquí un Admin elige una plantilla y la iniciativa toma la Clase de esa plantilla.
         Si todavía no tiene proyecto, la app lo crea desde la plantilla (fuera de Monday) y se mide como proyecto según su Clase; con «Datos faltantes» ves qué le falta para medirse bien.
+        Si no la apruebas, puedes <strong>Regresarla</strong> al PM (la ve y puede volver a aprobarla) o <strong>Rechazarla</strong> (queda «No aprobada»).
         {!puedeClase && " No tienes permiso para asignar la Clase."}
       </p>
       {puedeClase && plantillas?.length === 0 && !error && (
@@ -195,6 +218,20 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
                           {(plantillas ?? []).map((p) => <option key={p.id} value={p.id}>{p.nombre} · Clase {p.clase}</option>)}
                         </select>
                         {recien.has(f.id) && f.clase && <span className="whitespace-nowrap text-[0.72rem] font-semibold text-[var(--ok)]">✓ Guardada</span>}
+                        {!f.clase && (
+                          <>
+                            <button type="button" onClick={() => setRevisando({ fila: f, decision: "regresar" })} disabled={guardando === f.id}
+                              title="Regresarla al PM para que la vuelva a aprobar"
+                              className="whitespace-nowrap rounded-lg border px-2 py-1 text-[0.74rem] font-semibold disabled:opacity-60" style={{ borderColor: "var(--warn)", color: "var(--warn)", background: "var(--bg-surface)" }}>
+                              Regresar
+                            </button>
+                            <button type="button" onClick={() => setRevisando({ fila: f, decision: "rechazar" })} disabled={guardando === f.id}
+                              title="Rechazarla: queda como No aprobada"
+                              className="whitespace-nowrap rounded-lg border px-2 py-1 text-[0.74rem] font-semibold disabled:opacity-60" style={{ borderColor: "var(--bad)", color: "var(--bad)", background: "var(--bg-surface)" }}>
+                              Rechazar
+                            </button>
+                          </>
+                        )}
                       </div>
                     ) : (
                       <span className="whitespace-nowrap text-[0.8rem] font-semibold" style={{ color: f.clase ? "var(--text-secondary)" : "var(--warn)" }}>
@@ -231,6 +268,12 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
           />
         ) : null;
       })()}
+      {revisando && (
+        <RevisionIniciativaModal
+          decision={revisando.decision} titulo={`${revisando.fila.id} · ${revisando.fila.nombre}`}
+          onCerrar={() => setRevisando(null)} onConfirmar={(motivo) => revisar(revisando.fila, revisando.decision, motivo)}
+        />
+      )}
       {faltantes && (
         <DatosFaltantesModal url={`/api/iniciativas/proyecto?iniId=${encodeURIComponent(faltantes.id)}`} etiqueta={`${faltantes.id} · ${faltantes.nombre}`} puedeAbrirTablero={tieneAccionTableros(me?.permissions, "tableros_ver")} onCerrar={() => setFaltantes(null)} />
       )}

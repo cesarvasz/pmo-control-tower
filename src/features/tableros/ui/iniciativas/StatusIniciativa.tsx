@@ -11,6 +11,8 @@ function colorDe(s: StatusIni, colorEtapa?: string): string {
   if (s === "On Track") return "var(--ok)";
   if (s === "Off Track") return "var(--bad)";
   if (colorEtapa) return colorEtapa;
+  if (s === "Regresada") return "#fdab3d";
+  if (s === "No aprobada") return "#e2445c";
   return s === "Plan Futuro" ? "#5559df" : s === "Sin Beneficio Definido" ? "#c42a41" : s === "Aprobada · por clasificar" ? "#579bfc" : "#037f4c";
 }
 
@@ -19,6 +21,8 @@ function titulo(s: StatusIni): string {
   if (s === "Plan Futuro") return "En Plan Futuro: se retoma en la fecha elegida";
   if (s === "Sin Beneficio Definido") return "Sin beneficio definido: recordatorios al CKU hasta que se apruebe o se cierre";
   if (s === "Aprobada · por clasificar") return "Aprobada: un Admin le asigna la Clase en Calidad y Cumplimiento → Aprobadas";
+  if (s === "Regresada") return "Un Admin la regresó: el PM puede volver a aprobarla desde su timeline";
+  if (s === "No aprobada") return "Un Admin la rechazó: quedó cerrada y no cuenta en ninguna métrica";
   return "Ya aprobada: sus acciones siguientes se definen aparte";
 }
 

@@ -31,6 +31,13 @@ export const STATUS_APROBADA = "Aprobada";
 export const esAprobadaSinClase = (status: string): boolean => (status ?? "").trim().toLowerCase() === STATUS_APROBADA.toLowerCase();
 /** ¿El status es de una iniciativa aprobada (con Clase o todavía sin ella)? */
 export const esStatusAprobada = (status: string): boolean => claseDeAprobacion(status) !== null || esAprobadaSinClase(status);
+/** Revisión de un Admin sobre una iniciativa «Aprobada» que aún no tiene Clase (2026-12-14): «Regresar» la deja en «Regresada» (el PM la ve y puede volver
+ *  a aprobarla) y «Rechazar» la deja en «No aprobada» (cerrada, fuera de toda métrica). */
+export const STATUS_REGRESADA = "Regresada";
+export const STATUS_NO_APROBADA = "No aprobada";
+const mismoStatus = (a: string, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
+export const esRegresada = (status: string): boolean => mismoStatus(status, STATUS_REGRESADA);
+export const esNoAprobada = (status: string): boolean => mismoStatus(status, STATUS_NO_APROBADA);
 
 export const INI_SEC_ORDER = ["New", "Meeting 1", STATUS_APROBADA, 'PM "A"', 'PM "B"', 'PM "C"', "Sin Valor Def"];
 export const INI_SEC_LABEL: Record<string, string> = {
@@ -87,6 +94,14 @@ export function iniProcess(items: MondayItem[], resolveName: (v: string) => stri
         return {
           id: id_ini, name: item.name, grupo, pm, status, benefit,
           estado: "APROBADA", dias: null, limite: null, deadline: null,
+          creacion: parseCreation(creRaw), meet1, meet2,
+        };
+      }
+      // Regresada / No aprobada: no entran a ningún plazo ni métrica (el PM la vuelve a aprobar, o quedó cerrada).
+      if (esRegresada(status) || esNoAprobada(status)) {
+        return {
+          id: id_ini, name: item.name, grupo, pm, status, benefit,
+          estado: esRegresada(status) ? "REGRESADA" : "NO_APROBADA", dias: null, limite: null, deadline: null,
           creacion: parseCreation(creRaw), meet1, meet2,
         };
       }

@@ -20,7 +20,7 @@ import {
 } from "../dominio/tablero";
 import { seMidePorItem } from "../dominio/tablero";
 import { ACCION_PUENTE, tieneAccionTableros } from "../dominio/acciones";
-import { buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar } from "../dominio/acciones-iniciativa";
+import { ACCION_REVISION, buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar, planRevisar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
 import { cambioElPrincipal, conRol } from "../dominio/responsables";
@@ -923,6 +923,34 @@ const OPERACIONES: OperacionDef[] = [
         accion: "Clasificar", clase: plan.clase, plantilla, ...(proyecto ? { proyecto: proyecto.codigo, proyectoCreado: creado } : {}),
       });
       return { clase: plan.clase, plantilla, proyecto: proyecto ? { ...proyecto, creado } : null };
+    },
+  },
+
+  // Iniciativas APROBADAS (todavía sin Clase) que un Admin NO aprueba (2026-12-14): «Regresar» → Status «Regresada» (el PM la ve y puede volver a
+  // aprobarla) o «Rechazar» → «No aprobada» (cerrada, fuera de toda métrica). El motivo es opcional y queda en el historial. Lo hace quien tiene
+  // «Clasificar Proyectos y PML» (la misma puerta que asignar la Clase). Se busca por su Ini ID.
+  {
+    clave: "iniciativa.revisar",
+    async ejecutar(ctx, d) {
+      if (ctx.tablero.categoria !== "iniciativas") throw new ErrorTablero(400, "Esta acción es de las iniciativas");
+      if (!ctx.acceso.usuario.esAdmin && !ctx.me.permissions.actions.edit_clasificacion) throw new ErrorTablero(403, "No tienes permiso para rechazar o regresar iniciativas");
+      const iniId = typeof d.iniId === "string" ? d.iniId.trim() : "";
+      if (!iniId || iniId.length > 40) throw new ErrorTablero(400, "Falta el Ini ID");
+      const k = columnasNuevaIni(await columnas(ctx));
+      if (!k.status || !k.iniId) throw new ErrorTablero(400, "Al tablero le faltan las columnas Status e Ini ID");
+      const filas = (unwrap(await db().from("elementos").select("*").eq("tablero_id", ctx.tablero.id).is("parent_id", null).is("archivado_at", null)) ?? []).map(aElemento);
+      const e = filas.find((x) => textoCelda(k.iniId!, x.valores[k.iniId!.id]) === iniId);
+      if (!e) throw new ErrorTablero(404, "No encontré esa iniciativa");
+      const config = tipoColumna("status")!.config.validar(k.status.config) as ConfigStatus;
+      const actual = e.valores[k.status.id];
+      const statusActual = typeof actual === "string" ? etiquetaStatus(config, actual)?.texto ?? null : null;
+      const plan = planRevisar({ statusActual, decision: d.decision, motivo: d.motivo });
+      if (!plan.ok) throw new ErrorTablero(409, plan.error);
+      const etiqueta = buscarEtiqueta(config.etiquetas, plan.statusTexto);
+      if (!etiqueta) throw new ErrorTablero(400, `El Status no tiene la etiqueta «${plan.statusTexto}»`);
+      await escribirValor(ctx, e, k.status, etiqueta.id);
+      await historial(ctx, e.id, "accion", null, { accion: ACCION_REVISION[plan.decision], ...(plan.motivo ? { motivo: plan.motivo } : {}) });
+      return { decision: plan.decision, status: plan.statusTexto };
     },
   },
 

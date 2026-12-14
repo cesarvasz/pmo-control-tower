@@ -24,7 +24,7 @@ import AgendarReunion, { type ReunionAgendada } from "./AgendarReunion";
 import RespuestasReunion, { type RespuestasDeReunion } from "./RespuestasReunion";
 import { foco } from "./estilo";
 import { authedFetch } from "@/lib/api";
-import { DIAS_CIERRE_ESPERA, esAccionCompletable, momentoDeAccion, type AccionCompletable, type CambioHistorial, type OpcionCompletar } from "../../dominio/acciones-iniciativa";
+import { DIAS_CIERRE_ESPERA, esAccionCompletable, momentoDeAccion, ultimaRevision, type AccionCompletable, type CambioHistorial, type OpcionCompletar } from "../../dominio/acciones-iniciativa";
 import { Campo } from "../tablero/FormularioAlta";
 import Bitacora, { CajaComentario, publicarComentario } from "../tablero/Bitacora";
 import { textoCelda, type Columna } from "../../dominio/tablero";
@@ -230,7 +230,9 @@ export default function NuevaIniciativa({
   const momentoM2 = momentoDeAccion(historia.data?.historial ?? [], "Meeting 2");
   const momentoPF = momentoDeAccion(historia.data?.historial ?? [], "Plan Futuro");
   const momentoSB = momentoDeAccion(historia.data?.historial ?? [], "Sin Beneficio Definido");
+  const revision = ultimaRevision(historia.data?.historial ?? []);
   const pasos = pasosIniciativa({
+    revisionMomento: revision ? fmtMomento(new Date(revision.fecha)) : null, revisionMotivo: revision?.motivo ?? null,
     status: status?.texto ?? null, creacion: leer(k.creacion), meet1: leer(k.meet1), meet1Momento: momentoM1 ? fmtMomento(new Date(momentoM1)) : null,
     meet2Momento: momentoM2 ? fmtMomento(new Date(momentoM2)) : null, planFuturoMomento: momentoPF ? fmtMomento(new Date(momentoPF)) : null,
     sinBeneficioMomento: momentoSB ? fmtMomento(new Date(momentoSB)) : null, esperaCierre: leer(k.esperaCierre), meet2: leer(k.meet2), planFuturo: leer(k.planFuturo), espera: leer(k.espera), proximaAccion: leer(k.proximaAccion),

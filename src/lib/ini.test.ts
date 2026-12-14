@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { claseDeAprobacion, esAprobadaSinClase, esStatusAprobada, nextOrLatest, iniItemStatus, INI_ACTIVE_STS, iniProcess, porDefinirStatus, porDefinirDias, calcIniPMHealth, esperaReminderInfo, buildReminderMap } from "./ini";
+import { claseDeAprobacion, esAprobadaSinClase, esNoAprobada, esRegresada, esStatusAprobada, nextOrLatest, iniItemStatus, INI_ACTIVE_STS, iniProcess, porDefinirStatus, porDefinirDias, calcIniPMHealth, esperaReminderInfo, buildReminderMap } from "./ini";
 import { today, addBusinessDays } from "./business";
 import { buildNameResolver } from "./proj";
 import type { IniItem, CalMap, MondayColumnValue, MondayItem } from "@/types";
@@ -180,6 +180,26 @@ describe("aprobación por clase: PM A / B / C", () => {
     const [b] = iniProcess([mkIni("Ini B", [col(INI_COL_ID.status, 'PM "B"'), col(INI_COL_ID.id, "PMO-2"), col(INI_COL_ID.pm, "Ana")])]);
     expect(b).toMatchObject({ estado: "APROBADA", clase: "B", dias: null, deadline: null, id: "PMO-2" });
     expect(iniProcess([mkIni("Vieja", [col(INI_COL_ID.status, "REQ Aprobado")])])).toEqual([]);
+  });
+});
+
+describe("Regresada y No aprobada (2026-12-14)", () => {
+  it("se reconocen sin importar mayúsculas ni espacios, y no son aprobaciones", () => {
+    expect(esRegresada(" regresada ")).toBe(true);
+    expect(esNoAprobada("No aprobada")).toBe(true);
+    for (const st of ["Aprobada", "New", "", "No aprobada ya"]) expect(esRegresada(st)).toBe(false);
+    for (const st of ["Aprobada", "New", "", "Regresada"]) expect(esNoAprobada(st)).toBe(false);
+    for (const st of ["Regresada", "No aprobada"]) expect(esStatusAprobada(st)).toBe(false); // ni cuentan como aprobadas
+  });
+  it("iniProcess las deja con su propio estado: sin plazos y fuera de todo lo que mide", () => {
+    const [r, n] = iniProcess([
+      mkIni("Ini R", [col(INI_COL_ID.status, "Regresada"), col(INI_COL_ID.id, "IN-1"), col(INI_COL_ID.pm, "Ana")]),
+      mkIni("Ini N", [col(INI_COL_ID.status, "No aprobada"), col(INI_COL_ID.id, "IN-2"), col(INI_COL_ID.pm, "Ana")]),
+    ]);
+    expect(r).toMatchObject({ estado: "REGRESADA", id: "IN-1", dias: null, deadline: null });
+    expect(n).toMatchObject({ estado: "NO_APROBADA", id: "IN-2", dias: null, deadline: null });
+    expect(r.clase).toBeUndefined();
+    expect(calcIniPMHealth("Ana", [r, n]).total).toBe(0); // no entran a la salud del PM
   });
 });
 

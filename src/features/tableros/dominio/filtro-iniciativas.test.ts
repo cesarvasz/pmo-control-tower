@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  FILTRO_INICIATIVAS_POR_DEFECTO, FILTRO_INICIATIVAS_VACIO, GRUPO_APROBADAS, GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_SIN_STATUS,
+  FILTRO_INICIATIVAS_POR_DEFECTO, FILTRO_INICIATIVAS_VACIO, GRUPO_APROBADAS, GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_REGRESADA, GRUPO_SIN_STATUS,
   difiereDelPorDefecto, grupoDeEtapa, hayFiltroIniciativas, nombresDeCelda, opcionesPersona, pasaFiltroIniciativas,
   type IniParaFiltro,
 } from "./filtro-iniciativas";
@@ -58,21 +58,24 @@ describe("filtros de Gestión de Iniciativas", () => {
   });
 });
 
-describe("filtro por etapa (al entrar: Nuevas Iniciativas y Plan Futuro)", () => {
+describe("filtro por etapa (al entrar: Nuevas Iniciativas, Regresadas y Plan Futuro)", () => {
   it("grupoDeEtapa: New/Meeting 1/Meeting 2 → Nueva Iniciativa; PM A/B/C → Aprobadas; Plan Futuro con clave propia", () => {
     expect(["New", "Meeting 1", " meeting 2 "].map(grupoDeEtapa)).toEqual([GRUPO_NUEVA, GRUPO_NUEVA, GRUPO_NUEVA]);
     expect(grupoDeEtapa("Plan Futuro")).toBe(GRUPO_PLAN_FUTURO);
     expect(grupoDeEtapa("plan futuro")).toBe(GRUPO_PLAN_FUTURO);
     expect(grupoDeEtapa("PM \"A\"")).toBe(GRUPO_APROBADAS);
     expect(grupoDeEtapa("Aprobada")).toBe(GRUPO_APROBADAS);
+    expect(grupoDeEtapa("Regresada")).toBe(GRUPO_REGRESADA);
+    expect(grupoDeEtapa(" regresada ")).toBe(GRUPO_REGRESADA);
+    expect(grupoDeEtapa("No aprobada")).toBe("No aprobada"); // la rechazada es un grupo más, oculto por defecto
     expect(grupoDeEtapa("Sin Valor Def")).toBe("Sin Valor Def");
     expect(grupoDeEtapa("")).toBe(GRUPO_SIN_STATUS);
   });
 
-  it("por defecto solo pasan las Nuevas Iniciativas y las de Plan Futuro; las demás quedan ocultas", () => {
-    const grupos = [GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_APROBADAS, "Sin Valor Def", GRUPO_SIN_STATUS];
+  it("por defecto pasan las Nuevas Iniciativas, las Regresadas (el PM las tiene que ver) y Plan Futuro; las demás quedan ocultas", () => {
+    const grupos = [GRUPO_NUEVA, GRUPO_REGRESADA, GRUPO_PLAN_FUTURO, GRUPO_APROBADAS, "No aprobada", "Sin Valor Def", GRUPO_SIN_STATUS];
     const pasan = grupos.filter((grupo) => pasaFiltroIniciativas(ini({ grupo }), FILTRO_INICIATIVAS_POR_DEFECTO));
-    expect(pasan).toEqual([GRUPO_NUEVA, GRUPO_PLAN_FUTURO]);
+    expect(pasan).toEqual([GRUPO_NUEVA, GRUPO_REGRESADA, GRUPO_PLAN_FUTURO]);
     // «Todos» (etapas vacío) muestra todas
     expect(grupos.every((grupo) => pasaFiltroIniciativas(ini({ grupo }), FILTRO_INICIATIVAS_VACIO))).toBe(true);
     // marcar otra etapa la agrega
@@ -81,7 +84,7 @@ describe("filtro por etapa (al entrar: Nuevas Iniciativas y Plan Futuro)", () =>
 
   it("difiereDelPorDefecto: solo cuando cambian las etapas (en cualquier orden no cuenta) o hay otro filtro", () => {
     expect(difiereDelPorDefecto(FILTRO_INICIATIVAS_POR_DEFECTO)).toBe(false);
-    expect(difiereDelPorDefecto({ ...FILTRO_INICIATIVAS_POR_DEFECTO, etapas: [GRUPO_PLAN_FUTURO, GRUPO_NUEVA] })).toBe(false);
+    expect(difiereDelPorDefecto({ ...FILTRO_INICIATIVAS_POR_DEFECTO, etapas: [GRUPO_PLAN_FUTURO, GRUPO_NUEVA, GRUPO_REGRESADA] })).toBe(false);
     expect(difiereDelPorDefecto(FILTRO_INICIATIVAS_VACIO)).toBe(true);
     expect(difiereDelPorDefecto({ ...FILTRO_INICIATIVAS_POR_DEFECTO, busca: "x" })).toBe(true);
     expect(hayFiltroIniciativas(FILTRO_INICIATIVAS_POR_DEFECTO)).toBe(true);

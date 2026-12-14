@@ -4,11 +4,11 @@
 // Lógica PURA: la usan el servidor (operación «iniciativa.completar») y el pop-up.
 
 import { addBusinessDays, parseYMD, ymd } from "@/lib/business";
-import { claseDeAprobacion, ESPERA_MAX_CORREOS, STATUS_APROBADA } from "@/lib/ini";
+import { claseDeAprobacion, esAprobadaSinClase, ESPERA_MAX_CORREOS, STATUS_APROBADA, STATUS_NO_APROBADA, STATUS_REGRESADA } from "@/lib/ini";
 import { claveNombre } from "./personas";
 
-/** Las acciones que se completan con el botón. */
-export const ACCIONES_COMPLETABLES = ["Meeting 1", "Meeting 2", "Plan Futuro", "Sin Beneficio Definido"] as const;
+/** Las acciones que se completan con el botón. «Regresada» = una iniciativa que un Admin regresó al PM: lo único que se hace es volver a aprobarla. */
+export const ACCIONES_COMPLETABLES = ["Meeting 1", "Meeting 2", "Plan Futuro", "Sin Beneficio Definido", "Regresada"] as const;
 export type AccionCompletable = (typeof ACCIONES_COMPLETABLES)[number];
 export const esAccionCompletable = (v: unknown): v is AccionCompletable => (ACCIONES_COMPLETABLES as readonly unknown[]).includes(v);
 
@@ -28,6 +28,7 @@ export const esClaseAprobada = (v: unknown): v is ClaseAprobada => (CLASES_APROB
 /** Lo que se puede elegir al completar una acción: tras la Meeting 1, las cuatro; tras la Meeting 2, sin repetir la Meeting 2;
  *  tras el Plan Futuro, solo Sin Beneficio Definido o Aprobada; en Sin Beneficio Definido, «Completar» (cerrarla) o Aprobada. */
 export function siguientesDe(accion: AccionCompletable): OpcionCompletar[] {
+  if (accion === "Regresada") return ["Aprobada"];
   if (accion === "Sin Beneficio Definido") return [OPCION_COMPLETAR, "Aprobada"];
   if (accion === "Plan Futuro") return ["Sin Beneficio Definido", "Aprobada"];
   return accion === "Meeting 2" ? SIGUIENTES_ACCIONES.filter((a) => a !== "Meeting 2") : [...SIGUIENTES_ACCIONES];
@@ -35,8 +36,8 @@ export function siguientesDe(accion: AccionCompletable): OpcionCompletar[] {
 
 /** En qué etapa (texto del Status) está la iniciativa mientras la acción está pendiente: la Meeting 1 se completa estando en
  *  New; la Meeting 2, estando en «Meeting 1» (el status lleva el nombre de la última reunión hecha); el Plan Futuro, en «Plan Futuro»;
- *  Sin Beneficio Definido, en «Sin Valor Def». */
-export const ETAPA_PENDIENTE: Record<AccionCompletable, string> = { "Meeting 1": "New", "Meeting 2": "Meeting 1", "Plan Futuro": "Plan Futuro", "Sin Beneficio Definido": "Sin Valor Def" };
+ *  Sin Beneficio Definido, en «Sin Valor Def»; una regresada, en «Regresada». */
+export const ETAPA_PENDIENTE: Record<AccionCompletable, string> = { "Meeting 1": "New", "Meeting 2": "Meeting 1", "Plan Futuro": "Plan Futuro", "Sin Beneficio Definido": "Sin Valor Def", Regresada: STATUS_REGRESADA };
 
 /** Etapa de Monday «Meeting 2»: la Meeting 2 ya se hizo pero nadie eligió la siguiente acción («Por definir»). En la app también se
  *  completa la Meeting 2 desde ahí: el PM elige la siguiente acción y se conserva la fecha Meet 2 que ya tenía. */
@@ -67,6 +68,40 @@ export function planClasificar(d: { statusActual: string | null; clase: unknown 
   if (claveNombre(estado) !== claveNombre(STATUS_APROBADA) && !claseDeAprobacion(estado)) return { ok: false, error: "Solo se asigna Clase a una iniciativa aprobada" };
   if (!esClaseAprobada(d.clase)) return { ok: false, error: "Elige la Clase (A, B o C)" };
   return { ok: true, statusTexto: `PM "${d.clase}"`, clase: d.clase };
+}
+
+// ── Revisión de un Admin: Rechazar o Regresar una iniciativa «Aprobada» que todavía no tiene Clase (pedido 2026-12-14) ──
+// «Regresar» → Status «Regresada»: el PM la ve en su lista y puede volver a aprobarla (vuelve a «Aprobada» y al Admin). «Rechazar» →
+// Status «No aprobada»: queda cerrada y fuera de toda métrica. El motivo es opcional y queda en el historial.
+
+export const DECISIONES_REVISION = ["rechazar", "regresar"] as const;
+export type DecisionRevision = (typeof DECISIONES_REVISION)[number];
+export const esDecisionRevision = (v: unknown): v is DecisionRevision => (DECISIONES_REVISION as readonly unknown[]).includes(v);
+export const MAX_MOTIVO_REVISION = 500;
+/** Lo que se anota en el historial («accion») para cada decisión. */
+export const ACCION_REVISION: Record<DecisionRevision, "Rechazar" | "Regresar"> = { rechazar: "Rechazar", regresar: "Regresar" };
+
+/** Valida «Rechazar / Regresar»: solo una iniciativa en «Aprobada» (todavía sin Clase y sin proyecto); una ya clasificada ya tiene su proyecto. */
+export function planRevisar(d: { statusActual: string | null; decision: unknown; motivo?: unknown }):
+  | { ok: true; decision: DecisionRevision; statusTexto: string; motivo: string | null }
+  | { ok: false; error: string } {
+  if (!esDecisionRevision(d.decision)) return { ok: false, error: "Elige Rechazar o Regresar" };
+  if (!esAprobadaSinClase(d.statusActual ?? "")) return { ok: false, error: "Solo se rechaza o se regresa una iniciativa aprobada que todavía no tiene Clase" };
+  const motivo = typeof d.motivo === "string" ? d.motivo.trim() : "";
+  if (motivo.length > MAX_MOTIVO_REVISION) return { ok: false, error: `El motivo es muy largo (máximo ${MAX_MOTIVO_REVISION} caracteres)` };
+  return { ok: true, decision: d.decision, statusTexto: d.decision === "rechazar" ? STATUS_NO_APROBADA : STATUS_REGRESADA, motivo: motivo || null };
+}
+
+/** La última revisión de un Admin (Rechazar / Regresar) que quedó en el historial: qué se decidió, cuándo y por qué. null si no hay. */
+export function ultimaRevision(historial: CambioHistorial[]): { decision: DecisionRevision; motivo: string | null; fecha: string } | null {
+  const hechas = historial
+    .filter((c) => c.campo === "accion" && c.despues !== null && typeof c.despues === "object"
+      && ((c.despues as { accion?: unknown }).accion === ACCION_REVISION.rechazar || (c.despues as { accion?: unknown }).accion === ACCION_REVISION.regresar))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const u = hechas[hechas.length - 1];
+  if (!u) return null;
+  const d = u.despues as { accion: string; motivo?: unknown };
+  return { decision: d.accion === ACCION_REVISION.rechazar ? "rechazar" : "regresar", motivo: typeof d.motivo === "string" && d.motivo.trim() ? d.motivo.trim() : null, fecha: u.fecha };
 }
 
 /** Busca la etiqueta de un Status por su texto (sin importar mayúsculas, acentos ni el tipo de comillas de PM "A"). */

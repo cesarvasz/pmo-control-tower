@@ -3,7 +3,7 @@
 // de la Meeting 1 y si ya está agendada). El status (New) y el grupo (Nuevas Iniciativas) los pone la categoría
 // (formulario-alta.ts) y no se muestran. Lógica PURA: las columnas se reconocen por tipo y título.
 
-import { claseDeAprobacion, esAprobadaSinClase, esStatusAprobada } from "@/lib/ini";
+import { claseDeAprobacion, esAprobadaSinClase, esNoAprobada, esRegresada, esStatusAprobada } from "@/lib/ini";
 import { recordatorioPlanFuturo } from "./acciones-iniciativa";
 import { claveNombre } from "./personas";
 import { columnasDe, type Columna } from "./tablero";
@@ -118,10 +118,10 @@ export function faltantes(nombre: string, campos: Columna[], valores: Record<str
  */
 export function pideDatosCompletos(statusTexto: string | null | undefined): boolean {
   const st = claveNombre(statusTexto ?? "");
-  return !esStatusAprobada(statusTexto ?? "") && st !== "sin valor def" && st !== "cambio estrategia";
+  return !esStatusAprobada(statusTexto ?? "") && st !== "sin valor def" && st !== "cambio estrategia" && !esRegresada(statusTexto ?? "") && !esNoAprobada(statusTexto ?? "");
 }
 
-export type StatusIni ="On Track" | "Off Track" | "Plan Futuro" | "Sin Beneficio Definido" | "Aprobada · por clasificar" | `Aprobada · Clase ${"A" | "B" | "C"}`;
+export type StatusIni ="On Track" | "Off Track" | "Plan Futuro" | "Sin Beneficio Definido" | "Aprobada · por clasificar" | `Aprobada · Clase ${"A" | "B" | "C"}` | "Regresada" | "No aprobada";
 
 /** Los status que son de etapa (se ven con el color de su etapa) y no de salud. */
 export const esStatusDeEtapa = (s: StatusIni) => s !== "On Track" && s !== "Off Track";
@@ -138,7 +138,9 @@ export function statusIni(salud: unknown, etapa?: string | null): StatusIni | nu
   const clase = claseDeAprobacion(etapa ?? "");
   if (clase) return `Aprobada · Clase ${clase}`;
   if (esAprobadaSinClase(etapa ?? "")) return "Aprobada · por clasificar";
-  const s = typeof salud === "string" ? claveNombre(salud) : "";
+  if (esRegresada(etapa ?? "")) return "Regresada";
+  if (esNoAprobada(etapa ?? "")) return "No aprobada";
+  const s =typeof salud === "string" ? claveNombre(salud) : "";
   if (s === "off track") return "Off Track";
   if (s === "on track" || s === "at risk") return "On Track";
   return null;
@@ -174,6 +176,8 @@ export interface PasoTimeline {
   nota?: string | null;
   /** Se puede completar a mano con el botón «✓ Completar» (la Meeting 1, la Meeting 2 y el Plan Futuro). */
   completable?: boolean;
+  /** «mal» = terminó en negativo (No aprobada): se dibuja en rojo con ✕. */
+  tono?: "mal";
 }
 
 /** «2026-11-16 16:59:04 UTC» (Creation log) → «2026-11-16» en hora de Guatemala (UTC-6, sin horario de verano). */
@@ -201,6 +205,9 @@ export function pasosIniciativa(d: {
   sinBeneficioMomento?: string | null;
   /** La columna «Cierre de espera» (YYYY-MM-DD): el día en que Sin Beneficio Definido se cierra o se cerró sin aprobarse. */
   esperaCierre?: unknown;
+  /** Lo que decidió un Admin al regresar o rechazar la iniciativa (del historial): cuándo (ya formateado) y el motivo, si lo dio. */
+  revisionMomento?: string | null;
+  revisionMotivo?: string | null;
   /** Fecha (YYYY-MM-DD) de la Meeting 2 y del Plan Futuro. */
   meet2?: unknown;
   planFuturo?: unknown;
@@ -287,6 +294,18 @@ export function pasosIniciativa(d: {
         detalle: proximo ? (cierre ? "cierre automático" : "próximo recordatorio") : null, nota, completable: true,
       });
     }
+  } else if (esRegresada(status)) {
+    // Un Admin la regresó: el PM puede volver a aprobarla (amarilla, con «✓ Volver a aprobar»). Debajo, el motivo si lo dio.
+    pasos.push({
+      clave: "regresada", accion: "Regresada", estado: "siguiente", fecha: d.revisionMomento ?? null, detalle: "un Admin la regresó · falta volver a aprobarla",
+      nota: d.revisionMotivo ? `Motivo: ${d.revisionMotivo}` : null, completable: true,
+    });
+  } else if (esNoAprobada(status)) {
+    // Un Admin la rechazó: terminó aquí, sin más acciones.
+    pasos.push({
+      clave: "no-aprobada", accion: "No aprobada", estado: "hecho", fecha: d.revisionMomento ?? null, detalle: "rechazada por un Admin",
+      nota: d.revisionMotivo ? `Motivo: ${d.revisionMotivo}` : null, tono: "mal",
+    });
   } else if (clase) {
     pasos.push({ clave: "aprobada", accion: "Aprobada", estado: "siguiente", fecha: null, detalle: `Clase ${clase}` });
   } else if (esAprobadaSinClase(status)) {

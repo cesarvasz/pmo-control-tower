@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarEtiqueta, cierreAutomaticoEspera, fechaValida, momentoDeAccion, planCambiarFechaPlanFuturo, planClasificar, planCompletar, recordatorioPlanFuturo, siguientesDe, statusDeSiguiente } from "./acciones-iniciativa";
+import { buscarEtiqueta, cierreAutomaticoEspera, fechaValida, momentoDeAccion, planCambiarFechaPlanFuturo, planClasificar, planCompletar, planRevisar, recordatorioPlanFuturo, siguientesDe, statusDeSiguiente, ultimaRevision } from "./acciones-iniciativa";
 
 describe("statusDeSiguiente", () => {
   it("a qué etapa (Status) pasa cada siguiente acción", () => {
@@ -210,6 +210,58 @@ describe("cierreAutomaticoEspera · 5 días hábiles después del 4.º recordato
 describe("planCompletar · otras acciones", () => {
   it("solo la Meeting 1, la Meeting 2, el Plan Futuro y Sin Beneficio Definido se completan con el botón", () => {
     expect(planCompletar({ accion: "Aprobada", statusActual: 'PM "A"', siguiente: "Sin Beneficio Definido" })).toMatchObject({ ok: false, error: expect.stringMatching(/no se completa/) });
+  });
+});
+
+describe("Regresada: el PM vuelve a aprobar lo que un Admin le regresó", () => {
+  it("solo se completa estando en «Regresada» y la única siguiente acción es Aprobada", () => {
+    expect(siguientesDe("Regresada")).toEqual(["Aprobada"]);
+    expect(planCompletar({ accion: "Regresada", statusActual: "Regresada", siguiente: "Aprobada" })).toEqual({ ok: true, accion: "Regresada", statusTexto: "Aprobada", siguiente: "Aprobada", fecha: null });
+    expect(planCompletar({ accion: "Regresada", statusActual: "Aprobada", siguiente: "Aprobada" })).toMatchObject({ ok: false, error: expect.stringMatching(/ya no está pendiente/) });
+    expect(planCompletar({ accion: "Regresada", statusActual: "Regresada", siguiente: "Plan Futuro", fecha: "2030-01-01" })).toMatchObject({ ok: false, error: expect.stringMatching(/siguiente acción/) });
+  });
+});
+
+describe("planRevisar · el Admin rechaza o regresa una iniciativa aprobada (sin Clase)", () => {
+  it("regresar → «Regresada»; rechazar → «No aprobada»", () => {
+    expect(planRevisar({ statusActual: "Aprobada", decision: "regresar" })).toEqual({ ok: true, decision: "regresar", statusTexto: "Regresada", motivo: null });
+    expect(planRevisar({ statusActual: " aprobada ", decision: "rechazar", motivo: "  Sin presupuesto  " })).toEqual({ ok: true, decision: "rechazar", statusTexto: "No aprobada", motivo: "Sin presupuesto" });
+  });
+
+  it("el motivo es opcional (vacío = sin motivo) pero no pasa de 500 caracteres", () => {
+    expect(planRevisar({ statusActual: "Aprobada", decision: "regresar", motivo: "   " })).toMatchObject({ ok: true, motivo: null });
+    expect(planRevisar({ statusActual: "Aprobada", decision: "regresar", motivo: "x".repeat(501) })).toMatchObject({ ok: false, error: expect.stringMatching(/muy largo/) });
+    expect(planRevisar({ statusActual: "Aprobada", decision: "regresar", motivo: "x".repeat(500) })).toMatchObject({ ok: true });
+  });
+
+  it("solo una iniciativa «Aprobada» sin Clase: ya clasificada (PM \"A\") o en otra etapa, no", () => {
+    for (const statusActual of ['PM "A"', 'PM "C"', "Meeting 1", "New", "Regresada", "No aprobada", "Plan Futuro", null]) {
+      expect(planRevisar({ statusActual, decision: "rechazar" })).toMatchObject({ ok: false, error: expect.stringMatching(/todavía no tiene Clase/) });
+    }
+  });
+
+  it("la decisión tiene que ser rechazar o regresar", () => {
+    expect(planRevisar({ statusActual: "Aprobada", decision: "aprobar" })).toMatchObject({ ok: false, error: expect.stringMatching(/Rechazar o Regresar/) });
+    expect(planRevisar({ statusActual: "Aprobada", decision: undefined })).toMatchObject({ ok: false });
+  });
+});
+
+describe("ultimaRevision", () => {
+  const h = [
+    { campo: "accion", despues: { accion: "Regresar", motivo: "Falta el sponsor" }, fecha: "2026-12-14T15:00:00Z" },
+    { campo: "accion", despues: { accion: "Regresada", siguiente: "Aprobada" }, fecha: "2026-12-15T15:00:00Z" },
+    { campo: "accion", despues: { accion: "Rechazar" }, fecha: "2026-12-16T15:00:00Z" },
+    { campo: "valor", despues: "x", fecha: "2026-12-17T15:00:00Z" },
+  ];
+
+  it("la última decisión del Admin, con su motivo (si lo dio)", () => {
+    expect(ultimaRevision(h)).toEqual({ decision: "rechazar", motivo: null, fecha: "2026-12-16T15:00:00Z" });
+    expect(ultimaRevision(h.slice(0, 2))).toEqual({ decision: "regresar", motivo: "Falta el sponsor", fecha: "2026-12-14T15:00:00Z" });
+  });
+
+  it("volver a aprobar («Regresada») no cuenta como decisión del Admin; sin decisiones, null", () => {
+    expect(ultimaRevision([h[1]])).toBeNull();
+    expect(ultimaRevision([])).toBeNull();
   });
 });
 

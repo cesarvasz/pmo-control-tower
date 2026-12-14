@@ -79,6 +79,11 @@ describe("statusIni (On Track / Off Track y, fuera del embudo, lo que es)", () =
     expect(statusIni("On track", 'PM "C"')).toBe("Aprobada · Clase C");
   });
 
+  it("Regresada y No aprobada se muestran por lo que son, sin importar la salud", () => {
+    expect(statusIni("Off track", "Regresada")).toBe("Regresada");
+    expect(statusIni(null, " no aprobada ")).toBe("No aprobada");
+  });
+
   it("Sin Valor Def se muestra como «Sin Beneficio Definido»", () => {
     expect(statusIni(null, "Sin Valor Def")).toBe("Sin Beneficio Definido");
     expect(statusIni("Off track", "sin valor def")).toBe("Sin Beneficio Definido");
@@ -268,6 +273,23 @@ describe("timeline (pasosIniciativa)", () => {
     expect(pasosIniciativa({ ...base, status: 'PM "B"' })[2]).toMatchObject({ accion: "Aprobada", estado: "siguiente", detalle: "Clase B" });
   });
 
+  it("Regresada: la acción amarilla es volver a aprobar, con su motivo y cuándo la regresó el Admin", () => {
+    const pasos = pasosIniciativa({ ...base, status: "Regresada", revisionMomento: "14 dic 2026 · 10:00", revisionMotivo: "Falta el sponsor" });
+    expect(pasos[pasos.length - 1]).toEqual({
+      clave: "regresada", accion: "Regresada", estado: "siguiente", fecha: "14 dic 2026 · 10:00", detalle: "un Admin la regresó · falta volver a aprobarla",
+      nota: "Motivo: Falta el sponsor", completable: true,
+    });
+    expect(pasosIniciativa({ ...base, status: "Regresada" }).pop()).toMatchObject({ clave: "regresada", fecha: null, nota: null });
+  });
+
+  it("No aprobada: termina ahí, en rojo (tono «mal»), sin nada que completar", () => {
+    const pasos = pasosIniciativa({ ...base, status: "No aprobada", revisionMomento: "15 dic 2026 · 09:30", revisionMotivo: "Sin presupuesto" });
+    expect(pasos[pasos.length - 1]).toEqual({
+      clave: "no-aprobada", accion: "No aprobada", estado: "hecho", fecha: "15 dic 2026 · 09:30", detalle: "rechazada por un Admin", nota: "Motivo: Sin presupuesto", tono: "mal",
+    });
+    expect(pasos.some((p) => p.estado === "siguiente")).toBe(false);
+  });
+
   it("una etapa sin acción (Cambio estrategia) termina en la Meeting 1", () => {
     expect(pasosIniciativa({ ...base, status: "Cambio estrategia" }).map((p) => p.accion)).toEqual(["Creado", "Meeting 1"]);
   });
@@ -285,6 +307,6 @@ describe("estaAgendada", () => {
 describe("pideDatosCompletos", () => {
   it("se piden en el embudo y en Plan Futuro; no a las aprobadas, en espera ni en Cambio estrategia", () => {
     for (const s of ["New", "Meeting 1", "Meeting 2", "Plan Futuro", null, ""]) expect(pideDatosCompletos(s)).toBe(true);
-    for (const s of ['PM "A"', "PM “B”", 'PM "C"', "Aprobada", "Sin Valor Def", "Cambio estrategia", "cambio Estrategia"]) expect(pideDatosCompletos(s)).toBe(false);
+    for (const s of ['PM "A"', "PM “B”", 'PM "C"', "Aprobada", "Sin Valor Def", "Cambio estrategia", "cambio Estrategia", "Regresada", "No aprobada"]) expect(pideDatosCompletos(s)).toBe(false);
   });
 });

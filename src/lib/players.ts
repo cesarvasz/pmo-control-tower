@@ -86,7 +86,7 @@ export function ckuDeEmail(directorio: DirectorioEntry[], email: string): string
 
 /** Las Iniciativas en "Sin Valor Def" (estado EN_ESPERA) no se toman en cuenta en Players:
  *  ni en el conteo, ni en la lista de lo que maneja cada CKU, ni en sus métricas. */
-export const cuentaEnPlayers = (i: IniItem) => i.estado !== "EN_ESPERA";
+export const cuentaEnPlayers = (i: IniItem) => i.estado !== "EN_ESPERA" && i.estado !== "REGRESADA" && i.estado !== "NO_APROBADA";
 
 export interface CkuScope {
   cku: string;

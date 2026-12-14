@@ -16,7 +16,7 @@ import { Fragment, useState } from "react";
 import { estiloControl } from "../comun";
 import MultiSelect from "@/components/MultiSelect";
 import {
-  FILTRO_INICIATIVAS_POR_DEFECTO, GRUPO_APROBADAS, GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_SIN_STATUS, difiereDelPorDefecto,
+  FILTRO_INICIATIVAS_POR_DEFECTO, GRUPO_APROBADAS, GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_REGRESADA, GRUPO_SIN_STATUS, difiereDelPorDefecto,
   grupoDeEtapa, hayFiltroIniciativas, nombresDeCelda, opcionesPersona, pasaFiltroIniciativas,
   type ColumnaPersonaIni, type FiltroIniciativas, type IniParaFiltro,
 } from "../../dominio/filtro-iniciativas";
@@ -65,6 +65,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
   const ordenEtapa = (texto: string) => {
     if (!texto) return 10_000;
     if (grupoDeEtapa(texto) === GRUPO_NUEVA) return 0;
+    if (grupoDeEtapa(texto) === GRUPO_REGRESADA) return 1; // las regresadas van justo después: el PM las tiene que atender
     const j = configStatus?.etiquetas.findIndex((x) => clave(x.texto) === clave(texto)) ?? -1;
     return 100 + (j >= 0 ? j : 5_000);
   };
@@ -73,6 +74,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
     if (g === GRUPO_NUEVA) return "Nueva Iniciativa";
     if (g === GRUPO_APROBADAS) return "Aprobadas";
     if (g === GRUPO_PLAN_FUTURO) return "Plan Futuro";
+    if (g === GRUPO_REGRESADA) return "Regresadas (volver a aprobar)";
     return clave(g) === "sin valor def" ? "Sin Beneficio Definido" : g;
   };
   /** El color de la etiqueta del Status de esa etapa (el de su pastilla); Aprobadas en verde; sin etiqueta, el de acento. */
