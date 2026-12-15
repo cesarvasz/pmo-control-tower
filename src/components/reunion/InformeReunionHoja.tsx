@@ -138,6 +138,7 @@ export default function InformeReunionHoja({ informe, edicion, pie, previo }: {
           <tr key={p.id}>
             <Td>
               <b>{p.titulo}</b>
+              {p.proyecto && <div title="Proyecto/PML enlazado" style={{ fontSize: 11.5, color: INK_SEC, marginTop: 1 }}>{p.proyecto}</div>}
               {p.enlaceRoto && <Marca color={CRITICAL} title="Sin Proyecto/PML enlazado, o ya no aparece (cerrado, On Hold o borrado): se muestran los datos guardados. Edítala para elegir el proyecto">sin enlace</Marca>}
               <EntregablesAtrasados lista={p.atrasados} />
             </Td>

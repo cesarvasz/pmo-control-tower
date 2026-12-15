@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { DashboardData, ProjBoard, ReqItem } from "@/types";
 import {
   armarInforme, ATASCO_SIN_MOTIVO, atascosAutomaticos, avanceDePml, boardDeAtascoAuto, diasDeLaSemana, diasDesde, esInformeValido, estadoNps,
-  idAtascoAuto, indicadoresCriticos, itemVisibleEl, normalizarDatos, normalizarPlanAtasco, principalDe, quienInforma, resolverPrioridades,
+  idAtascoAuto, indicadoresCriticos, itemVisibleEl, normalizarDatos, normalizarPlanAtasco, principalDe, proyectoBajoTitulo, quienInforma, resolverPrioridades,
   tendenciaDe, textoEstado, tieneDatoPrincipal, validarDatos, valorDeTexto, type ReunionItem,
 } from "./reunionDiaria";
 import { businessDays } from "./business";
@@ -167,6 +167,28 @@ describe("prioridades", () => {
     ], data, radar);
     expect(filas[0].atrasados).toEqual([{ codigo: "PM-007-012", nombre: "Pruebas UAT" }, { codigo: "", nombre: "Manual" }]);
     expect(filas.slice(1).map((f) => f.atrasados)).toEqual([[], [], []]);
+  });
+
+  it("bajo el título va el Proyecto/PML enlazado cuando el título es otro texto; si el título ya lo nombra, no se repite", () => {
+    const data = {
+      ...vacio,
+      req: [req({ pm: "Luis Aguilar", name: "Reclamos" })],
+      projBoards: [{ id: "b1", name: "PM-022 | Legacy - Prov", pm: "Daniela Alvarez" } as ProjBoard],
+    } as DashboardData;
+    const filas = resolverPrioridades([
+      item("prioridad", { titulo: "Definición de migración y fecha para documentos históricos", enlace: { tipo: "proyecto", id: "b1" } }, { id: "p1" }),
+      item("prioridad", { titulo: "PM-022 Legacy - Prov 💦", enlace: { tipo: "proyecto", id: "b1" } }, { id: "p2" }),
+      item("prioridad", { titulo: "Revisar el caso", enlace: { tipo: "pml", id: "R1" } }, { id: "p3" }),
+      item("prioridad", { titulo: "Viejo", enlace: { tipo: "proyecto", id: "nope" } }, { id: "p4" }),
+    ], data);
+    expect(filas.map((f) => f.proyecto)).toEqual(["PM-022 · Legacy - Prov", null, "PML · Reclamos", null]);
+  });
+
+  it("proyectoBajoTitulo: sin importar mayúsculas ni tildes; sin etiqueta o sin enlace, nada", () => {
+    expect(proyectoBajoTitulo("migración PM-022", "PM-022 · X", "pm-022")).toBeNull();
+    expect(proyectoBajoTitulo("Gestión de calidad", "PML · Gestion de Calidad", "gestion de calidad")).toBeNull();
+    expect(proyectoBajoTitulo("Otro texto", "PM-022 · X", "PM-022")).toBe("PM-022 · X");
+    expect(proyectoBajoTitulo("Otro texto", "", "")).toBeNull();
   });
 });
 

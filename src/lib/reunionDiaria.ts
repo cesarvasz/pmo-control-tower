@@ -333,6 +333,18 @@ export interface PrioridadFila {
   /** Proyecto enlazado: sus entregables de Fase 3 atrasados (los del Radar de Atascos), el de más días primero, con su
    *  ID del tablero. Vacío si no tiene o si es un PML. Ausente en las fotos de antes del 2026-12-04. */
   atrasados?: { codigo: string; nombre: string }[];
+  /** El Proyecto/PML enlazado («PM-022 · Legacy - Prov», «PML · …»), para mostrarlo bajo el título aunque se haya escrito otro texto en él (2026-12-15).
+   *  null si el título ya lo dice, o si no hay enlace vigente. Ausente en las fotos de antes de esa fecha. */
+  proyecto?: string | null;
+}
+
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** El Proyecto/PML enlazado a mostrar bajo el título de una necesidad de ayuda: null si el título ya lo nombra (su código o, sin código, su nombre),
+ *  para no repetirlo; si no, la etiqueta («PM-022 · Legacy - Prov»). */
+export function proyectoBajoTitulo(titulo: string, etiqueta: string, clave: string): string | null {
+  const t = sinTildes(titulo), c = sinTildes(clave).trim();
+  return !etiqueta.trim() || (c && t.includes(c)) ? null : etiqueta;
 }
 
 /** dd/mm/aaaa (el formato del informe). */
@@ -363,19 +375,20 @@ export function resolverPrioridades(
   return items.map((it) => {
     const d = it.datos;
     const base = { id: it.id, titulo: d.titulo, estado: d.estado, detalle: d.detalle };
-    let auto: { pm: string; avance: number | null; atrasados: PrioridadFila["atrasados"] } | null = null;
+    let auto: { pm: string; avance: number | null; atrasados: PrioridadFila["atrasados"]; proyecto: string | null } | null = null;
     const board = d.enlace?.tipo === "proyecto" ? boardsPorId.get(d.enlace.id) : undefined;
     const r = d.enlace?.tipo === "pml" ? reqPorId.get(d.enlace.id) : undefined;
     if (board) {
       auto = {
         pm: board.pm, avance: avanceDeProyecto(data.proj.filter((p) => p.boardId === board.id)),
         atrasados: (radarPorBoard.get(board.id)?.atrasados ?? []).map(({ codigo, nombre }) => ({ codigo, nombre })),
+        proyecto: (() => { const { code, name } = splitBoardName(board.name); return proyectoBajoTitulo(d.titulo, code ? `${code} · ${name}` : name, code || name); })(),
       };
-    } else if (r) auto = { pm: r.pm, avance: avanceDePml(r), atrasados: [] };
-    if (!auto) return { ...base, owner: d.owner, avance: d.avance, automatica: false, avanceAuto: false, enlaceRoto: true, atrasados: [] };
+    } else if (r) auto = { pm: r.pm, avance: avanceDePml(r), atrasados: [], proyecto: proyectoBajoTitulo(d.titulo, `PML · ${r.name}`, r.name) };
+    if (!auto) return { ...base, owner: d.owner, avance: d.avance, automatica: false, avanceAuto: false, enlaceRoto: true, atrasados: [], proyecto: null };
     return {
       ...base, owner: auto.pm || d.owner, avance: d.avance ?? auto.avance, avanceAuto: d.avance === null,
-      automatica: true, enlaceRoto: false, atrasados: auto.atrasados,
+      automatica: true, enlaceRoto: false, atrasados: auto.atrasados, proyecto: auto.proyecto,
     };
   });
 }
