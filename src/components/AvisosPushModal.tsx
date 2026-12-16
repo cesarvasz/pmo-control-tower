@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { authedFetch } from "@/lib/api";
+import { navegadorActual, PasosInstalarIphone } from "@/components/InstalarIphone";
 
 type Estado = "revisando" | "no-soportado" | "sin-configurar" | "bloqueado" | "apagado" | "encendido";
 
@@ -38,6 +39,8 @@ export default function AvisosPushModal({ onClose }: { onClose: () => void }) {
   const [clave, setClave] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
+  // iPhone/iPad fuera de la app instalada: en vez de «no recibe avisos», los pasos para instalarla.
+  const [iosSinInstalar] = useState(navegadorActual);
 
   const revisar = useCallback(async () => {
     if (!soportaPush()) { setEstado("no-soportado"); return; }
@@ -142,9 +145,14 @@ export default function AvisosPushModal({ onClose }: { onClose: () => void }) {
         </ul>
 
         {estado === "revisando" && <p className="text-[var(--text-muted)]">Revisando…</p>}
-        {estado === "no-soportado" && (
+        {estado === "no-soportado" && (iosSinInstalar ? (
+          <div className="space-y-1.5">
+            <p>En iPhone los avisos solo llegan a la app instalada:</p>
+            <PasosInstalarIphone navegador={iosSinInstalar} />
+          </div>
+        ) : (
           <p>Este navegador no recibe avisos. En Android usa la app o Chrome; en iPhone, primero agrega la app a la pantalla de inicio.</p>
-        )}
+        ))}
         {estado === "sin-configurar" && <p>Los avisos todavía no están configurados en el servidor.</p>}
         {estado === "bloqueado" && (
           <p>Los avisos están bloqueados para esta app. Actívalos en los ajustes del teléfono (Notificaciones → PMO CT) o en el candado de la barra de direcciones, y vuelve a abrir esta ventana.</p>
