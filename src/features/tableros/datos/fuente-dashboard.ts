@@ -28,7 +28,7 @@ import {
 } from "../dominio/dashboard";
 import { seMidePorItem, type TableroCompleto } from "../dominio/tablero";
 import { claveNombre } from "../dominio/personas";
-import { leerExtras, leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
+import { abrirLoteTableros, listarPersonasCorto, type Acceso, type LoteTableros } from "./tableros";
 import { directorioCortado } from "./personas";
 
 const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] };
@@ -92,15 +92,18 @@ async function datosDeEscritura(mondayBoardIds: string[]): Promise<Map<string, D
   return new Map(filas.map((f) => [f.id, { email: f.email, subBoard: f.sub_board_id }]));
 }
 
-/** Un tablero completo con la forma de Monday (MondayItem[]), con sus ligados y archivos para fórmulas y espejos. */
+/** Un tablero completo con la forma de Monday (MondayItem[]), con sus ligados y archivos para fórmulas y espejos.
+ *  Sale del lote (abrirLoteTableros): todos los tableros del armado se leen juntos, y cada uno una sola vez aunque varios
+ *  proyectos se liguen a él (Iniciativas, PML). Nadie modifica lo leído (soloLoDeMonday y tableroAMondayItems devuelven
+ *  objetos nuevos), así que compartirlo es seguro. */
 async function itemsDeTablero(
-  id: string, mapaPersonas: Map<string, PersonaMetricas>, paraLaApp: boolean,
+  id: string, mapaPersonas: Map<string, PersonaMetricas>, paraLaApp: boolean, lote: LoteTableros,
 ): Promise<{ t: TableroCompleto; items: MondayItem[] } | null> {
-  const completo = await leerTablero(id, ACCESO_SISTEMA);
+  const completo = await lote.tablero(id);
   if (!completo) return null;
   // Durante la convivencia solo cuenta lo que viene de Monday (ver soloLoDeMonday); tras el corte, todo.
   const t = paraLaApp ? soloLoDeMonday(completo) : completo;
-  const [extras, medicion] = await Promise.all([leerExtras(t, ACCESO_SISTEMA), medicionDeProyecto(t, mapaPersonas)]);
+  const [extras, medicion] = await Promise.all([lote.extras(t), medicionDeProyecto(t, mapaPersonas)]);
   return { t, items: tableroAMondayItems(t, mapaPersonas, { ligados: extras.ligados, archivos: extras.archivos.map((a) => ({ ...a })) }, medicion) };
 }
 
@@ -131,9 +134,10 @@ export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday
   // El Directorio RH cortado: las personas salen de la app (tabla personas, con la forma del board de Monday).
   const hr: Partial<Pick<FuenteMonday, "hrItems">> = dirCortado ? { hrItems: await leerHrItems() } : {};
   if (!filas.length) return hr;
-  const mapaPersonas = new Map<string, PersonaMetricas>((await listarPersonasCorto()).map((p) => [p.id, p]));
+  const [personas, lote] = await Promise.all([listarPersonasCorto(), abrirLoteTableros(filas.map((f) => f.id), ACCESO_SISTEMA)]);
+  const mapaPersonas = new Map<string, PersonaMetricas>(personas.map((p) => [p.id, p]));
   const items = async (categoria: string) =>
-    (await Promise.all(filas.filter((f) => f.categoria === categoria).map((f) => itemsDeTablero(f.id, mapaPersonas, true))))
+    (await Promise.all(filas.filter((f) => f.categoria === categoria).map((f) => itemsDeTablero(f.id, mapaPersonas, true, lote))))
       .flatMap((x) => x?.items ?? []);
   const out: Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "hrItems">> = { ...hr };
   if (filas.some((f) => f.categoria === "iniciativas")) out.iniItems = await items("iniciativas");
@@ -152,8 +156,9 @@ export async function proyectosDeIniciativas(soloId?: string): Promise<{ projBoa
   const aLeer = soloId ? filas.filter((f) => f.id === soloId) : filas;
   const projBoards = filas.map((f) => ({ id: f.id, name: nombreBoard(f) }));
   if (!aLeer.length) return { projBoards, projRaw: [] };
-  const mapaPersonas = new Map<string, PersonaMetricas>((await listarPersonasCorto()).map((p) => [p.id, p]));
-  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, true)))).filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
+  const [personas, lote] = await Promise.all([listarPersonasCorto(), abrirLoteTableros(aLeer.map((f) => f.id), ACCESO_SISTEMA)]);
+  const mapaPersonas = new Map<string, PersonaMetricas>(personas.map((p) => [p.id, p]));
+  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, true, lote)))).filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
   return { projBoards, projRaw: completos.map(({ t, items }) => ({ id: t.tablero.id, name: nombreBoard(t.tablero), items_page: { items } })) };
 }
 
@@ -186,7 +191,8 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
     : filas;
 
   // Cada tablero completo, con lo que necesitan sus fórmulas y espejos (tableros ligados y archivos).
-  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, paraLaApp))))
+  const lote = await abrirLoteTableros(aLeer.map((f) => f.id), ACCESO_SISTEMA);
+  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, paraLaApp, lote))))
     .filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
 
   const de = (categoria: string) => completos.filter((c) => c.t.tablero.categoria === categoria);

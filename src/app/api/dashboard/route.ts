@@ -81,7 +81,22 @@ async function syncProjItemBaselines(projRaw: ProjBoardRaw[], baselines: Awaited
 
 export const dynamic = "force-dynamic";
 
+/** Cronómetro para la cabecera Server-Timing: DevTools (pestaña Red → Tiempos) muestra cuánto tardó cada parte. */
+function cronometro() {
+  const marcas: string[] = [];
+  let antes = performance.now();
+  return {
+    marca(nombre: string) {
+      const ahora = performance.now();
+      marcas.push(`${nombre};dur=${(ahora - antes).toFixed(0)}`);
+      antes = ahora;
+    },
+    cabecera: () => marcas.join(", "),
+  };
+}
+
 export async function GET(request: Request) {
+  const t = cronometro();
   // 1. Autenticación/autorización (token + dominio).
   try {
     await requireSession(request.headers.get("authorization"));
@@ -94,12 +109,15 @@ export async function GET(request: Request) {
     // Admin SDK sin configurar u otro error de verificación.
     return NextResponse.json({ error: code }, { status: 500 });
   }
+  t.marca("sesion");
 
   // 2. Single Fetch a Monday + sync baselines en Supabase. Lo de Supabase no depende de Monday: se lee A LA VEZ
   //    que fetchDashboardRaw (antes esperaba a que terminara); solo la decisión de qué base guardar necesita a los dos.
   try {
+    let tFuentes = 0, tApp = 0;
+    const desde = performance.now();
     const [data, [reqBaselines, projBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases]] = await Promise.all([
-      fetchDashboardRaw(),
+      fetchDashboardRaw().finally(() => { tFuentes = performance.now() - desde; }),
       Promise.all([
         getReqBaselines(),
         getProjItemBaselines(),
@@ -113,13 +131,18 @@ export async function GET(request: Request) {
         getBoardAlcances(),
         getOnHold(),
         getClases(),
-      ]),
+      ]).finally(() => { tApp = performance.now() - desde; }),
     ]);
+    t.marca("datos");
     const [baselines, projItemBaselines] = await Promise.all([
       syncBaselines(data.reqItems, reqBaselines),
       syncProjItemBaselines(data.projRaw, projBaselines),
     ]);
-    return NextResponse.json({ ...data, baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases });
+    t.marca("bases");
+    const cuerpo = JSON.stringify({ ...data, baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases });
+    t.marca("json");
+    const tiempos = `${t.cabecera()}, fuentes;dur=${tFuentes.toFixed(0)}, app;dur=${tApp.toFixed(0)}`;
+    return new NextResponse(cuerpo, { headers: { "Content-Type": "application/json", "Server-Timing": tiempos } });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Error desconocido";
     return NextResponse.json({ error: message }, { status: 500 });

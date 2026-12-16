@@ -11,12 +11,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authedFetch } from "@/lib/api";
+import { decodificar } from "@/lib/roiCodec";
 import { ErrorBox, Loader, SectionHeader } from "@/components/ui";
 import ReporteTramites from "@/components/tramites/ReporteTramites";
 import ReporteClonacion from "@/components/clonacion/ReporteClonacion";
 import ReporteImplementacion from "@/components/implementacion/ReporteImplementacion";
 import ReporteTiempos008 from "@/components/roi008/ReporteTiempos008";
-import type { RoiRow, ClonacionRow, ImplementacionRow, Roi008Row } from "@/types";
+import type { RoiRow, RoiPayload, ClonacionRow, ImplementacionRow, Roi008Row } from "@/types";
 
 /** «hace 12 min» — el Apps Script sirve un caché que se refresca cada 30 min. */
 function antiguedad(iso: string): string {
@@ -53,8 +54,10 @@ export default function RoiPage() {
     try {
       const res = await authedFetch(`/api/roi${fresco ? "?fresco=1" : ""}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-      const data = (await res.json()) as { rows: RoiRow[]; generado?: string };
-      setTramites({ rows: data.rows, generado: data.generado, loading: false, error: null });
+      // La hoja llega codificada (ver lib/roiCodec); `rows` es el formato viejo.
+      const data = (await res.json()) as { rows?: RoiRow[]; payload?: RoiPayload; generado?: string };
+      const rows = data.payload ? decodificar(data.payload) : (data.rows ?? []);
+      setTramites({ rows, generado: data.generado, loading: false, error: null });
     } catch (err) {
       setTramites((s) => ({ ...s, loading: false, error: err instanceof Error ? err.message : "Error al cargar la hoja ROI" }));
     }

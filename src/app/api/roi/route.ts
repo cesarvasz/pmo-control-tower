@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     await requirePage(request.headers.get("authorization"), "roi");
-    const { rows, generado } = await roi003ConCache(pideFresco(request));
-    return NextResponse.json({ rows, generado });
+    const { rows, generado, payload } = await roi003ConCache(pideFresco(request));
+    // Codificada (el navegador la decodifica con lib/roiCodec): ~5 MB en vez de ~26 MB de filas, lo que más pesaba en datos móviles.
+    return NextResponse.json(payload ? { payload, generado } : { rows, generado });
   } catch (err) {
     return apiError(err);
   }

@@ -1,6 +1,6 @@
 // SOLO SERVIDOR. Tableros en Supabase: listar, crear y leer uno completo.
 
-import { getSupabaseAdmin, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
+import { enTrozos, getSupabaseAdmin, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import type { Json, Tables } from "@/types/supabase";
 import {
@@ -127,33 +127,116 @@ export async function listarPersonasCorto(): Promise<PersonaTablero[]> {
 
 export interface ArchivoTablero { id: string; elementoId: string; columnaId: string | null; nombre: string; tamano: number | null; tipoMime: string | null; creadoAt: string }
 
+export type Ligados = Record<string, { nombre: string; columnas: Columna[]; elementos: { id: string; nombre: string; valores: Record<string, unknown> }[] }>;
+
+/** Los tableros a los que `t` se liga por columnas Relación (sin contarse a sí mismo). */
+function destinosDe(t: TableroCompleto): string[] {
+  return [...new Set(t.columnas.filter((c) => c.tipo === "relacion")
+    .map((c) => (c.config as { tableroId?: string } | null)?.tableroId).filter((x): x is string => !!x && x !== t.tablero.id))];
+}
+
+/** Lo de los tableros ligados que usan fórmulas y espejos. Un tablero ligado a sí mismo usa sus propios elementos. */
+function armarLigados(t: TableroCompleto, lista: (readonly [string, TableroCompleto | null])[]): Ligados {
+  const ligados: Ligados = {};
+  for (const [id, l] of lista) if (l) ligados[id] = { nombre: l.tablero.nombre, columnas: l.columnas, elementos: l.elementos.map((e) => ({ id: e.id, nombre: e.nombre, valores: e.valores })) };
+  if (t.columnas.some((c) => c.tipo === "relacion" && (c.config as { tableroId?: string } | null)?.tableroId === t.tablero.id)) {
+    ligados[t.tablero.id] = { nombre: t.tablero.nombre, columnas: t.columnas, elementos: t.elementos.map((e) => ({ id: e.id, nombre: e.nombre, valores: e.valores })) };
+  }
+  return ligados;
+}
+
+/** Los archivos de los elementos que `t` deja ver. */
+function archivosVisibles(t: TableroCompleto, filas: Tables<"elemento_archivos">[]): ArchivoTablero[] {
+  const visibles = new Set(t.elementos.map((e) => e.id));
+  return filas.filter((a) => visibles.has(a.elemento_id)).map((a): ArchivoTablero => ({
+    id: a.id, elementoId: a.elemento_id, columnaId: a.columna_id, nombre: a.nombre, tamano: a.tamano, tipoMime: a.tipo_mime, creadoAt: a.creado_at,
+  }));
+}
+
+/** Archivos listos (no de comentarios) de esos tableros. */
+const consultaArchivos = (tableroIds: string[]) => (d: number, h: number) => getSupabaseAdmin().from("elemento_archivos").select("*")
+  .in("tablero_id", tableroIds).eq("estado", "listo").is("borrado_at", null).is("comentario_id", null).order("id").range(d, h);
+
 /** Lo que acompaña al tablero para mostrarlo: tableros ligados (Relación), archivos y cuántos comentarios tiene cada elemento. */
 export async function leerExtras(t: TableroCompleto, acceso: Acceso) {
   const db = getSupabaseAdmin();
-  const destinos = [...new Set(t.columnas.filter((c) => c.tipo === "relacion")
-    .map((c) => (c.config as { tableroId?: string } | null)?.tableroId).filter((x): x is string => !!x && x !== t.tablero.id))];
   const [ligadosLista, archivos, comentarios] = await Promise.all([
-    Promise.all(destinos.map(async (id) => [id, await leerTablero(id, acceso)] as const)),
-    selectAll<Tables<"elemento_archivos">>((d, h) => db.from("elemento_archivos").select("*")
-      .eq("tablero_id", t.tablero.id).eq("estado", "listo").is("borrado_at", null).is("comentario_id", null).order("id").range(d, h)),
+    Promise.all(destinosDe(t).map(async (id) => [id, await leerTablero(id, acceso)] as const)),
+    selectAll<Tables<"elemento_archivos">>(consultaArchivos([t.tablero.id])),
     selectAll<{ elemento_id: string }>((d, h) => db.from("elemento_comentarios").select("elemento_id")
       .eq("tablero_id", t.tablero.id).is("borrado_at", null).order("id").range(d, h)),
   ]);
   const visibles = new Set(t.elementos.map((e) => e.id));
   const conteo: Record<string, number> = {};
   for (const c of comentarios) if (visibles.has(c.elemento_id)) conteo[c.elemento_id] = (conteo[c.elemento_id] ?? 0) + 1;
-  // Un tablero ligado a sí mismo usa sus propios elementos.
-  const ligados: Record<string, { nombre: string; columnas: Columna[]; elementos: { id: string; nombre: string; valores: Record<string, unknown> }[] }> = {};
-  for (const [id, l] of ligadosLista) if (l) ligados[id] = { nombre: l.tablero.nombre, columnas: l.columnas, elementos: l.elementos.map((e) => ({ id: e.id, nombre: e.nombre, valores: e.valores })) };
-  if (t.columnas.some((c) => c.tipo === "relacion" && (c.config as { tableroId?: string } | null)?.tableroId === t.tablero.id)) {
-    ligados[t.tablero.id] = { nombre: t.tablero.nombre, columnas: t.columnas, elementos: t.elementos.map((e) => ({ id: e.id, nombre: e.nombre, valores: e.valores })) };
+  return { ligados: armarLigados(t, ligadosLista), archivos: archivosVisibles(t, archivos), comentarios: conteo };
+}
+
+// ── Lectura en lote (el dashboard) ───────────────────────────────────────────
+
+/** Varios tableros leídos juntos, con lo que el dashboard necesita de cada uno. */
+export interface LoteTableros {
+  /** El tablero completo, como leerTablero (null si no existe o no se puede ver). */
+  tablero(id: string): Promise<TableroCompleto | null>;
+  /** Ligados y archivos, como leerExtras (sin el conteo de comentarios, que el dashboard no usa). */
+  extras(t: TableroCompleto): Promise<{ ligados: Ligados; archivos: ArchivoTablero[] }>;
+}
+
+/** Agrupa filas por tablero_id. */
+function porTablero<T extends { tablero_id: string }>(filas: T[]): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const f of filas) { const l = m.get(f.tablero_id); if (l) l.push(f); else m.set(f.tablero_id, [f]); }
+  return m;
+}
+
+/**
+ * Lee `ids` de una vez: UNA consulta por tabla para todos (tableros, grupos, columnas, elementos y archivos), no 4–6 por tablero.
+ * El dashboard lee ~26 tableros: sueltas eran más de 150 consultas al mismo tiempo, que hacían fila en la base (~2 s cada tablero,
+ * contra ~0.2 s de uno solo). Mismo resultado que leerTablero + leerExtras. Un tablero fuera de `ids` (p. ej. uno ligado) se lee
+ * suelto y se recuerda: cada uno se trae una sola vez por lote.
+ */
+export async function abrirLoteTableros(ids: string[], acceso: Acceso): Promise<LoteTableros> {
+  const unicos = [...new Set(ids)];
+  const db = getSupabaseAdmin();
+  const vacio = Promise.resolve([]);
+  // Los elementos son lo más pesado: en trozos de tableros, en paralelo (cada trozo pagina por su cuenta).
+  const [filasTablero, grupos, columnas, elementos, archivos] = unicos.length ? await Promise.all([
+    leerFilas(db.from("tableros").select("*").in("id", unicos).is("archivado_at", null)),
+    selectAll<Tables<"tablero_grupos">>((d, h) => db.from("tablero_grupos").select("*").in("tablero_id", unicos).is("archivado_at", null).order("id").range(d, h)),
+    selectAll<Tables<"tablero_columnas">>((d, h) => db.from("tablero_columnas").select("*").in("tablero_id", unicos).is("archivada_at", null).order("id").range(d, h)),
+    Promise.all(enTrozos(unicos, 6).map((trozo) => selectAll<Tables<"elementos">>((d, h) =>
+      db.from("elementos").select("*").in("tablero_id", trozo).is("archivado_at", null).order("id").range(d, h)))).then((x) => x.flat()),
+    selectAll<Tables<"elemento_archivos">>(consultaArchivos(unicos)),
+  ]) : await Promise.all([vacio, vacio, vacio, vacio, vacio]);
+
+  const gruposDe = porTablero(grupos), columnasDe = porTablero(columnas), elementosDe = porTablero(elementos), archivosDe = porTablero(archivos);
+  const leidos = new Map<string, Promise<TableroCompleto | null>>();
+  for (const fila of filasTablero) {
+    const tablero = aTablero(fila);
+    leidos.set(tablero.id, Promise.resolve(puede(acceso.usuario, "ver", tablero, acceso.reglas) ? {
+      tablero,
+      grupos: (gruposDe.get(tablero.id) ?? []).map(aGrupo).sort(porOrden),
+      columnas: (columnasDe.get(tablero.id) ?? []).map(aColumna).sort(porOrden),
+      elementos: elementosVisibles(acceso.usuario, tablero, acceso.reglas, (elementosDe.get(tablero.id) ?? []).map(aElemento)).sort(porOrden),
+    } : null));
   }
+  for (const id of unicos) if (!leidos.has(id)) leidos.set(id, Promise.resolve(null)); // archivado o inexistente
+
+  const tablero = (id: string) => {
+    let p = leidos.get(id);
+    if (!p) { p = leerTablero(id, acceso); leidos.set(id, p); }
+    return p;
+  };
   return {
-    ligados,
-    archivos: archivos.filter((a) => visibles.has(a.elemento_id)).map((a): ArchivoTablero => ({
-      id: a.id, elementoId: a.elemento_id, columnaId: a.columna_id, nombre: a.nombre, tamano: a.tamano, tipoMime: a.tipo_mime, creadoAt: a.creado_at,
-    })),
-    comentarios: conteo,
+    tablero,
+    async extras(t) {
+      const enLote = unicos.includes(t.tablero.id);
+      const [ligadosLista, filas] = await Promise.all([
+        Promise.all(destinosDe(t).map(async (id) => [id, await tablero(id)] as const)),
+        enLote ? Promise.resolve(archivosDe.get(t.tablero.id) ?? []) : selectAll<Tables<"elemento_archivos">>(consultaArchivos([t.tablero.id])),
+      ]);
+      return { ligados: armarLigados(t, ligadosLista), archivos: archivosVisibles(t, filas) };
+    },
   };
 }
 
