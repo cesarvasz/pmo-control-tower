@@ -6,7 +6,7 @@
 // Si la fuente falla y hay una copia (de cualquier edad), se sirve esa: mejor un dato un poco viejo que una pantalla en error.
 // Una sola petición a la fuente a la vez por clave. Con `persistir`, la última copia también se guarda en Supabase
 // (tabla cache_externo): en Vercel cada función arranca sin memoria y, sin ella, la primera carga tras un rato sin uso esperaba
-// a la fuente. Solo para datos chicos (el ROI crudo pesa ~5 MB: ese va solo en memoria), salvo con `comprimir` (el dashboard).
+// a la fuente. Solo para datos chicos, salvo con `comprimir` (el dashboard y las hojas de ROI, ver roiConCache).
 
 import { gunzipSync, gzipSync } from "node:zlib";
 import { after } from "next/server";

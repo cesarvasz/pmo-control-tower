@@ -58,12 +58,27 @@ export interface RoiResultado {
   rows: RoiRow[];
   /** Cuándo el Apps Script armó el caché que se sirvió. */
   generado?: string;
-  /** La hoja tal como la mandó el Apps Script (codificada): /api/roi la pasa así al navegador, que la decodifica con
-   *  roiCodec. Las filas decodificadas pesan ~26 MB; esto, ~5 MB. Ausente con el formato viejo (filas crudas). */
-  payload?: RoiPayload;
 }
 
+/** La hoja tal como la mandó el Apps Script, SIN decodificar: es lo que guarda la caché del servidor (lib/roiConCache) y lo
+ *  que /api/roi pasa al navegador, que la decodifica con roiCodec. Las filas decodificadas pesan ~26 MB; esto, ~5 MB (1.1 MB
+ *  en gzip). `rows` solo con el formato viejo (filas crudas). */
+export interface Roi003Copia {
+  payload?: RoiPayload;
+  rows?: RoiRow[];
+  generado?: string;
+}
+
+/** Las filas de una copia (decodifica si viene codificada). */
+export const filasDeCopia = (c: Roi003Copia): RoiRow[] => (c.payload ? decodificar(c.payload) : (c.rows ?? []));
+
+/** Las filas ya decodificadas (el cron del histórico semanal: va siempre a la fuente). */
 export async function fetchRoiRows(): Promise<RoiResultado> {
+  const copia = await fetchRoi003Copia();
+  return { rows: filasDeCopia(copia), generado: copia.generado };
+}
+
+export async function fetchRoi003Copia(): Promise<Roi003Copia> {
   const url = process.env.ROI_WEBAPP_URL;
   if (!url) throw new Error("Falta ROI_WEBAPP_URL en .env.local (ver apps-script/roi-log-README.md)");
 
@@ -127,7 +142,7 @@ function descomprimir(texto: string): string {
   }
 }
 
-function parsear(recibido: string): RoiResultado {
+function parsear(recibido: string): Roi003Copia {
   const texto = descomprimir(recibido);
 
   let json: RoiPayload & { rows?: RoiRow[] };
@@ -143,5 +158,5 @@ function parsear(recibido: string): RoiResultado {
   if (!Array.isArray(json.filas)) {
     throw new Error("El Apps Script devolvió un payload sin filas. Revisa que ROI_SHEET_ID apunte a la hoja correcta.");
   }
-  return { rows: decodificar(json), generado: json.generado, payload: json };
+  return { payload: json, generado: json.generado };
 }

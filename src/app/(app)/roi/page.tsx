@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authedFetch } from "@/lib/api";
 import { decodificar } from "@/lib/roiCodec";
+import { copiaVieja } from "@/lib/roiCopia";
 import { ErrorBox, Loader, SectionHeader } from "@/components/ui";
 import ReporteTramites from "@/components/tramites/ReporteTramites";
 import ReporteClonacion from "@/components/clonacion/ReporteClonacion";
@@ -102,6 +103,23 @@ export default function RoiPage() {
   // 003 y Clonación cargan desde el inicio: la pestaña 003 también necesita la
   // de Clonación para su "Beneficio T0" (ver ReporteTramites).
   useEffect(() => { cargarTramites(); cargarClonacion(); }, [cargarTramites, cargarClonacion]);
+
+  // El servidor responde al instante con su última copia aunque tenga horas (y la renueva por detrás). Si la que llegó es vieja
+  // (lib/roiCopia), se pide lo último a la fuente UNA vez por hoja, sin quitar lo que ya se ve («Actualizando…» en el botón).
+  const autoActualizadas = useRef(new Set<string>());
+  useEffect(() => {
+    const hojas = [
+      ["tramites", tramites, cargarTramites],
+      ["clonacion", clonacion, cargarClonacion],
+      ["implementacion", implementacion, cargarImplementacion],
+      ["roi008", roi008, cargarRoi008],
+    ] as const;
+    for (const [clave, carga, cargar] of hojas) {
+      if (carga.loading || autoActualizadas.current.has(clave) || !copiaVieja(carga.generado, Date.now())) continue;
+      autoActualizadas.current.add(clave);
+      void cargar(true);
+    }
+  }, [tramites, clonacion, implementacion, roi008, cargarTramites, cargarClonacion, cargarImplementacion, cargarRoi008]);
 
   // Implementación no alimenta a nadie: se pide la primera vez que se abre.
   useEffect(() => {
