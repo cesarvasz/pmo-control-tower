@@ -1,6 +1,6 @@
 // src/lib/avisoReunion.ts
 // SOLO SERVIDOR. Aviso push de la mañana a quien le toca informar en la Reunión Diaria (fase 5 de la app móvil). Lo corre el cron
-// de lunes a viernes 9:00 Guatemala (/api/cron/recordatorios-nueva-fecha). Quién informa: la misma regla que la página
+// de lunes a viernes 7:30 Guatemala (/api/cron/aviso-reunion-diaria). Quién informa: la misma regla que la página
 // (lib/avisosPush.ts → informaElDia); su correo sale del Directorio por el nombre. Fin de semana o asueto: no hay aviso.
 
 import { getSupabaseAdmin, leerFilas } from "@/lib/supabase-admin";

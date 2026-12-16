@@ -3,7 +3,7 @@
 // push_suscripciones) está en lib/push.ts, solo servidor. Los eventos los eligió el usuario (2026-12-16):
 //  · Nueva fecha por aprobar  → a cada aprobador de la New Limit Date (Sponsors del proyecto; sin Sponsor, los Admins).
 //  · Respuesta a mi solicitud → a quien la pidió, cuando se aprueba o se rechaza.
-//  · Turno en Reunión Diaria  → por la mañana (cron de lunes a viernes 9:00), a quien le toca informar ese día.
+//  · Turno en Reunión Diaria  → por la mañana (cron de lunes a viernes 7:30), a quien le toca informar ese día.
 
 import { isHoliday } from "@/lib/holidays";
 import { mondayOfWeek, ymd } from "@/lib/business";

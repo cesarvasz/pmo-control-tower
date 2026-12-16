@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/recordatorios-nueva-fecha",
       "schedule": "0 15 * * 1-5"
+    },
+    {
+      "path": "/api/cron/aviso-reunion-diaria",
+      "schedule": "30 13 * * 1-5"
     }
   ]
 }

@@ -39,7 +39,7 @@ Cada persona los activa en su teléfono o navegador desde el menú ⋯ → «Avi
 |---|---|---|
 | Nueva fecha por aprobar | Aprobadores de la New Limit Date (Sponsors; sin Sponsor, Admins) | Al pedirla |
 | Nueva fecha aprobada / rechazada | Quien la pidió | Al resolverla (app o Google Chat) |
-| Hoy te toca la Reunión Diaria | Quien informa ese día (rotación + backup, por nombre en el Directorio) | Lunes a viernes 9:00, en el cron `/api/cron/recordatorios-nueva-fecha`; no en asueto |
+| Hoy te toca la Reunión Diaria | Quien informa ese día (rotación + backup, por nombre en el Directorio) | Lunes a viernes 7:30, cron `/api/cron/aviso-reunion-diaria`; no en asueto |
 
 Piezas:
 
