@@ -279,8 +279,8 @@ function EvmTile({ evm, filtrado, snapshots }: { evm: number | null; filtrado: b
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie data={arco} dataKey="v" startAngle={180} endAngle={0} cy="92%" innerRadius="125%" outerRadius="165%" stroke="none" isAnimationActive={false}>
-              <Cell fill={color} />
-              <Cell fill="var(--bg-hover)" />
+              <Cell fill={color} style={{ fill: color }} />
+              <Cell fill="var(--bg-hover)" style={{ fill: "var(--bg-hover)" }} />
             </Pie>
           </PieChart>
         </ResponsiveContainer>
@@ -370,7 +370,7 @@ function DonutSalud({ salud, onHold, completos }: { salud: ReturnType<typeof con
               <PieChart>
                 <Pie data={conValor} dataKey="n" nameKey="label" innerRadius="62%" outerRadius="92%" paddingAngle={conValor.length > 1 ? 2 : 0}
                   cornerRadius={4} stroke="var(--bg-surface)" strokeWidth={2} isAnimationActive={false}>
-                  {conValor.map((r) => <Cell key={r.key} fill={r.color} />)}
+                  {conValor.map((r) => <Cell key={r.key} fill={r.color} style={{ fill: r.color }} />)}
                 </Pie>
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
               </PieChart>
@@ -589,7 +589,7 @@ function EvmPorClase({ partes, iniAplica }: { partes: ReturnType<typeof partesEv
               <YAxis type="category" dataKey="label" width={130} tick={{ fontSize: 11, fill: "var(--text-secondary)", fontWeight: 600 }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: "var(--bg-hover)" }} formatter={(v) => [`${v}%`, "EVM"]} />
               <Bar dataKey="pct" barSize={16} radius={[0, 4, 4, 0]} background={{ fill: "var(--bg-hover)", radius: 4 }} isAnimationActive={false}>
-                {filas.map((f) => <Cell key={f.label} fill={vemCfg(f.pct / 100).color} />)}
+                {filas.map((f) => <Cell key={f.label} fill={vemCfg(f.pct / 100).color} style={{ fill: vemCfg(f.pct / 100).color }} />)}
                 <LabelList dataKey="pct" position="right" formatter={(v) => `${v}%`} style={{ fill: "var(--text-primary)", fontSize: 12, fontWeight: 700 }} />
               </Bar>
             </BarChart>

@@ -427,7 +427,7 @@ function PortfolioStatusDonut({ data }: { data: { slices: StatusMoneySlice[]; si
                   strokeWidth={2}
                   isAnimationActive={false}
                 >
-                  {slices.map((s) => <Cell key={s.key} fill={s.color} />)}
+                  {slices.map((s) => <Cell key={s.key} fill={s.color} style={{ fill: s.color }} />)}
                 </Pie>
                 <Tooltip content={<ChartTooltip />} />
               </PieChart>
@@ -488,7 +488,7 @@ function TopBottlenecksBar({ data }: { data: BottleneckSlice[] }) {
             />
             <Tooltip content={<ChartTooltip />} cursor={{ fill: "var(--bg-hover)" }} />
             <Bar dataKey="dias" barSize={18} radius={[0, 4, 4, 0]} isAnimationActive={false}>
-              {data.map((d) => <Cell key={d.label} fill={d.color} />)}
+              {data.map((d) => <Cell key={d.label} fill={d.color} style={{ fill: d.color }} />)}
               <LabelList
                 dataKey="dias"
                 position="right"

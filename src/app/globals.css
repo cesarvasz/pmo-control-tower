@@ -395,12 +395,18 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
    (dataviz). Orden fijo: VPA=azul · Desarrollo=naranja · CKU=aqua · PM=rojo ·
    Sponsor=violeta · IT=dorado · Proveedor=terracota · BRM=magenta · Sin
    reproceso=verde. "Sin asignar" usa gris neutro (no es una categoría de
-   identidad, es ausencia de dato). */
+   identidad, es ausencia de dato).
+   Definidos también en la raíz: RESPONSIBLE_COLOR (lib/delay.ts) se usa fuera de .viz-resp (Portafolio, Resumen
+   Ejecutivo) y ahí la variable quedaba vacía → barras y puntos negros. */
+:root,
 .viz-resp {
   --resp-vpa: #3987e5; --resp-dev: #d95926; --resp-cku: #199e70; --resp-pm: #e66767;
   --resp-sponsor: #9085e9; --resp-it: #d9a832; --resp-proveedor: #c9824a;
   --resp-brm: #d55181; --resp-clean: #008300; --resp-none: #6b7280;
 }
+:root[data-theme="light"],
+:root[data-theme="c807"],
+:root[data-theme="rose"],
 :root[data-theme="light"] .viz-resp,
 :root[data-theme="c807"] .viz-resp,
 :root[data-theme="rose"] .viz-resp {

@@ -575,12 +575,13 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           <div className="mb-3 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Pipeline · HardSaving</div>
           <div className="flex flex-col gap-3">
             {(() => {
-              // Validación/Aprobación: funnel clásico, barras relativas a Validación.
+              // Validación/Aprobación: barras relativas a la etapa MÁS GRANDE. (Antes, a Validación: con
+              // Validación en $0 el máximo quedaba en 1 y Aprobación salía al 65 millones %.)
               const funnelStages = [
                 { label: "Validación", value: pipelineAgg.validacion.benefit },
                 { label: "Aprobación", value: pipelineAgg.aprobacion.benefit },
               ];
-              const max = Math.max(funnelStages[0].value, 1);
+              const max = Math.max(...funnelStages.map((s) => s.value), 1);
 
               // Confirmación (ROI): ya NO es un paso del funnel — es una barra de
               // PROGRESO contra la meta "a la fecha": la meta ANUAL ($250k) dividida en
@@ -601,10 +602,10 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
                     <div key={s.label} className="flex flex-col gap-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-[0.78rem] font-semibold text-[var(--text-secondary)]">{s.label}</span>
-                        <span className="text-[1.05rem] font-extrabold" style={{ color: "#000000" }}>{fmtMoney(s.value)}</span>
+                        <span className="text-[1.05rem] font-extrabold" style={{ color: "var(--ok)" }}>{fmtMoney(s.value)}</span>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-                        <div className="h-2 rounded-full" style={{ width: `${Math.round((s.value / max) * 100)}%`, background: "#000000" }} />
+                        <div className="h-2 rounded-full" style={{ width: `${Math.min(Math.round((s.value / max) * 100), 100)}%`, background: "var(--ok)" }} />
                       </div>
                     </div>
                   ))}
