@@ -7,6 +7,7 @@ import { useData } from "@/context/DataContext";
 import AsuetosModal from "@/components/AsuetosModal";
 import CalcHabilesModal from "@/components/CalcHabilesModal";
 import Modal from "@/components/Modal";
+import AvisosPushModal from "@/components/AvisosPushModal";
 import { CambiarPasswordForm } from "@/components/CuentaPantallas";
 import { IndicadorActividad } from "@/components/Actividad";
 
@@ -46,6 +47,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   const [showAsuetos, setShowAsuetos] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showAvisos, setShowAvisos] = useState(false);
   // Teléfono: las acciones secundarias van en un menú «⋯» para que la barra no desborde.
   const [menuMovil, setMenuMovil] = useState(false);
 
@@ -141,6 +143,14 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
           ↻<span className="hidden md:inline">&nbsp;Actualizar</span>
         </button>
         <button
+          onClick={() => setShowAvisos(true)}
+          title="Avisos en este dispositivo (fechas por aprobar, respuestas, tu turno en la Reunión Diaria)"
+          className="hidden h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] md:flex"
+          style={{ borderColor: "var(--border)" }}
+        >
+          📲
+        </button>
+        <button
           onClick={() => setShowPassword(true)}
           title="Cambiar contraseña"
           className="hidden h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] md:flex"
@@ -183,6 +193,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
                   { icono: "🧮", texto: "Calculadora de días hábiles", accion: () => setShowCalc(true) },
                   { icono: "🌴", texto: "Asuetos de Guatemala", accion: () => setShowAsuetos(true) },
                   { icono: THEME_META[theme].icon, texto: `Tema: ${THEME_META[theme].label}`, accion: cycleTheme, sigueAbierto: true },
+                  { icono: "📲", texto: "Avisos", accion: () => setShowAvisos(true) },
                   { icono: "🔑", texto: "Cambiar contraseña", accion: () => setShowPassword(true) },
                   { icono: "⎋", texto: "Salir", accion: () => logout() },
                 ].map((o) => (
@@ -204,6 +215,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
 
       {showAsuetos && <AsuetosModal onClose={() => setShowAsuetos(false)} />}
       {showCalc && <CalcHabilesModal onClose={() => setShowCalc(false)} />}
+      {showAvisos && <AvisosPushModal onClose={() => setShowAvisos(false)} />}
       <Modal open={showPassword} onClose={() => setShowPassword(false)} width={420} label="Cambiar contraseña">
         <div className="p-6">
           <div className="mb-4 text-base font-semibold text-[var(--text-primary)]">Cambiar contraseña</div>

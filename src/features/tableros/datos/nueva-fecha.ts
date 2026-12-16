@@ -25,6 +25,8 @@ import { ACCESO_SISTEMA_INICIATIVAS, tableroDeIniciativas } from "./iniciativas-
 import { buscarIniciativa } from "./iniciativa-del-proyecto";
 import { aColumna, leerTablero } from "./tableros";
 import { mandarA } from "@/features/google-chat/nucleo/contactos";
+import { avisarA } from "@/lib/push";
+import { avisoNuevaFechaPorAprobar, avisoRespuestaNuevaFecha } from "@/lib/avisosPush";
 import { cambiarMensaje, chatApiDisponible } from "@/features/google-chat/nucleo/chat-api";
 import {
   avisoAlSolicitante, mensajeDeTarjeta, tarjetaResuelta, tarjetaSolicitud, textoSolicitud, type DatosTarjetaFecha, type Resolucion,
@@ -243,6 +245,11 @@ export async function crearSolicitud(o: {
   const solicitud = aSolicitud(fila);
   // Se espera el envío: el PM ve al momento a quién le llegó por Chat (y a quién tiene que avisarle él).
   const avisados = await avisarAprobadores(solicitud);
+  // Aviso push a los aprobadores que lo activaron (fase 5 de la app móvil); después de responder, no lo espera el PM.
+  despues(async () => {
+    const vista = (await vistasDe([solicitud])).get(solicitud.id);
+    if (vista) await avisarA(solicitud.aprobadores.map((a) => a.email), avisoNuevaFechaPorAprobar(vista));
+  });
   return { solicitud: { ...solicitud, avisadosPorChat: avisados }, avisados };
 }
 
@@ -300,6 +307,11 @@ export async function resolverSolicitud(o: {
     ? { estado: "aprobada", por: o.quien.nombre }
     : { estado: "rechazada", por: o.quien.nombre, motivo: motivo! };
   despues(async () => { await cerrarTarjetas(o.id, r); await avisarSolicitante(resuelta, r); });
+  // Aviso push a quien la pidió (fase 5 de la app móvil), aparte del de Chat: le llega aunque no le haya hablado al bot.
+  despues(async () => {
+    const vista = (await vistasDe([resuelta])).get(resuelta.id);
+    if (vista) await avisarA([resuelta.solicitadoPorEmail], avisoRespuestaNuevaFecha(vista, r));
+  });
   return resuelta;
 }
 

@@ -1320,6 +1320,36 @@ export type Database = {
         }
         Relationships: []
       }
+      push_suscripciones: {
+        Row: {
+          auth: string
+          creado_at: string
+          email: string
+          endpoint: string
+          p256dh: string
+          ultimo_envio_at: string | null
+          user_agent: string | null
+        }
+        Insert: {
+          auth: string
+          creado_at?: string
+          email: string
+          endpoint: string
+          p256dh: string
+          ultimo_envio_at?: string | null
+          user_agent?: string | null
+        }
+        Update: {
+          auth?: string
+          creado_at?: string
+          email?: string
+          endpoint?: string
+          p256dh?: string
+          ultimo_envio_at?: string | null
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
       req_baselines: {
         Row: {
           cost_rh: number

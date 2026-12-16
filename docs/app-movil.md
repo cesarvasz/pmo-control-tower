@@ -30,3 +30,24 @@ Ninguna de las dos copia la app al teléfono: lo que se ve es siempre lo último
 - Nombre, ícono o colores nuevos en `manifest.ts` → hay que generar y repartir un APK nuevo (ver `../pmo-android/LEEME.md`).
 - Login con Google: funciona en el APK porque corre en Chrome (Google bloquea su login en WebViews genéricos;
   por eso se eligió TWA y no un WebView o Capacitor).
+
+## Avisos push (fase 5)
+
+Cada persona los activa en su teléfono o navegador desde el menú ⋯ → «Avisos» (en escritorio, el botón 📲). Llegan tres avisos, elegidos por el PMO el 2026-12-16:
+
+| Aviso | A quién | Cuándo |
+|---|---|---|
+| Nueva fecha por aprobar | Aprobadores de la New Limit Date (Sponsors; sin Sponsor, Admins) | Al pedirla |
+| Nueva fecha aprobada / rechazada | Quien la pidió | Al resolverla (app o Google Chat) |
+| Hoy te toca la Reunión Diaria | Quien informa ese día (rotación + backup, por nombre en el Directorio) | Lunes a viernes 9:00, en el cron `/api/cron/recordatorios-nueva-fecha`; no en asueto |
+
+Piezas:
+
+- `src/lib/avisosPush.ts` (puro, con pruebas): texto de cada aviso, quién informa en la Reunión Diaria, correo por nombre.
+- `src/lib/push.ts` (servidor): guarda las suscripciones (tabla `push_suscripciones`, por correo de la cuenta) y manda con `web-push`. Nunca lanza; una suscripción vencida (404/410) se borra sola.
+- `/api/push` (GET llave pública, POST suscribir, DELETE quitar) y `/api/push/prueba`.
+- `public/sw.js`: eventos `push` (muestra el aviso; misma etiqueta = reemplaza) y `notificationclick` (abre la pantalla del aviso). En localhost el service worker no toca ninguna petición: solo sirve para probar avisos.
+- `src/components/AvisosPushModal.tsx`: activar, probar y desactivar.
+- Llaves VAPID en el entorno: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (secreta), `VAPID_SUBJECT` (ver `.env.example`). Sin ellas, todo sigue igual y los avisos quedan apagados.
+
+El APK ya trae los avisos habilitados (`enableNotifications: true` en `twa-manifest.json`): no hace falta uno nuevo. En Android 13+ el teléfono pide permiso la primera vez.
