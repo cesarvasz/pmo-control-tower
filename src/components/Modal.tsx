@@ -59,19 +59,20 @@ export default function Modal({ open, onClose, children, width = 780, label }: M
   return (
     <div
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="fixed inset-0 z-[9000] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[9000] flex items-center justify-center p-0 md:p-4"
       style={{ background: "rgba(0,0,0,.65)", backdropFilter: "blur(4px)" }}
     >
       {/* El panel no gestiona su propio scroll: los hijos definen header (shrink-0),
-          cuerpo (flex-1 overflow-y-auto) y footer (shrink-0). */}
+          cuerpo (flex-1 overflow-y-auto) y footer (shrink-0).
+          En teléfono (< md) ocupa toda la pantalla; desde md vuelve a ser una ventana centrada. */}
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className="flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border shadow-2xl outline-none"
-        style={{ background: "var(--bg-surface)", borderColor: "var(--border)", width: `min(${width}px, 96vw)` }}
+        className="flex h-[100dvh] max-h-none w-full flex-col overflow-hidden border-0 shadow-2xl outline-none md:h-auto md:max-h-[90vh] md:w-[var(--modal-w)] md:rounded-2xl md:border"
+        style={{ background: "var(--bg-surface)", borderColor: "var(--border)", ["--modal-w" as string]: `min(${width}px, 96vw)` }}
         onClick={(e) => e.stopPropagation()}
       >
         {children}

@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import Providers from "@/components/Providers";
 import RegistrarServiceWorker from "@/components/RegistrarServiceWorker";
+import TooltipTactil from "@/components/TooltipTactil";
 
 // Inter solo para el "Status Ejecutivo" por proyecto (ver components/StatusReport.tsx
 // y lib/reportTheme.ts) — se expone como variable CSS, NO cambia la fuente global
@@ -38,6 +39,7 @@ export default function RootLayout({
       <body className="min-h-full">
         <Providers>{children}</Providers>
         <RegistrarServiceWorker />
+        <TooltipTactil />
       </body>
     </html>
   );
