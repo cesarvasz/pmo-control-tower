@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import Providers from "@/components/Providers";
+import RegistrarServiceWorker from "@/components/RegistrarServiceWorker";
 
 // Inter solo para el "Status Ejecutivo" por proyecto (ver components/StatusReport.tsx
 // y lib/reportTheme.ts) — se expone como variable CSS, NO cambia la fuente global
@@ -16,6 +17,17 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "PMO Dashboard",
   description: "Suite de dashboards PMO · Monday.com",
+  // Nombre al instalarla como app (PWA / APK). El manifest vive en app/manifest.ts y el ícono de iOS en app/apple-icon.png.
+  applicationName: "PMO Control Tower",
+  appleWebApp: { capable: true, title: "PMO CT", statusBarStyle: "black" },
+};
+
+// Teléfono: color de la barra de estado = fondo del tema oscuro. (Sin viewportFit "cover" a propósito: la app aún no
+// respeta las zonas de la muesca con env(safe-area-inset-*); eso va con la adaptación móvil del diseño.)
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#0f1117",
 };
 
 export default function RootLayout({
@@ -25,6 +37,7 @@ export default function RootLayout({
     <html lang="es" data-theme="dark" className={`h-full ${inter.variable}`}>
       <body className="min-h-full">
         <Providers>{children}</Providers>
+        <RegistrarServiceWorker />
       </body>
     </html>
   );

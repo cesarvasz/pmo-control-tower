@@ -25,6 +25,23 @@ const nextConfig: NextConfig = {
   // Empaqueta en .next/standalone solo los archivos que el servidor necesita,
   // incluido un subconjunto de node_modules. Requerido por el Dockerfile.
   output: "standalone",
+  // App móvil (PWA / APK, ver docs/app-movil.md). sw.js nunca se guarda en caché: así cada deploy entrega el service
+  // worker nuevo. assetlinks.json es lo que Android consulta para abrir el APK sin barra de URL.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+      {
+        source: "/.well-known/assetlinks.json",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
+    ];
+  },
   // Bot de Google Chat: la foto de la Status Card usa Chrome de @sparticuz/chromium en Vercel. Su binario (bin/*.br) se
   // carga por ruta en tiempo de ejecución y el tracing no lo ve solo: se incluye a mano en la función del bot.
   outputFileTracingIncludes: {

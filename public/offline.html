@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1117" />
+  <title>Sin conexión · PMO Control Tower</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      padding: 24px; box-sizing: border-box; text-align: center;
+      background: #0f1117; color: #e2e8f0; font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    img { width: 96px; height: 96px; border-radius: 22px; }
+    h1 { margin: 0; font-size: 1.2rem; font-weight: 600; }
+    p { margin: 0; max-width: 320px; color: #9ca3af; font-size: 0.92rem; line-height: 1.5; }
+    button {
+      margin-top: 6px; min-height: 44px; padding: 0 22px; border: 0; border-radius: 10px;
+      background: #6c63ff; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <img src="/iconos/icono-192.png" alt="PMO" />
+  <h1>Sin conexión</h1>
+  <p>El Control Tower necesita internet para traer los datos de Monday y de la base. Revisa tu conexión e intenta de nuevo.</p>
+  <button type="button" onclick="location.reload()">Reintentar</button>
+</body>
+</html>

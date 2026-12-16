@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.c807.pmo",
+      "sha256_cert_fingerprints": [
+        "D8:41:94:11:1F:1D:28:07:9F:9F:A0:54:02:F8:22:40:94:F7:91:9F:5C:63:0E:BB:08:E1:40:69:7B:EA:23:B2"
+      ]
+    }
+  }
+]
