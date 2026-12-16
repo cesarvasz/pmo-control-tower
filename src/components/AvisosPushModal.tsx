@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { authedFetch } from "@/lib/api";
 import { navegadorActual, PasosInstalarIphone } from "@/components/InstalarIphone";
+import { esIos } from "@/lib/instalarIphone";
 
 type Estado = "revisando" | "no-soportado" | "sin-configurar" | "bloqueado" | "apagado" | "encendido";
 
@@ -29,6 +30,9 @@ async function registro(): Promise<ServiceWorkerRegistration> {
   if (!ya) await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
   return navigator.serviceWorker.ready;
 }
+
+/** Segundos que espera el aviso de prueba en iPhone (para alcanzar a salir de la app). */
+const ESPERA_IPHONE_S = 10;
 
 async function errorDe(res: Response): Promise<string> {
   return (await res.json().catch(() => ({}))).error || `HTTP ${res.status}`;
@@ -110,9 +114,18 @@ export default function AvisosPushModal({ onClose }: { onClose: () => void }) {
   const probar = async () => {
     setOcupado(true); setMensaje(null);
     try {
-      const res = await authedFetch("/api/push/prueba", { method: "POST" });
+      // En iPhone el aviso no se muestra con la app abierta: se pide que llegue unos segundos después, para salir a la
+      // pantalla de inicio (ver api/push/prueba).
+      const iphone = esIos({ userAgent: navigator.userAgent, toques: navigator.maxTouchPoints ?? 0 });
+      const res = await authedFetch("/api/push/prueba", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ esperarS: iphone ? ESPERA_IPHONE_S : 0 }),
+      });
       if (!res.ok) throw new Error(await errorDe(res));
-      const { enviados } = (await res.json()) as { enviados: number };
+      const { enviados, programado } = (await res.json()) as { enviados?: number; programado?: boolean };
+      if (programado) {
+        setMensaje({ tipo: "ok", texto: `Listo: sal ahora a la pantalla de inicio o bloquea el teléfono. El aviso llega en unos ${ESPERA_IPHONE_S} segundos (en iPhone no se muestran con la app abierta).` });
+        return;
+      }
       setMensaje(enviados
         ? { tipo: "ok", texto: `Aviso de prueba enviado (${enviados} ${enviados === 1 ? "dispositivo" : "dispositivos"}). Debe llegar en unos segundos.` }
         : { tipo: "error", texto: "No llegó a ningún dispositivo. Desactiva y vuelve a activar los avisos." });
