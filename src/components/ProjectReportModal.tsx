@@ -292,11 +292,12 @@ export default function ProjectReportModal({ board, items, ev, pv, ac, scope, sp
           {m.phases.length > 0 && (
             <div>
               <SectionLabel>Ciclo de Vida del Proyecto</SectionLabel>
-              <div className="flex items-stretch gap-1 overflow-x-auto pb-1 pt-3">
+              {/* Teléfono: fases de 2 en 2 (en fila se desplazaban de lado); desde md, en fila con flechas. */}
+              <div className="flex flex-wrap items-stretch gap-x-1 gap-y-4 pb-1 pt-3 md:flex-nowrap md:gap-y-0 md:overflow-x-auto">
                 {m.phases.map((ph, i) => {
                   const st = PHASE_STYLE[ph.status];
                   return (
-                    <div key={ph.name + i} className="flex min-w-0 flex-1 items-center gap-1" style={{ minWidth: "8.5rem" }}>
+                    <div key={ph.name + i} className="flex min-w-0 basis-[calc(50%-0.25rem)] items-center gap-1 md:min-w-[8.5rem] md:flex-1 md:basis-0">
                       <div
                         className="relative w-full rounded-xl border-2 px-3 pb-2.5 pt-4"
                         style={{ borderColor: st.border, background: st.bg, opacity: st.opacity }}
@@ -315,7 +316,7 @@ export default function ProjectReportModal({ board, items, ev, pv, ac, scope, sp
                         </div>
                       </div>
                       {i < m.phases.length - 1 && (
-                        <span className="shrink-0 text-[var(--text-muted)]">›</span>
+                        <span className="hidden shrink-0 text-[var(--text-muted)] md:inline">›</span>
                       )}
                     </div>
                   );
@@ -325,11 +326,11 @@ export default function ProjectReportModal({ board, items, ev, pv, ac, scope, sp
           )}
 
           {/* Costo · Beneficio · ROI · Valor Neto */}
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-3 gap-2 md:grid-cols-5 md:gap-3">
             {finCards.map(({ label, icon, value, color }) => (
               <div
                 key={label}
-                className="rounded-xl border px-3 py-4 text-center"
+                className="rounded-xl border px-2 py-3 text-center md:px-3 md:py-4"
                 style={{ borderColor: "var(--border)" }}
               >
                 <span
@@ -341,7 +342,7 @@ export default function ProjectReportModal({ board, items, ev, pv, ac, scope, sp
                 <div className="mt-1.5 text-[0.6rem] font-bold uppercase tracking-widest text-[var(--text-muted)]">
                   {label}
                 </div>
-                <div className="mt-0.5 text-[1.35rem] font-extrabold tabular-nums leading-none" style={{ color }}>
+                <div className="mt-0.5 text-[1.05rem] font-extrabold tabular-nums leading-none md:text-[1.35rem]" style={{ color }}>
                   {value}
                 </div>
               </div>

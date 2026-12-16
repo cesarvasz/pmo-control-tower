@@ -353,7 +353,8 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
         <BuenasNoticias />
         <button
           onClick={() => setShowPreprodDates(true)}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[0.78rem] whitespace-nowrap"
+          // Teléfono: puede bajar de línea (en una sola era más ancho que la pantalla y se cortaba a la izquierda).
+          className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border px-3 py-1.5 text-left text-[0.78rem] md:shrink-0 md:flex-nowrap md:whitespace-nowrap"
           style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
           title="Ver y administrar las próximas fechas de restauración de Pre-producción"
         >
