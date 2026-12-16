@@ -8,6 +8,8 @@ import AsuetosModal from "@/components/AsuetosModal";
 import CalcHabilesModal from "@/components/CalcHabilesModal";
 import Modal from "@/components/Modal";
 import AvisosPushModal from "@/components/AvisosPushModal";
+import { instalacionActual } from "@/components/InstalarApp";
+import { APK_URL } from "@/lib/instalarApp";
 import { CambiarPasswordForm } from "@/components/CuentaPantallas";
 import { IndicadorActividad } from "@/components/Actividad";
 
@@ -50,6 +52,8 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   const [showAvisos, setShowAvisos] = useState(false);
   // Teléfono: las acciones secundarias van en un menú «⋯» para que la barra no desborde.
   const [menuMovil, setMenuMovil] = useState(false);
+  // Android en el navegador (no dentro del APK): el menú ofrece descargar la app (ver components/InstalarApp).
+  const [androidSinApp] = useState(() => instalacionActual() === "android");
 
   // Inicializa el tema desde localStorage/preferencia del sistema al montar.
   // localStorage solo existe en el cliente, por eso debe leerse en un efecto
@@ -194,6 +198,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
                   { icono: "🌴", texto: "Asuetos de Guatemala", accion: () => setShowAsuetos(true) },
                   { icono: THEME_META[theme].icon, texto: `Tema: ${THEME_META[theme].label}`, accion: cycleTheme, sigueAbierto: true },
                   { icono: "📲", texto: "Avisos", accion: () => setShowAvisos(true) },
+                  ...(androidSinApp ? [{ icono: "📥", texto: "Descargar la app (Android)", accion: () => { window.location.href = APK_URL; } }] : []),
                   { icono: "🔑", texto: "Cambiar contraseña", accion: () => setShowPassword(true) },
                   { icono: "⎋", texto: "Salir", accion: () => logout() },
                 ].map((o) => (

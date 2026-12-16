@@ -40,6 +40,16 @@ const nextConfig: NextConfig = {
         source: "/.well-known/assetlinks.json",
         headers: [{ key: "Content-Type", value: "application/json" }],
       },
+      // El APK (botón «Descargar la app» en Android): con su tipo, Android lo ofrece para instalar al abrirlo; sin caché larga,
+      // para que al reemplazarlo por una versión nueva se baje la nueva.
+      {
+        source: "/descargas/pmo-control-tower.apk",
+        headers: [
+          { key: "Content-Type", value: "application/vnd.android.package-archive" },
+          { key: "Content-Disposition", value: "attachment; filename=\"PMO-Control-Tower.apk\"" },
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+        ],
+      },
     ];
   },
   // Bot de Google Chat: la foto de la Status Card usa Chrome de @sparticuz/chromium en Vercel. Su binario (bin/*.br) se

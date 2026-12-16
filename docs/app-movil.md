@@ -19,7 +19,9 @@ Ninguna de las dos copia la app al teléfono: lo que se ve es siempre lo último
 | `public/offline.html` | Lo que se ve sin internet. |
 | `src/components/RegistrarServiceWorker.tsx` | Registra `sw.js`, solo en producción (en `next dev` no). |
 | `public/.well-known/assetlinks.json` | Prueba ante Android de que el APK `com.c807.pmo` es del dueño del sitio: sin él, el APK muestra la barra de URL. |
-| `next.config.ts` → `headers()` | `sw.js` sin caché (cada deploy entrega el nuevo) y `assetlinks.json` como JSON. |
+| `next.config.ts` → `headers()` | `sw.js` sin caché (cada deploy entrega el nuevo), `assetlinks.json` como JSON y el APK con su tipo de Android. |
+| `public/descargas/pmo-control-tower.apk` | El APK firmado, para descargarlo desde la web (público, sin sesión: solo abre la web, no lleva secretos). |
+| `src/components/InstalarApp.tsx` + `src/lib/instalarApp.ts` | Aviso «Instala la app» arriba de cada página en el teléfono: Android → botón para descargar el APK (también en el menú ⋯); iPhone → pasos para instalarla desde Safari. Dentro de la app no sale. |
 
 ## Reglas
 
@@ -28,6 +30,8 @@ Ninguna de las dos copia la app al teléfono: lo que se ve es siempre lo último
 - Si cambias la llave de firma del APK (o se publica en Google Play con su firma), actualiza la huella en
   `assetlinks.json`.
 - Nombre, ícono o colores nuevos en `manifest.ts` → hay que generar y repartir un APK nuevo (ver `../pmo-android/LEEME.md`).
+  Para repartirlo: reemplaza `public/descargas/pmo-control-tower.apk` por el nuevo (mismo nombre) y sube a main; si
+  cambia de tamaño, actualiza el «1.4 MB» del botón en `InstalarApp.tsx`.
 - Login con Google: funciona en el APK porque corre en Chrome (Google bloquea su login en WebViews genéricos;
   por eso se eligió TWA y no un WebView o Capacitor).
 

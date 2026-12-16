@@ -12,7 +12,7 @@ import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AvisoAlSalir, BarraProgreso } from "@/components/Actividad";
-import InstalarIphone from "@/components/InstalarIphone";
+import InstalarApp from "@/components/InstalarApp";
 import { Loader } from "@/components/ui";
 
 function FullScreen({ children }: { children: ReactNode }) {
@@ -131,7 +131,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           className={`px-4 py-4 md:px-8 md:py-7 print:p-0 ${refrescando ? "actualizando" : ""}`}
           aria-busy={refrescando || undefined}
         >
-          <InstalarIphone />
+          <InstalarApp />
           {allowed && <AlcanceBanner />}
           {allowed ? (
             <ErrorBoundary key={pathname}>{children}</ErrorBoundary>

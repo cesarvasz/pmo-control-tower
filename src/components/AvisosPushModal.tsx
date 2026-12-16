@@ -7,8 +7,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Modal from "@/components/Modal";
 import { authedFetch } from "@/lib/api";
-import { navegadorActual, PasosInstalarIphone } from "@/components/InstalarIphone";
-import { esIos } from "@/lib/instalarIphone";
+import { navegadorActual, PasosInstalarIphone } from "@/components/InstalarApp";
+import { esIos } from "@/lib/instalarApp";
 
 type Estado = "revisando" | "no-soportado" | "sin-configurar" | "bloqueado" | "apagado" | "encendido";
 
