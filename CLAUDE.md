@@ -26,4 +26,3 @@ Todo lo del proyecto (stack, arquitectura, patrones, dominio, git) está en `AGE
 
 - Skill `/status-pdf` (en `../.claude/skills/status-pdf`): reporte ejecutivo por proyecto en PDF; su spec está en `../.claude/statusPDF/pmo-status-ejecutivo.md` y la paleta en `src/lib/reportTheme.ts`.
 - Los `.gs` de `apps-script/` no se despliegan desde aquí: se pegan en script.google.com. Si cambias uno, avisa al usuario y actualiza su README.
-- Pendiente conocido: `CRON_SECRET` aún no está configurado en Vercel.

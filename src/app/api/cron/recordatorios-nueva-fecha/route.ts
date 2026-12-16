@@ -3,20 +3,19 @@
 // Date que siguen esperando la aprobación del Sponsor; a cada aprobador le llega otra vez la tarjeta por Google Chat. Ver
 // features/tableros/datos/nueva-fecha.ts. El aviso de la Reunión Diaria tiene su propio cron (7:30): /api/cron/aviso-reunion-diaria.
 //
-// Protegido con CRON_SECRET (misma convención que /api/cron/weekly-snapshot): si la variable existe se exige
-// "Authorization: Bearer $CRON_SECRET"; sin ella se deja pasar para probarlo en local.
+// Protegido con CRON_SECRET: solo pasa la llamada de Vercel Cron; en producción, sin la variable se rechaza todo. Ver
+// lib/cronAuth.ts.
 
 import { NextResponse } from "next/server";
+import { rechazoDeCron } from "@/lib/cronAuth";
 import { recordarPendientes } from "@/features/tableros/datos/nueva-fecha";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  }
+  const rechazo = rechazoDeCron(request, "recordatorios-nueva-fecha");
+  if (rechazo) return rechazo;
   try {
     return NextResponse.json(await recordarPendientes());
   } catch (err) {

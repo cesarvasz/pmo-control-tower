@@ -4,11 +4,11 @@
 // puede llamar a mano (en local: GET http://localhost:3000/api/cron/monday-sync).
 //   ?board=<id>&tipo=<ini|req|rh|est|proj>  → copia solo ese board.
 //
-// Protegido con CRON_SECRET (misma convención que /api/cron/weekly-snapshot): si la
-// variable existe se exige "Authorization: Bearer $CRON_SECRET"; sin ella se deja pasar
-// para poder probarlo en local.
+// Protegido con CRON_SECRET: solo pasa la llamada de Vercel Cron; en producción, sin la variable se rechaza todo. Ver
+// lib/cronAuth.ts.
 
 import { NextResponse } from "next/server";
+import { rechazoDeCron } from "@/lib/cronAuth";
 import { sincronizarBoard, sincronizarTodo } from "@/lib/mondayMirrorSync";
 import type { TipoBoard } from "@/lib/mondayMirror";
 
@@ -18,10 +18,8 @@ export const maxDuration = 60;
 const TIPOS: TipoBoard[] = ["ini", "req", "rh", "est", "proj"];
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  }
+  const rechazo = rechazoDeCron(request, "monday-sync");
+  if (rechazo) return rechazo;
 
   const url = new URL(request.url);
   const board = url.searchParams.get("board");

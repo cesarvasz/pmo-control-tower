@@ -7,10 +7,11 @@
 // La corrida completa (~4 min de trabajo) queda lista en unas 6–7 llamadas. Ver
 // docs/tableros/diseno.md §11.
 //
-// Protegido con CRON_SECRET (misma convención que /api/cron/weekly-snapshot): si la variable existe
-// se exige "Authorization: Bearer $CRON_SECRET"; sin ella se deja pasar para probarlo en local.
+// Protegido con CRON_SECRET: solo pasa la llamada de Vercel Cron; en producción, sin la variable se rechaza todo. Ver
+// lib/cronAuth.ts.
 
 import { NextResponse } from "next/server";
+import { rechazoDeCron } from "@/lib/cronAuth";
 import { tickSincronizacion } from "@/features/tableros/datos/sincronizar";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +23,8 @@ const PRESUPUESTO_MS = 35_000;
 const CADA_MIN = 60;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  }
+  const rechazo = rechazoDeCron(request, "tableros-sync");
+  if (rechazo) return rechazo;
   try {
     const r = await tickSincronizacion({ origen: process.env.VERCEL ? "nube" : "programada", cadaMin: CADA_MIN, presupuestoMs: PRESUPUESTO_MS });
     return NextResponse.json(r);

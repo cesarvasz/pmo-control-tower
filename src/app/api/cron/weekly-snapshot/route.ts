@@ -6,13 +6,11 @@
 // números que las tarjetas de Control Tower, ver lib/weeklySnapshot.ts) y
 // los guarda como un snapshot semanal en Supabase para el histórico.
 //
-// Protegido con CRON_SECRET (convención de Vercel Cron: si la variable de
-// entorno existe, Vercel manda "Authorization: Bearer $CRON_SECRET" en cada
-// disparo — cualquier otra llamada sin ese header se rechaza). Si la variable
-// no está configurada, se deja pasar (para poder probarlo en local sin
-// secretos) — hay que configurarla en Vercel antes de ir a producción.
+// Protegido con CRON_SECRET: solo pasa la llamada de Vercel Cron; en producción, sin la variable se rechaza todo. Ver
+// lib/cronAuth.ts.
 
 import { NextResponse } from "next/server";
+import { rechazoDeCron } from "@/lib/cronAuth";
 import { fetchDashboardRaw } from "@/lib/monday";
 import { listNpsRecords } from "@/lib/surveys";
 import { getReqBaselines, getProjItemBaselines, getAttributions, getMetodologiaCalifs, getAtrasoDetalles, getBoardAlcances, getOnHold, saveWeeklySnapshot } from "@/lib/store";
@@ -27,13 +25,8 @@ import { mondayOfWeek, ymd } from "@/lib/business";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret) {
-    const auth = request.headers.get("authorization");
-    if (auth !== `Bearer ${secret}`) {
-      return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-    }
-  }
+  const rechazo = rechazoDeCron(request, "weekly-snapshot");
+  if (rechazo) return rechazo;
 
   try {
     const [raw, baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, roi, clonacion] = await Promise.all([

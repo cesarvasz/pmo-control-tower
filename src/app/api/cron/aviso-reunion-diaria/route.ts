@@ -3,20 +3,19 @@
 // la Reunión Diaria (fase 5 de la app móvil; ver lib/avisoReunion.ts). Antes iba en el cron de las 9:00 de los
 // recordatorios de New Limit Date; se separó para que llegue antes de la reunión.
 //
-// Protegido con CRON_SECRET (misma convención que los otros crons): si la variable existe se exige
-// "Authorization: Bearer $CRON_SECRET"; sin ella se deja pasar para probarlo en local.
+// Protegido con CRON_SECRET: solo pasa la llamada de Vercel Cron; en producción, sin la variable se rechaza todo. Ver
+// lib/cronAuth.ts.
 
 import { NextResponse } from "next/server";
+import { rechazoDeCron } from "@/lib/cronAuth";
 import { avisarTurnoReunion } from "@/lib/avisoReunion";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get("authorization") !== `Bearer ${secret}`) {
-    return NextResponse.json({ error: "No autenticado" }, { status: 401 });
-  }
+  const rechazo = rechazoDeCron(request, "aviso-reunion-diaria");
+  if (rechazo) return rechazo;
   try {
     return NextResponse.json(await avisarTurnoReunion());
   } catch (err) {
