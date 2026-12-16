@@ -88,7 +88,7 @@ export default function IniciativaModal({ tableroId, iniId, onCerrar }: { tabler
         {!data && !error && <div className="text-[0.82rem] text-[var(--text-muted)]">Cargando la iniciativa…</div>}
         {data && e && calc && entorno && (
           <>
-            <div className="flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }} role="tablist" aria-label="Secciones de la iniciativa">
+            <div className="barra-pestanas flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }} role="tablist" aria-label="Secciones de la iniciativa">
               {pestanas.map(([v, t]) => (
                 <button key={v} type="button" role="tab" aria-selected={pestana === v} onClick={() => setPestana(v)}
                   className="rounded-md px-3 py-1 text-[0.8rem] font-bold"

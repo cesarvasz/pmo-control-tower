@@ -118,7 +118,7 @@ function Portafolio({ data, dataTodo, enPausa }: { data: DashboardData; dataTodo
       <div className="mb-5 flex flex-wrap items-end gap-3.5">
         <div className="flex flex-col gap-1.5">
           <span className="text-[0.7rem] font-medium uppercase tracking-wide text-[var(--text-muted)]">Tipo</span>
-          <div role="group" aria-label="Filtrar por tipo" className="inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
+          <div role="group" aria-label="Filtrar por tipo" className="barra-pestanas inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
             {FILTROS_TIPO.map(([v, label]) => (
               <button key={v} type="button" onClick={() => setFiltros((f) => ({ ...f, tipo: v }))} aria-pressed={filtros.tipo === v}
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"

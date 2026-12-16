@@ -148,7 +148,7 @@ export default function RoiPage() {
       </SectionHeader>
 
       {/* Pestañas */}
-      <div className="mb-5 mt-4 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
+      <div className="barra-pestanas mb-5 mt-4 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
         {([
           ["tramites", "003"],
           ["clonacion", "Tiempo 0"],

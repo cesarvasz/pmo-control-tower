@@ -109,7 +109,7 @@ export default function TablaDetalleImplementacion({ rows, metas }: { rows: Impl
           style={{ background: "var(--bg-surface)", borderColor: "var(--border)", color: "var(--text-primary)" }} />
         {hayMetas && (
           <>
-            <div role="group" aria-label="Filtrar por cumplimiento del CM1" className="inline-flex rounded-lg border p-0.5"
+            <div role="group" aria-label="Filtrar por cumplimiento del CM1" className="barra-pestanas inline-flex rounded-lg border p-0.5"
               style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
               {FILTROS.map(([v, label]) => (
                 <button key={v} type="button" onClick={() => elegirFiltro(v)} aria-pressed={filtroActivo === v}

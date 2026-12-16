@@ -165,8 +165,9 @@ export default function TimelineMeses({
         )}
       </div>
 
-      <div className="overflow-x-auto px-4" style={{ paddingTop: pegado ? 6 : 12, paddingBottom: pegado ? 6 : 12 }}>
-        <div className="min-w-max select-none">
+      {/* meses-tira (globals.css): en teléfono los meses se reparten el ancho de la pantalla (sin scroll lateral). */}
+      <div className="meses-tira overflow-x-auto px-4" style={{ paddingTop: pegado ? 6 : 12, paddingBottom: pegado ? 6 : 12 }}>
+        <div className="meses-tira__lienzo min-w-max select-none">
           {/* Banda de años */}
           <div className="mb-1 flex gap-px">
             {anios.map((a) => (
@@ -174,8 +175,8 @@ export default function TimelineMeses({
                 key={a.anio}
                 onClick={() => onChange(orden.slice(a.desde, a.desde + a.n).map((m) => m.value))}
                 title={`Seleccionar todo ${a.anio}`}
-                className="cursor-pointer rounded-t-md px-1 py-0.5 text-center text-[0.68rem] font-bold tracking-wide transition-colors hover:bg-[var(--bg-accent-soft)]"
-                style={{ width: a.n * 54, background: "var(--bg-hover)", color: "var(--text-secondary)" }}
+                className="meses-tira__anio cursor-pointer rounded-t-md px-1 py-0.5 text-center text-[0.68rem] font-bold tracking-wide transition-colors hover:bg-[var(--bg-accent-soft)]"
+                style={{ width: a.n * 54, ["--meses" as string]: a.n, background: "var(--bg-hover)", color: "var(--text-secondary)" }}
               >
                 {a.anio}
               </div>
@@ -204,7 +205,7 @@ export default function TimelineMeses({
                     if (arrastrando.current && a) marcar({ ...a, hasta: i });
                   }}
                   title={`${m.label} · ${m.count.toLocaleString("es-GT")} Files`}
-                  className="flex cursor-pointer flex-col justify-end transition-colors"
+                  className="meses-tira__mes flex cursor-pointer flex-col justify-end transition-colors"
                   style={{
                     width: 54, height: pegado ? 34 : 52,
                     background: on ? "var(--bg-accent-soft)" : "var(--bg-hover)",

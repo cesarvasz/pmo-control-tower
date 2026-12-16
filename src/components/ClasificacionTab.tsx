@@ -139,7 +139,7 @@ export default function ClasificacionTab({ data }: { data: DashboardData }) {
 
         <div className="flex flex-col gap-1.5">
           <span className="text-[0.7rem] font-medium uppercase tracking-wide text-[var(--text-muted)]">Situación</span>
-          <div role="group" aria-label="Filtrar por situación" className="inline-flex rounded-lg border p-0.5"
+          <div role="group" aria-label="Filtrar por situación" className="barra-pestanas inline-flex rounded-lg border p-0.5"
             style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
             {FILTROS_SITUACION.map(([v, label]) => (
               <button key={v} type="button" onClick={() => setSituacion(v)} aria-pressed={situacion === v}

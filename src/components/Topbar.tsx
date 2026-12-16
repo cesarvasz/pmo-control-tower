@@ -46,6 +46,8 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   const [showAsuetos, setShowAsuetos] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Teléfono: las acciones secundarias van en un menú «⋯» para que la barra no desborde.
+  const [menuMovil, setMenuMovil] = useState(false);
 
   // Inicializa el tema desde localStorage/preferencia del sistema al montar.
   // localStorage solo existe en el cliente, por eso debe leerse en un efecto
@@ -76,10 +78,10 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
 
   return (
     <header
-      className="sticky top-0 z-50 flex items-center justify-between border-b bg-[var(--bg-surface)] px-4 py-4 transition-colors md:px-8"
+      className="sticky top-0 z-50 flex items-center justify-between gap-2 border-b bg-[var(--bg-surface)] px-3 py-2.5 transition-colors md:px-8 md:py-4"
       style={{ borderColor: "var(--border)" }}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         {/* Hamburger — solo móvil */}
         <button
           onClick={onMenuClick}
@@ -89,15 +91,15 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
         >
           ☰
         </button>
-        <div>
-          <div className="text-[1.05rem] font-semibold text-[var(--text-primary)] md:text-[1.15rem]">
+        <div className="min-w-0">
+          <div className="truncate text-[1rem] font-semibold text-[var(--text-primary)] md:text-[1.15rem]">
             {meta.title}
           </div>
           <div className="hidden text-[0.78rem] text-[var(--text-muted)] sm:block">{meta.subtitle}</div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 text-[0.8rem] text-[var(--text-muted)] md:gap-3">
+      <div className="flex flex-shrink-0 items-center gap-2 text-[0.8rem] text-[var(--text-muted)] md:gap-3">
         {/* «Guardando… → ✓ Guardado / ✕ No se guardó» y «Cargando…» de toda la app (lib/actividad.ts). */}
         <IndicadorActividad />
         {lastUpdate && (
@@ -109,7 +111,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
         <button
           onClick={() => setShowCalc(true)}
           title="Calculadora de días hábiles"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          className="hidden h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] md:flex"
           style={{ borderColor: "var(--border)" }}
         >
           🧮
@@ -117,7 +119,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
         <button
           onClick={() => setShowAsuetos(true)}
           title="Asuetos oficiales de Guatemala 2026"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          className="hidden h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] md:flex"
           style={{ borderColor: "var(--border)" }}
         >
           🌴
@@ -125,7 +127,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
         <button
           onClick={cycleTheme}
           title={`Tema: ${THEME_META[theme].label} · clic para cambiar`}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          className="hidden h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] md:flex"
           style={{ borderColor: "var(--border)" }}
         >
           {THEME_META[theme].icon}
@@ -133,25 +135,71 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
         <button
           onClick={() => window.location.reload()}
           title="Recarga la página completa (igual que F5)"
-          className="rounded-md bg-[var(--accent)] px-3.5 py-1.5 text-[0.8rem] text-white transition-colors hover:bg-[var(--accent-hover)]"
+          aria-label="Actualizar"
+          className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-[0.9rem] text-white transition-colors hover:bg-[var(--accent-hover)] md:h-auto md:w-auto md:rounded-md md:px-3.5 md:py-1.5 md:text-[0.8rem]"
         >
-          ↻ Actualizar
+          ↻<span className="hidden md:inline">&nbsp;Actualizar</span>
         </button>
         <button
           onClick={() => setShowPassword(true)}
           title="Cambiar contraseña"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+          className="hidden h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] md:flex"
           style={{ borderColor: "var(--border)" }}
         >
           🔑
         </button>
         <button
           onClick={() => logout()}
-          className="rounded-md border px-3 py-1.5 text-[0.8rem] text-[var(--text-secondary)] transition-colors hover:border-[#ef4444] hover:text-[#ef4444]"
+          className="hidden rounded-md border px-3 py-1.5 text-[0.8rem] text-[var(--text-secondary)] transition-colors hover:border-[#ef4444] hover:text-[#ef4444] md:block"
           style={{ borderColor: "var(--border)" }}
         >
           Salir
         </button>
+        {/* Teléfono: menú con las acciones secundarias. */}
+        <div className="relative md:hidden">
+          <button
+            onClick={() => setMenuMovil((v) => !v)}
+            aria-label="Más opciones"
+            aria-expanded={menuMovil}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[1.1rem] leading-none text-[var(--text-secondary)]"
+            style={{ borderColor: "var(--border)" }}
+          >
+            ⋯
+          </button>
+          {menuMovil && (
+            <>
+              <div className="fixed inset-0 z-[60]" onClick={() => setMenuMovil(false)} />
+              <div
+                role="menu"
+                className="absolute right-0 top-10 z-[61] w-60 overflow-hidden rounded-xl border py-1 shadow-2xl"
+                style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+              >
+                {user?.email && (
+                  <div className="truncate border-b px-3.5 py-2 text-[0.75rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>
+                    {user.email}
+                  </div>
+                )}
+                {[
+                  { icono: "🧮", texto: "Calculadora de días hábiles", accion: () => setShowCalc(true) },
+                  { icono: "🌴", texto: "Asuetos de Guatemala", accion: () => setShowAsuetos(true) },
+                  { icono: THEME_META[theme].icon, texto: `Tema: ${THEME_META[theme].label}`, accion: cycleTheme, sigueAbierto: true },
+                  { icono: "🔑", texto: "Cambiar contraseña", accion: () => setShowPassword(true) },
+                  { icono: "⎋", texto: "Salir", accion: () => logout() },
+                ].map((o) => (
+                  <button
+                    key={o.texto}
+                    role="menuitem"
+                    onClick={() => { o.accion(); if (!o.sigueAbierto) setMenuMovil(false); }}
+                    className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-[0.85rem] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <span className="w-5 text-center">{o.icono}</span>
+                    {o.texto}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       {showAsuetos && <AsuetosModal onClose={() => setShowAsuetos(false)} />}

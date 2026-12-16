@@ -385,12 +385,13 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           y la tabla de KPI: EVM, Beneficio, Calidad de Entregas, Cumplimiento de
           Entrega, NPS. VPA Actions (fuera del KPI) queda al final. ── */}
       <div className="mb-4">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-4">
+        {/* Teléfono: de 2 en 2 y más compactas (antes una por fila, ~170 px de alto cada una). */}
+        <div className="grid grid-cols-2 gap-2.5 md:grid-cols-[repeat(auto-fit,minmax(210px,1fr))] md:gap-4">
 
           {/* EVM */}
-          <div className="flex flex-col justify-center rounded-xl border-2 p-5 text-center" style={{ background: "var(--bg-surface)", borderColor: hColor }}>
-            <div className="mb-2 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">EVM · PMO</div>
-            <div className="text-5xl font-extrabold leading-none" style={{ color: hColor }}>
+          <div className="flex flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5" style={{ background: "var(--bg-surface)", borderColor: hColor }}>
+            <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">EVM · PMO</div>
+            <div className="text-[2rem] font-extrabold leading-none md:text-5xl" style={{ color: hColor }}>
               {vemPct !== null ? `${vemPct}%` : "—"}
             </div>
             <div className="mt-2 flex justify-center">
@@ -410,9 +411,9 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           </div>
 
           {/* Costo & Beneficio — REQ + Proyectos */}
-          <div className="flex flex-col justify-center rounded-xl border-2 p-5 text-center" style={{ background: "var(--bg-surface)", borderColor: hardOnly ? "var(--ok)" : "var(--accent)" }}>
-            <div className="mb-2 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Costo &amp; Beneficio</div>
-            <div className="text-[2rem] font-extrabold leading-none" style={{ color: "var(--ok)" }} title="Beneficio de la etapa Aprobación VPB">{fmtMoney(colAprobacionBenefit)}</div>
+          <div className="flex flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5" style={{ background: "var(--bg-surface)", borderColor: hardOnly ? "var(--ok)" : "var(--accent)" }}>
+            <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">Costo &amp; Beneficio</div>
+            <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: "var(--ok)" }} title="Beneficio de la etapa Aprobación VPB">{fmtMoney(colAprobacionBenefit)}</div>
             <div className="mt-1 text-[0.78rem] font-semibold text-[var(--text-muted)]">
               Costo <span style={{ color: "var(--info)" }}>{fmtMoney(totalCost)}</span>
             </div>
@@ -449,10 +450,10 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           <div
             onClick={() => setShowReprocesoDetail(true)}
             title="% real: solo cuenta unidades con selección ya hecha en el dropdown de Reproceso. 'Sin reproceso' = limpia; cualquier otra selección (incluido PM) = con reproceso. Sin selección se ignora. Click para ver detalle."
-            className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-5 text-center transition-transform hover:-translate-y-0.5" style={{ background: "var(--bg-surface)", borderColor: mainRepColor }}
+            className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5 transition-transform hover:-translate-y-0.5" style={{ background: "var(--bg-surface)", borderColor: mainRepColor }}
           >
-            <div className="mb-2 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Calidad de Entregas</div>
-            <div className="text-5xl font-extrabold leading-none" style={{ color: mainRepColor }}>
+            <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">Calidad de Entregas</div>
+            <div className="text-[2rem] font-extrabold leading-none md:text-5xl" style={{ color: mainRepColor }}>
               {mainReprocesoPct !== null ? `${mainReprocesoPct}%` : "—"}
             </div>
             <div className="mt-2 text-[0.8rem] font-bold uppercase tracking-wide" style={{ color: mainRepColor }}>de calidad</div>
@@ -467,10 +468,10 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           <div
             onClick={() => setShowEntregaDetail(true)}
             title="% real: cuenta TODO PML/hito atrasado, sin importar el responsable asignado (a diferencia de Players/KPI, que sí excusan por responsable). Click para ver detalle."
-            className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-5 text-center transition-transform hover:-translate-y-0.5" style={{ background: "var(--bg-surface)", borderColor: entColor }}
+            className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5 transition-transform hover:-translate-y-0.5" style={{ background: "var(--bg-surface)", borderColor: entColor }}
           >
-            <div className="mb-2 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Cumplimiento de Entrega</div>
-            <div className="text-5xl font-extrabold leading-none" style={{ color: entColor }}>
+            <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">Cumplimiento de Entrega</div>
+            <div className="text-[2rem] font-extrabold leading-none md:text-5xl" style={{ color: entColor }}>
               {entPct !== null ? `${entPct}%` : "—"}
             </div>
             <div className="mt-2 text-[0.8rem] font-bold uppercase tracking-wide" style={{ color: entColor }}>A tiempo</div>
@@ -489,11 +490,11 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
               <div
                 onClick={() => setShowNps(true)}
                 title="Ver detalle NPS"
-                className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-5 text-center transition-transform hover:-translate-y-0.5"
+                className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5 transition-transform hover:-translate-y-0.5"
                 style={{ background: "var(--bg-surface)", borderColor: npsColor }}
               >
-                <div className="mb-2 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">NPS</div>
-                <div className="text-5xl font-extrabold leading-none" style={{ color: npsColor }}>
+                <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">NPS</div>
+                <div className="text-[2rem] font-extrabold leading-none md:text-5xl" style={{ color: npsColor }}>
                   {nps.nps !== null ? nps.nps : "—"}
                 </div>
                 <div className="mt-2 text-[0.8rem] font-bold uppercase tracking-wide" style={{ color: npsColor }}>
@@ -512,11 +513,11 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           <div
             onClick={() => setShowValueGate(true)}
             title="Ver acciones del VPA"
-            className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-5 text-center transition-transform hover:-translate-y-0.5"
+            className="flex cursor-pointer flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5 transition-transform hover:-translate-y-0.5"
             style={{ background: "var(--bg-surface)", borderColor: "#8b5cf6" }}
           >
-            <div className="mb-2 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">VPA Actions</div>
-            <div className="text-5xl font-extrabold leading-none" style={{ color: "#8b5cf6" }}>{vpaPending.length}</div>
+            <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">VPA Actions</div>
+            <div className="text-[2rem] font-extrabold leading-none md:text-5xl" style={{ color: "#8b5cf6" }}>{vpaPending.length}</div>
             <div className="mt-2 text-[0.8rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">Pendientes</div>
             <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 pt-3 text-[0.78rem] font-semibold">
               <span style={{ color: "#10b981" }}>✓ {vgEnTiempo} En Tiempo</span>
@@ -557,11 +558,12 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
               );
             })()}
           </div>
-          <div className="flex border-t" style={{ borderColor: "var(--border)" }}>
+          {/* Teléfono: las tres fases apiladas (lado a lado los IDs se partían en dos líneas). */}
+          <div className="flex flex-col border-t md:flex-row" style={{ borderColor: "var(--border)" }}>
             <ValueGateColumn label="Valuación" rows={valueGateRows("valuacion", visibleProjBoards, boardPhase125, req, reqPhase125)} onSelect={setVgPendingRow} />
-            <div className="w-px flex-shrink-0" style={{ background: "var(--border)" }} />
+            <div className="h-px flex-shrink-0 md:h-auto md:w-px" style={{ background: "var(--border)" }} />
             <ValueGateColumn label="Aprobación" rows={valueGateRows("aprobacion", visibleProjBoards, boardPhase125, req, reqPhase125)} onSelect={setVgPendingRow} />
-            <div className="w-px flex-shrink-0" style={{ background: "var(--border)" }} />
+            <div className="h-px flex-shrink-0 md:h-auto md:w-px" style={{ background: "var(--border)" }} />
             <ValueGateColumn label="Confirmación" rows={valueGateRows("revision", visibleProjBoards, boardPhase125, req, reqPhase125)} onSelect={setVgPendingRow} />
           </div>
         </div>
@@ -956,7 +958,11 @@ function PMPortfolioCard({
       })()}
       {/* Fila 1: Iniciativas y una columna por PM A, B y C («Sin clasificar» solo si hay). Junto al nombre de cada una va
           solo su nota EVM (el número, con el color de su estado; el estado completo va en el tooltip). */}
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${resumenClases.length + 1}, minmax(0, auto))` }}>
+      {/* Teléfono: 2 columnas (con 4 o 5 los IDs se cortaban); desde md, una columna por clase. */}
+      <div
+        className="grid grid-cols-2 md:grid-cols-[var(--cols-clases)]"
+        style={{ ["--cols-clases" as string]: `repeat(${resumenClases.length + 1}, minmax(0, auto))` }}
+      >
         <Section
           label={`Iniciativas (${iniHealth.total})`}
           has={true}

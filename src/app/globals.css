@@ -562,3 +562,155 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
   font-size: 0.75rem; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
 }
 @media (prefers-reduced-motion: reduce) { .barra-cpm__relleno { transition: none; } }
+
+/* ── Tablas en teléfono (< 768 px) ─────────────────────────────────────────
+   Cada fila se vuelve una tarjeta con «encabezado: valor» por celda: sin scroll horizontal.
+   El etiquetado (data-label + clase .tabla-movil) lo hace components/TablasMoviles.tsx.
+   Para dejar una tabla como está: data-movil="fija" en ella o en un contenedor. */
+@media (max-width: 767px) {
+  table.tabla-movil {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    border: 0 !important;
+  }
+  table.tabla-movil > thead,
+  table.tabla-movil .tabla-movil__encabezado { display: none !important; }
+  table.tabla-movil > tbody,
+  table.tabla-movil > tfoot { display: block; width: 100%; }
+  table.tabla-movil > tbody > tr,
+  table.tabla-movil > tfoot > tr {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 10px;
+    padding: 6px 12px;
+    /* Tinte y borde sacados del color del texto: sirven sobre fondo oscuro (la app) y claro (la hoja de la
+       Reunión Diaria, el tema claro), en vez de un fondo fijo que dejaba texto oscuro sobre oscuro. */
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+  }
+  table.tabla-movil > tbody > tr > td,
+  table.tabla-movil > tbody > tr > th,
+  table.tabla-movil > tfoot > tr > td,
+  table.tabla-movil > tfoot > tr > th {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 7px 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent) !important;
+    position: static !important;
+    background: transparent !important;
+    white-space: normal !important;
+    text-align: right !important;
+    overflow-wrap: anywhere;
+  }
+  table.tabla-movil > tbody > tr > :last-child,
+  table.tabla-movil > tfoot > tr > :last-child { border-bottom: 0 !important; }
+  table.tabla-movil td[data-label]::before,
+  table.tabla-movil th[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 42%;
+    color: currentColor;
+    opacity: 0.6;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-align: left;
+  }
+  /* La celda título (nombre / ID; la elige TablasMoviles, saltando el «#») encabeza la tarjeta, sin etiqueta. */
+  table.tabla-movil > tbody > tr > .tabla-movil__titulo {
+    order: -1;
+    justify-content: flex-start;
+    text-align: left !important;
+    font-weight: 600;
+  }
+  table.tabla-movil > tbody > tr > .tabla-movil__titulo::before { display: none; }
+  /* Celdas sin encabezado (botones de acción, íconos): ocupan la fila completa. */
+  table.tabla-movil td[data-label=""],
+  table.tabla-movil th[data-label=""] { justify-content: flex-end; }
+  table.tabla-movil td[data-label=""]::before,
+  table.tabla-movil th[data-label=""]::before { display: none; }
+  /* Fila de grupo o de «Sin resultados»: un título, sin caja de tarjeta. */
+  table.tabla-movil tr.tabla-movil__grupo {
+    padding: 4px 2px;
+    border: 0;
+    background: transparent;
+  }
+  table.tabla-movil tr.tabla-movil__grupo > td { justify-content: flex-start; text-align: left !important; }
+  table.tabla-movil tr.tabla-movil__grupo > td::before { display: none; }
+  /* Lo que envolvía a la tabla para desplazarla de lado ya no hace falta. */
+  :has(> table.tabla-movil) { overflow-x: visible !important; }
+}
+
+/* ── Teléfono: pastillas y botones redondeados en una sola línea ──────────
+   Una pastilla («✕ Off Track · 37%», «↺ Costo Inicial»…) apretada en una fila se partía en 3–4 renglones y
+   quedaba como un botón altísimo. En su lugar no se parte y es la fila la que debe acomodarse (flex-wrap). */
+@media (max-width: 767px) {
+  button.rounded-full,
+  span.rounded-full,
+  a.rounded-full { white-space: nowrap; }
+}
+
+/* Número grande de StatCard / SplitStatCard (components/ui.tsx): tamaño por prop; en teléfono, ~70 %. */
+.stat-valor { font-size: var(--stat-size, 2.2rem); }
+@media (max-width: 767px) {
+  .stat-valor { font-size: calc(var(--stat-size, 2.2rem) * 0.7); }
+}
+
+/* ── Barras de pestañas / botones segmentados (.barra-pestanas) ────────────
+   En teléfono no caben en una fila: bajan a la siguiente en vez de cortarse a la derecha o partir el texto. */
+@media (max-width: 767px) {
+  .barra-pestanas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    width: auto;
+    max-width: 100%;
+  }
+  .barra-pestanas > * {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    padding: 6px 10px !important;
+    font-size: 0.78rem !important;
+  }
+}
+
+/* ── Gantt en teléfono (.gantt-movil: Desarrollo Timeliness y DevGanttChart) ──
+   Cada fila: nombre arriba y barra debajo a todo el ancho; la línea de tiempo se comprime al ancho de la
+   pantalla (sin scroll lateral) y en el eje se muestra un mes sí y otro no para que las etiquetas no se encimen. */
+@media (max-width: 767px) {
+  .gantt-movil { overflow-x: visible !important; }
+  .gantt-movil__lienzo { min-width: 0 !important; }
+  .gantt-movil__fila { flex-direction: column; align-items: stretch !important; }
+  .gantt-movil__etiqueta { width: auto !important; padding-bottom: 0 !important; }
+  .gantt-movil__fila > .relative { min-height: 28px; margin: 0 10px; }
+  .gantt-movil__tick--impar > span { display: none; }
+}
+
+/* ── Tira de meses (.meses-tira: filtro de periodo de Trámites/ROI) en teléfono ──
+   Meses de 54 px fijos → se reparten el ancho; cada año ocupa lo proporcional a sus meses (--meses). */
+@media (max-width: 767px) {
+  .meses-tira { overflow-x: visible !important; padding-left: 10px !important; padding-right: 10px !important; }
+  .meses-tira__lienzo { min-width: 0 !important; }
+  .meses-tira__anio { width: auto !important; min-width: 0; flex: var(--meses, 1) 1 0; }
+  .meses-tira__mes { width: auto !important; min-width: 0; flex: 1 1 0; }
+  .meses-tira__mes > div:last-child { font-size: 0.58rem !important; }
+}
+
+/* Campos dentro de una tabla en teléfono (desplegables de usuario, responsable…): no más anchos que su tarjeta. */
+@media (max-width: 767px) {
+  table.tabla-movil td > *,
+  table.tabla-movil th > * { min-width: 0 !important; max-width: 100%; }
+  table.tabla-movil select,
+  table.tabla-movil input:not([type="checkbox"]):not([type="radio"]) {
+    min-width: 0 !important;
+    max-width: 56vw !important;
+  }
+}

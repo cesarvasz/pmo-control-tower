@@ -100,16 +100,17 @@ export default function DevGanttChart({ rows, now }: { rows: DevTimelineRow[]; n
   return (
     <div>
       <Legend />
-      <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
-        <div style={{ minWidth: chartMinWidth }}>
+      {/* gantt-movil (globals.css): en teléfono, nombre arriba y barra debajo, sin scroll lateral. */}
+      <div className="gantt-movil overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
+        <div className="gantt-movil__lienzo" style={{ minWidth: chartMinWidth }}>
           {/* Eje */}
-          <div className="flex items-end border-b" style={{ borderColor: "var(--border)" }}>
-            <div style={{ width: LABEL_W }} className="shrink-0 px-3 py-2 text-[0.65rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+          <div className="gantt-movil__fila flex items-end border-b" style={{ borderColor: "var(--border)" }}>
+            <div style={{ width: LABEL_W }} className="gantt-movil__etiqueta shrink-0 px-3 py-2 text-[0.65rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
               Hito
             </div>
             <div className="relative h-8 flex-1">
               {ticks.map((t, i) => (
-                <div key={i} className="absolute top-0 h-full" style={{ left: `${tickPct(t.date)}%` }}>
+                <div key={i} className={`gantt-movil__tick ${i % 2 ? "gantt-movil__tick--impar" : ""} absolute top-0 h-full`} style={{ left: `${tickPct(t.date)}%` }}>
                   <div className="h-full w-px" style={{ background: "var(--border)" }} />
                   <span className="absolute top-1 left-1 whitespace-nowrap text-[0.64rem] text-[var(--text-muted)]">{t.label}</span>
                 </div>
@@ -119,8 +120,8 @@ export default function DevGanttChart({ rows, now }: { rows: DevTimelineRow[]; n
 
           {/* Filas */}
           {geoms.map((g) => (
-            <div key={g.row.key} className="flex items-stretch border-b last:border-b-0" style={{ borderColor: "var(--border)" }}>
-              <div style={{ width: LABEL_W }} className="shrink-0 px-3 py-2">
+            <div key={g.row.key} className="gantt-movil__fila flex items-stretch border-b last:border-b-0" style={{ borderColor: "var(--border)" }}>
+              <div style={{ width: LABEL_W }} className="gantt-movil__etiqueta shrink-0 px-3 py-2">
                 <div className="truncate text-[0.76rem] font-semibold text-[var(--text-primary)]" title={g.row.hito}>{g.row.hito}</div>
                 {g.row.developer && <div className="truncate text-[0.65rem] text-[var(--text-muted)]">{g.row.developer}</div>}
               </div>

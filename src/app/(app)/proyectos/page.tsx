@@ -423,15 +423,17 @@ function BoardAccordion({ board, items, allBoardItems, ev, pv, ac, scope, spi, c
       {/* ── Board header ── */}
       <div
         onClick={onToggle}
-        className="flex cursor-pointer select-none items-center gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--bg-hover)]"
+        className="flex cursor-pointer select-none flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 transition-colors hover:bg-[var(--bg-hover)] md:flex-nowrap md:px-4 md:py-3.5"
         style={{ background: "var(--bg-surface)" }}
       >
+        {/* Teléfono: el nombre ocupa su propia línea y las pastillas/botones bajan a la siguiente (en una sola
+            fila se partían en 4–5 renglones y los botones quedaban cortados a la derecha). */}
         <span
           className="text-[0.72rem] text-[var(--text-muted)]"
           style={{ display: "inline-block", transition: "transform 0.15s", transform: open ? "rotate(90deg)" : undefined }}
         >▶</span>
-        <h2 className="flex-1 text-[0.95rem] font-bold text-[var(--text-primary)]">{board.name}</h2>
-        {board.pm && <span className="text-[0.75rem] text-[var(--text-secondary)]">PM: <strong>{board.pm}</strong></span>}
+        <h2 className="min-w-0 flex-1 basis-[calc(100%-2rem)] text-[0.95rem] font-bold text-[var(--text-primary)] md:basis-auto">{board.name}</h2>
+        {board.pm && <span className="whitespace-nowrap text-[0.75rem] text-[var(--text-secondary)]">PM: <strong>{board.pm}</strong></span>}
         {board.benefitType && (
           <span
             className="rounded-full px-2 py-0.5 text-[0.7rem] font-semibold"

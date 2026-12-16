@@ -295,7 +295,7 @@ export default function DesarrolloTimelinesPage() {
       </p>
 
       {/* Stats */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatCard value={devStats.total} label="Desarrollos" />
         <FuturoStatCard value={devStats.aFuturo} sinCpm={devStats.aFuturoSinCpm} />
         <SplitStatCard value={devStats.enCurso} label="En curso" enTiempo={devStats.enCursoEnTiempo} atrasado={devStats.enCursoAtrasado} />
@@ -320,7 +320,7 @@ export default function DesarrolloTimelinesPage() {
           ))}
         </div>
       </div>
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <TiempoStatCard label="Tiempo de Req Terminado" stat={timingStats.reqTerminado} />
         <TiempoStatCard label="Tiempo de Analisis tecnico" stat={timingStats.analisis} />
         <TiempoStatCard label="Tiempo de Entrega de desarrollo" stat={timingStats.entregaDev} />
@@ -343,16 +343,18 @@ export default function DesarrolloTimelinesPage() {
       {geoms.length === 0 || !domain ? (
         <EmptyRow msg="Sin hitos en desarrollo para los filtros seleccionados." />
       ) : (
-        <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
-          <div style={{ minWidth: chartMinWidth }}>
+        // gantt-movil (globals.css): en teléfono cada hito va con su nombre arriba y su barra debajo, a todo el ancho,
+        // y la línea de tiempo se comprime al ancho de la pantalla (sin scroll lateral).
+        <div className="gantt-movil overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
+          <div className="gantt-movil__lienzo" style={{ minWidth: chartMinWidth }}>
             {/* Eje */}
-            <div className="flex items-end border-b" style={{ borderColor: "var(--border)" }}>
-              <div style={{ width: LABEL_W }} className="shrink-0 px-3 py-2 text-[0.7rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
+            <div className="gantt-movil__fila flex items-end border-b" style={{ borderColor: "var(--border)" }}>
+              <div style={{ width: LABEL_W }} className="gantt-movil__etiqueta shrink-0 px-3 py-2 text-[0.7rem] font-bold uppercase tracking-wide text-[var(--text-muted)]">
                 Hito · Proyecto
               </div>
               <div className="relative h-9 flex-1">
                 {ticks.map((t, i) => (
-                  <div key={i} className="absolute top-0 h-full" style={{ left: `${tickPct(t.date)}%` }}>
+                  <div key={i} className={`gantt-movil__tick ${i % 2 ? "gantt-movil__tick--impar" : ""} absolute top-0 h-full`} style={{ left: `${tickPct(t.date)}%` }}>
                     <div className="h-full w-px" style={{ background: "var(--border)" }} />
                     <span className="absolute top-1 left-1 whitespace-nowrap text-[0.68rem] text-[var(--text-muted)]">{t.label}</span>
                   </div>
@@ -363,11 +365,11 @@ export default function DesarrolloTimelinesPage() {
             {/* Filas */}
             {geoms.map((g) => (
               <div key={g.row.key}
-                className="flex items-stretch border-b transition-colors last:border-b-0 hover:bg-[var(--bg-hover)]"
+                className="gantt-movil__fila flex items-stretch border-b transition-colors last:border-b-0 hover:bg-[var(--bg-hover)]"
                 style={{ borderColor: "var(--border)" }}
                 onMouseMove={(e) => setHover({ g, x: e.clientX, y: e.clientY })}
                 onMouseLeave={() => setHover(null)}>
-                <div style={{ width: LABEL_W }} className="shrink-0 px-3 py-2">
+                <div style={{ width: LABEL_W }} className="gantt-movil__etiqueta shrink-0 px-3 py-2">
                   <div className="truncate text-[0.8rem] font-semibold text-[var(--text-primary)]" title={g.row.hito}>{g.row.hito}</div>
                   <div className="truncate text-[0.68rem] text-[var(--text-muted)]" title={`${g.row.proyecto}${g.row.developer ? " · " + g.row.developer : ""}`}>
                     {g.row.proyecto}{g.row.developer && <> · <span className="text-[var(--text-secondary)]">{g.row.developer}</span></>}

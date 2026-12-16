@@ -4,6 +4,7 @@ import "./globals.css";
 import Providers from "@/components/Providers";
 import RegistrarServiceWorker from "@/components/RegistrarServiceWorker";
 import TooltipTactil from "@/components/TooltipTactil";
+import TablasMoviles from "@/components/TablasMoviles";
 
 // Inter solo para el "Status Ejecutivo" por proyecto (ver components/StatusReport.tsx
 // y lib/reportTheme.ts) — se expone como variable CSS, NO cambia la fuente global
@@ -40,6 +41,7 @@ export default function RootLayout({
         <Providers>{children}</Providers>
         <RegistrarServiceWorker />
         <TooltipTactil />
+        <TablasMoviles />
       </body>
     </html>
   );

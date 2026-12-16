@@ -100,7 +100,7 @@ export default function ElementoPanel({ tableroId, elemento, columnas, personas,
     <Modal open onClose={onCerrar} width={600} label={`Bitácora de ${elemento.nombre}`}>
       <div className="flex flex-col gap-4 p-5">
         <h2 className="text-base font-semibold text-[var(--text-primary)]">{elemento.nombre || "(sin nombre)"}</h2>
-        <div className="flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }} role="tablist">
+        <div className="barra-pestanas flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }} role="tablist">
           {pestanas.map(([v, t]) => (
             <button key={v} type="button" role="tab" aria-selected={pestana === v} onClick={() => setPestana(v)}
               className="rounded-md px-3 py-1 text-[0.8rem] font-bold"

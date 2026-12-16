@@ -81,19 +81,20 @@ export function StatCard({
   centered = false,
 }: StatCardProps) {
   const valueEl = (
-    <div style={{ fontSize: valueSize, fontWeight: 700, lineHeight: 1, color: color ?? "var(--card-value-total)" }}>
+    // .stat-valor: en teléfono el número se reduce (globals.css) para que la tarjeta no sea enorme.
+    <div className="stat-valor" style={{ ["--stat-size" as string]: valueSize, fontWeight: 700, lineHeight: 1, color: color ?? "var(--card-value-total)" }}>
       {value}
     </div>
   );
   const labelEl = (
-    <div className={`text-[0.75rem] uppercase tracking-wide text-[var(--text-secondary)] ${labelPosition === "top" ? "mb-1.5" : "mt-1.5"}`}>
+    <div className={`text-[0.68rem] uppercase tracking-wide text-[var(--text-secondary)] md:text-[0.75rem] ${labelPosition === "top" ? "mb-1.5" : "mt-1.5"}`}>
       {label}
     </div>
   );
   return (
     <div
       onClick={onClick}
-      className={`rounded-xl border p-[18px] text-center transition-transform ${centered ? "flex flex-col items-center justify-center" : ""} ${
+      className={`rounded-xl border p-3 text-center transition-transform md:p-[18px] ${centered ? "flex flex-col items-center justify-center" : ""} ${
         onClick ? "cursor-pointer hover:-translate-y-0.5" : ""
       }`}
       style={{
@@ -111,8 +112,8 @@ export function StatCard({
 // debajo, para que sea evidente que ambos suman el total de la tarjeta.
 export function SplitStatCard({ value, label, enTiempo, atrasado }: { value: number; label: string; enTiempo: number; atrasado: number }) {
   return (
-    <div className="rounded-xl border p-[18px] text-center" style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}>
-      <div style={{ fontSize: "2.2rem", fontWeight: 700, lineHeight: 1, color: "var(--card-value-total)" }}>{value}</div>
+    <div className="rounded-xl border p-3 text-center md:p-[18px]" style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}>
+      <div className="stat-valor" style={{ ["--stat-size" as string]: "2.2rem", fontWeight: 700, lineHeight: 1, color: "var(--card-value-total)" }}>{value}</div>
       <div className="mt-1.5 text-[0.75rem] uppercase tracking-wide text-[var(--text-secondary)]">{label}</div>
       <div className="mt-2.5 flex items-center justify-center gap-3 border-t pt-2.5 text-[0.75rem] font-semibold" style={{ borderColor: "var(--border-subtle)" }}>
         <span style={{ color: "var(--ok)" }}>✓ {enTiempo} en tiempo</span>

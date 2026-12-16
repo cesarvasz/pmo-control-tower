@@ -59,7 +59,7 @@ export default function CalidadCumplimientoPage() {
       </p>
 
       {/* Tabs */}
-      <div className="mb-6 flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }}>
+      <div className="barra-pestanas mb-6 flex w-fit rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }}>
         {([
           ["entrega", "Cumplimiento de Entrega"],
           ["reproceso", "Calidad de Entregas"],
