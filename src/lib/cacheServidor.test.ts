@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/server", () => ({ after: () => { throw new Error("fuera de una petición"); } }));
 vi.mock("@/lib/supabase-admin", () => ({ getSupabaseAdmin: () => { throw new Error("sin base en las pruebas"); } }));
 
-import { conCache, estadoCopia, MINUTO, vaciarCacheEnMemoria } from "./cacheServidor";
+import { conCache, desempacar, empacar, estadoCopia, MINUTO, vaciarCacheEnMemoria } from "./cacheServidor";
 
 describe("cacheServidor · estadoCopia", () => {
   it("sin copia o pasada de vigente = vencida; dentro de fresco = fresca; entre ambos = vigente", () => {
@@ -80,5 +80,24 @@ describe("cacheServidor · conCache", () => {
     const traer = vi.fn().mockResolvedValueOnce("v1").mockResolvedValueOnce("v2");
     await conCache(opciones(traer));
     expect(await conCache(opciones(traer, { forzar: true }))).toBe("v2");
+  });
+});
+
+describe("cacheServidor · empacar / desempacar (copias comprimidas)", () => {
+  it("ida y vuelta sin perder nada, con tildes y emojis", () => {
+    const datos = { items: [{ id: "1", name: "Migración MOPA 🙍‍♂️", n: 3.5, nada: null }], fetchedAt: "2026-12-16T17:00:00.000Z" };
+    const guardado = empacar(datos);
+    expect(typeof guardado.gz).toBe("string");
+    expect(desempacar(guardado)).toEqual(datos);
+  });
+
+  it("comprime: un JSON repetitivo ocupa mucho menos", () => {
+    const datos = Array.from({ length: 2000 }, (_, i) => ({ id: String(i), column: { title: "Status", settings_str: "{}" } }));
+    expect(empacar(datos).gz.length).toBeLessThan(JSON.stringify(datos).length / 5);
+  });
+
+  it("una copia guardada sin comprimir pasa tal cual", () => {
+    expect(desempacar({ rows: [1, 2] })).toEqual({ rows: [1, 2] });
+    expect(desempacar(null)).toBeNull();
   });
 });

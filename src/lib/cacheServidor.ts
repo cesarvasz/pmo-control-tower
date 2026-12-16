@@ -6,8 +6,9 @@
 // Si la fuente falla y hay una copia (de cualquier edad), se sirve esa: mejor un dato un poco viejo que una pantalla en error.
 // Una sola petición a la fuente a la vez por clave. Con `persistir`, la última copia también se guarda en Supabase
 // (tabla cache_externo): en Vercel cada función arranca sin memoria y, sin ella, la primera carga tras un rato sin uso esperaba
-// a la fuente. Solo para datos chicos (el ROI crudo pesa ~5 MB: ese va solo en memoria).
+// a la fuente. Solo para datos chicos (el ROI crudo pesa ~5 MB: ese va solo en memoria), salvo con `comprimir` (el dashboard).
 
+import { gunzipSync, gzipSync } from "node:zlib";
 import { after } from "next/server";
 import type { Json } from "@/types/supabase";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
@@ -28,6 +29,9 @@ export interface OpcionesCache<T> {
   frescoMs: number;
   vigenteMs: number;
   persistir?: boolean;
+  /** Con `persistir`, para datos grandes (el dashboard: ~4 MB de JSON → ~0.4 MB): la copia se guarda en gzip y DESPUÉS de
+   *  responder, para no sumarle al que espera el tiempo de comprimir y subirla. */
+  comprimir?: boolean;
   /** Ir a la fuente aunque la copia esté fresca (p. ej. el botón «Actualizar» de la página). */
   forzar?: boolean;
   traer: () => Promise<T>;
@@ -50,11 +54,25 @@ export function enSegundoPlano(tarea: () => Promise<unknown>, etiqueta: string):
   try { after(segura); } catch { void segura(); }
 }
 
-async function leerPersistida(clave: string): Promise<Copia | null> {
+/** Lo que se guarda en cache_externo.datos cuando se pide `comprimir`. */
+interface Empacado { gz: string }
+
+/** JSON → gzip → base64, para guardarlo como un solo texto. */
+export function empacar(datos: unknown): Empacado {
+  return { gz: gzipSync(JSON.stringify(datos)).toString("base64") };
+}
+
+/** Lo inverso de empacar. Una copia vieja guardada sin comprimir pasa tal cual. */
+export function desempacar(guardado: unknown): unknown {
+  const gz = (guardado as Partial<Empacado> | null)?.gz;
+  return typeof gz === "string" ? JSON.parse(gunzipSync(Buffer.from(gz, "base64")).toString("utf8")) : guardado;
+}
+
+async function leerPersistida(clave: string, comprimir = false): Promise<Copia | null> {
   try {
     const { data, error } = await getSupabaseAdmin().from("cache_externo").select("datos, guardado_at").eq("clave", clave).maybeSingle();
     if (error) throw new Error(error.message);
-    return data ? { datos: data.datos, at: Date.parse(data.guardado_at) } : null;
+    return data ? { datos: comprimir ? desempacar(data.datos) : data.datos, at: Date.parse(data.guardado_at) } : null;
   } catch (e) {
     // Sin la copia guardada se sigue como si no hubiera (se va a la fuente): la caché nunca tumba la pantalla.
     console.warn(`[cache ${clave}] no se pudo leer la copia guardada:`, e instanceof Error ? e.message : e);
@@ -62,9 +80,10 @@ async function leerPersistida(clave: string): Promise<Copia | null> {
   }
 }
 
-async function guardarPersistida(clave: string, copia: Copia): Promise<void> {
+async function guardarPersistida(clave: string, copia: Copia, comprimir = false): Promise<void> {
+  const datos = (comprimir ? empacar(copia.datos) : copia.datos) as Json;
   const { error } = await getSupabaseAdmin().from("cache_externo")
-    .upsert({ clave, datos: copia.datos as Json, guardado_at: new Date(copia.at).toISOString() });
+    .upsert({ clave, datos, guardado_at: new Date(copia.at).toISOString() });
   if (error) console.warn(`[cache ${clave}] no se pudo guardar la copia:`, error.message);
 }
 
@@ -77,7 +96,8 @@ function renovar<T>(o: OpcionesCache<T>): Promise<T> {
       const datos = await o.traer();
       const copia = { datos, at: Date.now() };
       memoria.set(o.clave, copia);
-      if (o.persistir) await guardarPersistida(o.clave, copia);
+      if (o.persistir && o.comprimir) enSegundoPlano(() => guardarPersistida(o.clave, copia, true), `cache ${o.clave}`);
+      else if (o.persistir) await guardarPersistida(o.clave, copia);
       return datos;
     } finally {
       enVuelo.delete(o.clave);
@@ -90,7 +110,7 @@ function renovar<T>(o: OpcionesCache<T>): Promise<T> {
 export async function conCache<T>(o: OpcionesCache<T>): Promise<T> {
   let copia = memoria.get(o.clave) ?? null;
   if (!copia && o.persistir) {
-    copia = await leerPersistida(o.clave);
+    copia = await leerPersistida(o.clave, o.comprimir);
     if (copia) memoria.set(o.clave, copia);
   }
   const estado = o.forzar ? "vencida" : estadoCopia(copia ? Date.now() - copia.at : null, o.frescoMs, o.vigenteMs);

@@ -55,6 +55,9 @@ const CACHE_APPS_SCRIPT = { frescoMs: 5 * MINUTO, vigenteMs: 24 * HORA, persisti
 export interface OpcionesFuente {
   /** Ir a la fuente aunque haya copia (el histórico semanal no se guarda con datos de una copia). */
   fresco?: boolean;
+  /** Solo el dashboard: sin SU copia (el botón «Actualizar», la recarga tras guardar algo), pero con las copias de los
+   *  Apps Script, que tienen su propio ritmo. */
+  sinCopia?: boolean;
 }
 
 /** Web App de Google (Apps Script) TAL CUAL: calendario + hoja, sin las reuniones de la app ni caché. Lo usa la importación del histórico.
@@ -278,46 +281,18 @@ export async function fetchHrItems(): Promise<MondayItem[]> {
   return hrInflight;
 }
 
-// ── Caché en memoria (TTL) + single-flight ───────────────────────────────
-// El fetch a Monday/Apps Script es la parte cara y con rate-limit. Se cachea
-// una ventana corta y se coalescen las peticiones concurrentes (una sola
-// llamada en vuelo). Ante un fallo transitorio se sirve la última copia buena.
-const DASHBOARD_TTL_MS = 60_000;
-let dashboardCache: { data: DashboardRaw; at: number } | null = null;
-let dashboardInflight: Promise<DashboardRaw> | null = null;
+// ── Copia del dashboard (cacheServidor) ──────────────────────────────────
+// Leer los tableros (o Monday) y los Apps Script es la parte cara. Al ABRIR la app se sirve la última copia: de menos de 1 min,
+// tal cual; de 1 a 15 min, al instante y se renueva en segundo plano (la carga siguiente ya trae lo nuevo); más vieja, se
+// espera a la fuente. La copia vive en memoria y, comprimida, en cache_externo: en Vercel cada función arranca sin memoria y
+// sin ella la primera carga siempre esperaba a la fuente. Una sola lectura a la fuente a la vez; si falla, se sirve la copia.
+// «Actualizar» y la recarga tras guardar algo piden `sinCopia` (ver DataContext): ven lo último.
+const COPIA_DASHBOARD = { clave: "dashboard-raw", frescoMs: MINUTO, vigenteMs: 15 * MINUTO, persistir: true, comprimir: true } as const;
 
-/** Single Fetch con caché TTL, coalescencia de peticiones y fallback a copia previa.
- *  `fresco` (el cron del histórico semanal): sin copias, todo de la fuente; el resultado queda como copia para los demás. */
+/** Single Fetch con la copia de arriba. `fresco` (el cron del histórico semanal): todo de la fuente, sin ninguna copia. */
 export async function fetchDashboardRaw(opciones: OpcionesFuente = {}): Promise<DashboardRaw> {
-  if (opciones.fresco) {
-    const data = await fetchDashboardRawUncached(opciones);
-    dashboardCache = { data, at: Date.now() };
-    return data;
-  }
-  if (dashboardCache && Date.now() - dashboardCache.at < DASHBOARD_TTL_MS) {
-    return dashboardCache.data;
-  }
-  if (dashboardInflight) return dashboardInflight;
-
-  dashboardInflight = (async () => {
-    try {
-      const data = await fetchDashboardRawUncached();
-      dashboardCache = { data, at: Date.now() };
-      return data;
-    } catch (err) {
-      // Resiliencia: si hay una copia previa (aunque esté vencida) se sirve,
-      // para sobrevivir a caídas transitorias de Monday/Apps Script.
-      if (dashboardCache) {
-        console.warn("fetchDashboardRaw falló; se sirve la copia en caché:", err);
-        return dashboardCache.data;
-      }
-      throw err;
-    } finally {
-      dashboardInflight = null;
-    }
-  })();
-
-  return dashboardInflight;
+  if (opciones.fresco) return fetchDashboardRawUncached(opciones);
+  return conCache({ ...COPIA_DASHBOARD, forzar: opciones.sinCopia, traer: () => fetchDashboardRawUncached() });
 }
 
 /** Lo que el route handler llena desde Supabase (bases, atribuciones, On Hold…). */

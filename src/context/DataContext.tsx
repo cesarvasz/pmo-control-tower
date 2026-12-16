@@ -112,12 +112,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const fetchedOnce = useRef(false);
 
-  const refresh = useCallback(async () => {
+  // Al abrir la app se acepta la copia del servidor (de hasta 15 min, que se renueva sola; ver fetchDashboardRaw): carga al
+  // instante. Todo lo demás — «Actualizar», la recarga tras guardar algo — pide ?fresco=1 y ve lo último.
+  const cargar = useCallback(async (conCopia: boolean) => {
     setLoading(true);
     setError(null);
     try {
       // authedFetch adjunta el token de la sesión y avisa de la carga (barra de progreso de arriba).
-      const res = await authedFetch("/api/dashboard");
+      const res = await authedFetch(conCopia ? "/api/dashboard" : "/api/dashboard?fresco=1");
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || `HTTP ${res.status}`);
@@ -133,6 +135,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
   }, []);
+  const refresh = useCallback(() => cargar(false), [cargar]);
 
   const [refreshingBoards, setRefreshingBoards] = useState<Set<string>>(new Set());
 
@@ -282,7 +285,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (puedeCargar && !fetchedOnce.current) {
       fetchedOnce.current = true;
-      refresh();
+      void cargar(true);
     }
     // Al cerrar sesión, limpia los datos y permite recargar al volver a entrar.
     if (!user) {
@@ -290,7 +293,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- limpieza al cambiar el estado de sesión (sistema externo)
       setData(null);
     }
-  }, [user, puedeCargar, refresh]);
+  }, [user, puedeCargar, cargar]);
 
   // Un solo objeto mientras nada cambie: si el proveedor se vuelve a pintar por otra razón (p. ej. se renovó el perfil), las
   // pantallas que leen useData() no se recalculan de gusto.
