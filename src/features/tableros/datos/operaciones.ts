@@ -36,7 +36,9 @@ import { cpmAutomatico, esFechaIso, MENSAJE_CPM_AUTOMATICO, MENSAJE_CPM_BLOQUEAD
 import { rolesDelProyecto } from "./roles-proyecto";
 import { guardarCostosSoftware } from "./costos-software";
 import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, type PasoEntregable } from "../dominio/pasos-entregable";
-import { esRolAtraso, leerSolicitud, MENSAJE_NUEVA_FECHA_CON_APROBACION, nuevaFechaConAprobacion } from "../dominio/nueva-fecha";
+import {
+  esRolAtraso, leerDetalle, leerSolicitud, MENSAJE_DETALLE, MENSAJE_NUEVA_FECHA_CON_APROBACION, nuevaFechaConAprobacion, pideDetalle,
+} from "../dominio/nueva-fecha";
 import { fechaValida } from "../dominio/tipos-columna/tipo";
 import { cancelarSolicitud, crearSolicitud, resolverSolicitud } from "./nueva-fecha";
 import { saveClase } from "@/lib/store";
@@ -725,7 +727,8 @@ const OPERACIONES: OperacionDef[] = [
     },
   },
 
-  // Medición por item (2026-12-11): el rol al que le cuenta el atraso de un item o subitem (PM, CKU o Sponsor; null = sin elegir, cuenta al PM).
+  // Medición por item (2026-12-11): el rol al que le cuenta el atraso de un item o subitem (PM, CKU, Sponsor o Desarrollador + `detalle`, qué otro
+  // desarrollo lo afectó; null = sin elegir, cuenta al PM).
   // Sin New Limit Date lo elige el PM directamente, sin aprobación. Con una New Limit Date en el elemento ya lo fijó la aprobación del Sponsor
   // (datos/nueva-fecha.ts) y no se cambia aquí.
   {
@@ -744,11 +747,15 @@ const OPERACIONES: OperacionDef[] = [
         throw new ErrorTablero(409, "Este elemento tiene una New Limit Date: su responsable del atraso lo definió la aprobación del Sponsor");
       }
       const rol = d.rol === null || d.rol === undefined || d.rol === "" ? null : d.rol;
-      if (rol !== null && !esRolAtraso(rol)) throw new ErrorTablero(400, "Ese rol no existe (PM, CKU o Sponsor)");
-      unwrap(await db().from("elementos").update({ atraso_rol: rol }).eq("id", e.id));
-      await historial(ctx, e.id, "atraso_rol", e.atrasoRol ?? null, rol);
+      if (rol !== null && !esRolAtraso(rol)) throw new ErrorTablero(400, "Ese rol no existe (PM, CKU, Sponsor o Desarrollador)");
+      // «Desarrollador» (2026-12-17) pide el texto de qué otro desarrollo afectó a este; con los demás roles se borra.
+      const detalle = pideDetalle(rol) ? leerDetalle(d.detalle) : null;
+      if (pideDetalle(rol) && !detalle) throw new ErrorTablero(400, MENSAJE_DETALLE);
+      unwrap(await db().from("elementos").update({ atraso_rol: rol, atraso_detalle: detalle }).eq("id", e.id));
+      if ((e.atrasoRol ?? null) !== rol) await historial(ctx, e.id, "atraso_rol", e.atrasoRol ?? null, rol);
+      if ((e.atrasoDetalle ?? null) !== detalle) await historial(ctx, e.id, "atraso_detalle", e.atrasoDetalle ?? null, detalle);
       await tocarTablero(ctx);
-      return { rol };
+      return { rol, detalle };
     },
   },
 

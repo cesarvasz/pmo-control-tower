@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { MedicionInfo, ProjItem, ProjSubitem } from "@/types";
 import {
-  cumplimientoMedido, cumplimientoMedidoRaw, notasCalidadMedidas, notasCalidadMedidasRaw, sinMedicionPorItem, unidadesMedidas, veredictoDeItem,
+  cumplimientoMedido, cumplimientoMedidoRaw, etiquetaCargo, notasCalidadMedidas, notasCalidadMedidasRaw, responsableDeMedicion, rolDelAtraso, sinMedicionPorItem,
+  unidadesMedidas, veredictoDeItem,
 } from "./medicionItem";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
@@ -70,6 +71,17 @@ describe("a quién le cuenta", () => {
     expect(cumplimientoMedido([tardeSponsor], { rol: "pm" }).total).toBe(0);
     expect(cumplimientoMedido([tardeSponsor], cku).total).toBe(0);
     expect(notasCalidadMedidas([tardeSponsor], { rol: "pm" })).toEqual([]);
+  });
+  it("un atraso cargado a Desarrollador (otro desarrollo lo afectó) no le cuenta a nadie", () => {
+    const tardeDev = item({ id: "X", endDate: d("2026-12-20"), medicion: med({ atraso: "desarrollador", dueno: "cku" }) });
+    expect(cumplimientoMedido([tardeDev], { rol: "pm" }).total).toBe(0);
+    expect(cumplimientoMedido([tardeDev], cku).total).toBe(0);
+    expect(notasCalidadMedidas([tardeDev], { rol: "pm" })).toEqual([]);
+    expect(notasCalidadMedidas([tardeDev], cku)).toEqual([]);
+    expect(rolDelAtraso({ atraso: "desarrollador" })).toBeNull();
+    expect(etiquetaCargo({ atraso: "desarrollador" }, true)).toBe("Desarrollador (no cuenta)");
+    expect(responsableDeMedicion({ atraso: "desarrollador" })).toBe("Desarrollo");
+    expect(responsableDeMedicion({ atraso: null })).toBe("PM");
   });
   it("lo que sale bien le suma al PM siempre y al CKU solo si el item es suyo", () => {
     expect(cumplimientoMedido([bienDeCku, bienDelPm], { rol: "pm" })).toEqual({ total: 2, onTime: 2 });

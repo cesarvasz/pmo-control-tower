@@ -15,7 +15,9 @@ import { computeBenefitKpiCku, computeKpi, type DucafastKpi, type Implementacion
 import { metodologiaActual, type MetodologiaMap } from "@/lib/metodologia";
 import { lateExcused, type DelayMap, type DelayResponsible } from "@/lib/delay";
 import { esActividadATiempo } from "@/lib/ckuAjustes";
-import { cumplimientoMedido, cumplimientoMedidoRaw, etiquetaCargo, notasCalidadMedidas, notasCalidadMedidasRaw, sinMedicionPorItem, unidadesMedidas } from "@/lib/medicionItem";
+import {
+  cumplimientoMedido, cumplimientoMedidoRaw, etiquetaCargo, notasCalidadMedidas, notasCalidadMedidasRaw, responsableDeMedicion, sinMedicionPorItem, unidadesMedidas,
+} from "@/lib/medicionItem";
 import { construirExpedientes, ahorroDucafast, ahorroPorTiempos, TARIFA_HORA_DEFECTO, ETAPA_KEYS } from "@/lib/tramites";
 import { construirRegistros, costoClonacionPorOrigen, TARIFA_CLONACION_DEFECTO } from "@/lib/clonaciones";
 import type {
@@ -1328,7 +1330,7 @@ function filasEntregablesAtrasados(projs: ProjItem[], bpm: Map<string, string>, 
     .filter((u) => u.cumplimiento === "tarde" && (!soloSinExcusar || (u.medicion.atraso ?? "pm") === "pm"))
     .map((u) => {
       const { name: projName } = splitBoardName(u.item.boardName);
-      const responsible: DelayResponsible = u.medicion.atraso === "cku" ? "CKU" : u.medicion.atraso === "sponsor" ? "Sponsor" : "PM";
+      const responsible = responsableDeMedicion(u.medicion);
       return { id: u.id, source: "Proyecto" as const, name: `${projName} · ${u.nombre}`, pm: bpm.get(u.item.boardId) ?? u.item.pm, responsible };
     });
   return [...deSiempre, ...porItem];
@@ -1552,7 +1554,7 @@ export function buildReprocesoRowsRaw(reqs: ReqItem[], projs: ProjItem[], projBo
   // Medición por item: el responsable sale de las fechas (100 → «Sin reproceso»; 0 → el rol al que se le cargó el atraso, sin elegir el PM).
   for (const u of unidadesMedidas(projs)) {
     if (u.calidad === null) continue;
-    const responsible: DelayResponsible = u.calidad === 100 ? "Sin reproceso" : u.medicion.atraso === "cku" ? "CKU" : u.medicion.atraso === "sponsor" ? "Sponsor" : "PM";
+    const responsible: DelayResponsible = u.calidad === 100 ? "Sin reproceso" : responsableDeMedicion(u.medicion);
     rows.push({ id: u.id, source: "Proyecto", name: u.nombre, pm: bpm.get(u.item.boardId) ?? u.item.pm, responsible, projCode: splitBoardName(u.item.boardName).code });
   }
   void ini; // Iniciativas: ya no califican en Calidad.

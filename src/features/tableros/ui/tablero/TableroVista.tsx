@@ -50,7 +50,7 @@ import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
 import DetalleFilaModal, { type AtrasoDelElemento } from "./DetalleFilaModal";
 import IniciativaModal from "./IniciativaModal";
 import SolicitudFechaModal, { CeldaNuevaFecha, type SolicitudCliente } from "./NuevaFecha";
-import { esRolAtraso, marcaDeCelda, nuevaFechaConAprobacion, solicitudesDeCelda, type NombresPorRolAtraso } from "../../dominio/nueva-fecha";
+import { esRolAtraso, marcaDeCelda, nuevaFechaConAprobacion, SIN_NOMBRES_ROL, solicitudesDeCelda, type NombresPorRolAtraso } from "../../dominio/nueva-fecha";
 import { fechaValida } from "../../dominio/tipos-columna/tipo";
 import { botonMini, NuevoElemento, TextoEditable } from "./piezas";
 import { VISTAS } from "../vistas";
@@ -349,10 +349,11 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     const porAprobacion = !!colNueva && !!fechaValida(e.valores[colNueva.id]);
     return {
       rol: esRolAtraso(e.atrasoRol) ? e.atrasoRol : null,
-      nombres: data.nombresRolAtraso ?? { pm: [], cku: [], sponsor: [] },
+      detalle: e.atrasoDetalle ?? null,
+      nombres: data.nombresRolAtraso ?? SIN_NOMBRES_ROL,
       porAprobacion,
       editable: !porAprobacion && !!colResp && editableCelda(e, colResp),
-      onElegir: (rol) => { void hacer({ op: "elemento.atraso_rol", elementoId: e.id, rol }); },
+      onElegir: (rol, detalle) => { void hacer({ op: "elemento.atraso_rol", elementoId: e.id, rol, detalle }); },
     };
   };
 
@@ -965,7 +966,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           <SolicitudFechaModal
             elemento={[rutaDe(e), e.nombre].filter(Boolean).join(" › ")} valor={fechaValida(e.valores[c.id])}
             fechaLimite={colLimite ? fechaValida(valorDeCelda(calc, e, colLimite)) : null}
-            solicitudes={solicitudesDeCelda(data.solicitudesFecha ?? [], e.id, c.id).historial} nombresRol={data.nombresRolAtraso ?? { pm: [], cku: [], sponsor: [] }}
+            solicitudes={solicitudesDeCelda(data.solicitudesFecha ?? [], e.id, c.id).historial} nombresRol={data.nombresRolAtraso ?? SIN_NOMBRES_ROL}
             puedeSolicitar={puede(u, "editar_valor", tablero, R, { columna: c, elemento: e }) && !esDatoDeMonday(tablero, e, c)}
             onSolicitar={(d) => accion({ op: "nueva_fecha.solicitar", elementoId: e.id, columnaId: c.id, ...d })}
             onCancelar={(solicitudId) => accion({ op: "nueva_fecha.cancelar", solicitudId })}

@@ -473,7 +473,8 @@ export interface ReqItem {
 }
 
 /** Rol al que le cuenta un atraso en la medición por item (ver lib/medicionItem.ts). */
-export type RolMedicion = "pm" | "cku" | "sponsor";
+/** «desarrollador» (2026-12-17): otro desarrollo afectó al item; igual que «sponsor», su atraso no le cuenta a nadie. */
+export type RolMedicion = "pm" | "cku" | "sponsor" | "desarrollador";
 
 /** Datos de la medición por item de un proyecto de la app con plantilla nueva (Cumplimiento y Calidad por item y subitem).
  *  Su sola presencia en un item marca al PROYECTO como medido por item; sin ella (proyectos de Monday) manda la medición de siempre. */

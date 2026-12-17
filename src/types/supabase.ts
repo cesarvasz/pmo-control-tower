@@ -706,6 +706,7 @@ export type Database = {
       elementos: {
         Row: {
           actualizado_at: string
+          atraso_detalle: string | null
           atraso_rol: string | null
           archivado_at: string | null
           creado_at: string
@@ -723,6 +724,7 @@ export type Database = {
         }
         Insert: {
           actualizado_at?: string
+          atraso_detalle?: string | null
           atraso_rol?: string | null
           archivado_at?: string | null
           creado_at?: string
@@ -740,6 +742,7 @@ export type Database = {
         }
         Update: {
           actualizado_at?: string
+          atraso_detalle?: string | null
           atraso_rol?: string | null
           archivado_at?: string | null
           creado_at?: string
@@ -1939,6 +1942,7 @@ export type Database = {
           resuelto_por_email: string | null
           resuelto_por_nombre: string | null
           resuelto_via: string | null
+          responsable_detalle: string | null
           responsable_id: string | null
           responsable_nombre: string
           responsable_rol: string | null
@@ -1965,6 +1969,7 @@ export type Database = {
           resuelto_por_email?: string | null
           resuelto_por_nombre?: string | null
           resuelto_via?: string | null
+          responsable_detalle?: string | null
           responsable_id?: string | null
           responsable_nombre: string
           responsable_rol?: string | null
@@ -1991,6 +1996,7 @@ export type Database = {
           resuelto_por_email?: string | null
           resuelto_por_nombre?: string | null
           resuelto_via?: string | null
+          responsable_detalle?: string | null
           responsable_id?: string | null
           responsable_nombre?: string
           responsable_rol?: string | null

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  aprobadoresDe, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MIN_RAZON, nombresDe, nuevaFechaConAprobacion, puedeResolver,
-  solicitudesDeCelda, sponsorIdsDeIniciativa, textoResponsableAtraso, type EstadoSolicitud,
+  aprobadoresDe, leerDetalle, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MAX_DETALLE, MENSAJE_DETALLE, MIN_RAZON, nombresDe, nuevaFechaConAprobacion,
+  opcionResponsableAtraso, pideDetalle, puedeResolver, solicitudesDeCelda, sponsorIdsDeIniciativa, textoResponsableAtraso, tienePersona, type EstadoSolicitud,
 } from "./nueva-fecha";
 
 const RAZON = "El proveedor entregó tarde el ambiente de pruebas.";
+const ERROR_ROL = "Elige el responsable del atraso (PM, CKU, Sponsor o Desarrollador)";
 
 describe("nuevaFechaConAprobacion", () => {
   it("solo la New Limit Date de un proyecto que vive en la app", () => {
@@ -24,7 +25,7 @@ describe("leerSolicitud", () => {
 
   it("acepta fecha, razón y rol responsable (limpios)", () => {
     expect(leerSolicitud({ ...ok, razon: `  ${RAZON}\n\n\n\nMás detalle  ` }, null)).toEqual({
-      datos: { fecha: "2027-02-15", razon: `${RAZON}\n\nMás detalle`, responsableRol: "cku" }, errores: [],
+      datos: { fecha: "2027-02-15", razon: `${RAZON}\n\nMás detalle`, responsableRol: "cku", responsableDetalle: null }, errores: [],
     });
     for (const rol of ["pm", "cku", "sponsor"]) expect(leerSolicitud({ ...ok, responsableRol: rol }, null).datos?.responsableRol).toBe(rol);
   });
@@ -32,14 +33,14 @@ describe("leerSolicitud", () => {
   it("dice todo lo que falta", () => {
     const r = leerSolicitud({ fecha: "15/02/2027", razon: "corta", responsableRol: " " }, null);
     expect(r.datos).toBeNull();
-    expect(r.errores).toEqual(["Elige la nueva fecha", `Explica la razón del cambio (mínimo ${MIN_RAZON} caracteres)`, "Elige el rol responsable del atraso (PM, CKU o Sponsor)"]);
+    expect(r.errores).toEqual(["Elige la nueva fecha", `Explica la razón del cambio (mínimo ${MIN_RAZON} caracteres)`, ERROR_ROL]);
   });
 
   it("el responsable es un ROL de la lista (PM, CKU, Sponsor): una persona, un id o un rol desconocido no valen", () => {
     for (const malo of ["pku", "Ana López", "a1b2c3d4-0000-4000-8000-000000000000", ""]) {
-      expect(leerSolicitud({ ...ok, responsableRol: malo }, null).errores).toEqual(["Elige el rol responsable del atraso (PM, CKU o Sponsor)"]);
+      expect(leerSolicitud({ ...ok, responsableRol: malo }, null).errores).toEqual([ERROR_ROL]);
     }
-    expect(leerSolicitud({ fecha: ok.fecha, razon: ok.razon, responsableId: "p-1" }, null).errores).toEqual(["Elige el rol responsable del atraso (PM, CKU o Sponsor)"]);
+    expect(leerSolicitud({ fecha: ok.fecha, razon: ok.razon, responsableId: "p-1" }, null).errores).toEqual([ERROR_ROL]);
   });
 
   it("textoResponsableAtraso: el rol con su nombre; sin persona, solo el rol; las solicitudes de antes (sin rol) muestran la persona elegida", () => {
@@ -47,6 +48,44 @@ describe("leerSolicitud", () => {
     expect(textoResponsableAtraso("sponsor", "Ana López y Luis Pérez")).toBe("Sponsor · Ana López y Luis Pérez");
     expect(textoResponsableAtraso("pm", "")).toBe("PM");
     expect(textoResponsableAtraso(null, "Marta Díaz")).toBe("Marta Díaz");
+  });
+
+  describe("Desarrollador: otro desarrollo afectó a este", () => {
+    const dev = { ...ok, responsableRol: "desarrollador" };
+
+    it("pide el texto de qué desarrollo lo afectó (obligatorio, mínimo 5 caracteres)", () => {
+      expect(leerSolicitud(dev, null).errores).toEqual([MENSAJE_DETALLE]);
+      expect(leerSolicitud({ ...dev, responsableDetalle: " SAP " }, null).errores).toEqual([MENSAJE_DETALLE]);
+      expect(leerSolicitud({ ...dev, responsableDetalle: "x".repeat(MAX_DETALLE + 1) }, null).errores).toEqual([MENSAJE_DETALLE]);
+    });
+
+    it("guarda el texto limpio y en una línea", () => {
+      expect(leerSolicitud({ ...dev, responsableDetalle: "  PM-031\n  Integración con SAP " }, null).datos).toEqual({
+        fecha: ok.fecha, razon: RAZON, responsableRol: "desarrollador", responsableDetalle: "PM-031 Integración con SAP",
+      });
+    });
+
+    it("con otro rol el texto se ignora", () => {
+      expect(leerSolicitud({ ...ok, responsableDetalle: "PM-031 Integración" }, null).datos?.responsableDetalle).toBeNull();
+    });
+
+    it("se muestra con el texto; no tiene persona del proyecto", () => {
+      expect(textoResponsableAtraso("desarrollador", "", "PM-031 Integración con SAP")).toBe("Desarrollador · Lo afectó: PM-031 Integración con SAP");
+      expect(textoResponsableAtraso("desarrollador", "")).toBe("Desarrollador");
+      expect(tienePersona("desarrollador")).toBe(false);
+      expect(pideDetalle("desarrollador")).toBe(true);
+      expect(pideDetalle("cku")).toBe(false);
+      expect(leerDetalle("  Otro\ndesarrollo ")).toBe("Otro desarrollo");
+      expect(leerDetalle("abc")).toBeNull();
+    });
+
+    it("opciones del selector: el rol con quién lo tiene, o que lo afectó otro desarrollo", () => {
+      const nombres = { pm: ["Luis Pérez"], cku: [], sponsor: ["Ana López", "Marta Díaz"] };
+      expect(opcionResponsableAtraso("pm", nombres)).toBe("PM · Luis Pérez");
+      expect(opcionResponsableAtraso("cku", nombres)).toBe("CKU (sin persona asignada)");
+      expect(opcionResponsableAtraso("sponsor", nombres)).toBe("Sponsor · Ana López y Marta Díaz");
+      expect(opcionResponsableAtraso("desarrollador", nombres)).toBe("Desarrollador (otro desarrollo afectó a este)");
+    });
   });
 
   it("no pide la misma fecha que ya está vigente; fechas fuera de rango no valen", () => {

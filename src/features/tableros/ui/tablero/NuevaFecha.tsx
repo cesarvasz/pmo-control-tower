@@ -10,8 +10,8 @@ import Modal from "@/components/Modal";
 import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
 import { hoyLocal } from "../../dominio/formulas";
 import {
-  MAX_RAZON, MIN_MOTIVO_RECHAZO, MIN_RAZON, nombresDe, ROLES_ATRASO, TEXTO_ESTADO, textoResponsableAtraso,
-  type NombresPorRolAtraso, type RolAtraso, type SolicitudFecha,
+  ETIQUETA_DETALLE, MAX_DETALLE, MAX_RAZON, MIN_DETALLE, MIN_MOTIVO_RECHAZO, MIN_RAZON, nombresDe, opcionResponsableAtraso, pideDetalle, ROLES_ATRASO,
+  TEXTO_ESTADO, textoResponsableAtraso, tienePersona, type NombresPorRolAtraso, type RolAtraso, type SolicitudFecha,
 } from "../../dominio/nueva-fecha";
 import { BotonCelda, vacio } from "../celdas/comun";
 import { Boton, estiloControl, Nota } from "../comun";
@@ -108,7 +108,7 @@ function LineaHistorial({ s }: { s: SolicitudFecha }) {
         <span className="font-semibold text-[var(--text-primary)]">{textoFecha(s.fecha)}</span>
         <span style={{ color }}>{TEXTO_ESTADO[s.estado]}{por}{s.resueltoAt ? ` · ${textoMomento(s.resueltoAt)}` : ""}</span>
       </div>
-      <div className="text-[0.76rem] text-[var(--text-muted)]">Pedida por {s.solicitadoPorNombre} · {textoMomento(s.creadoAt)} · Responsable del atraso: {textoResponsableAtraso(s.responsableRol, s.responsableNombre)}</div>
+      <div className="text-[0.76rem] text-[var(--text-muted)]">Pedida por {s.solicitadoPorNombre} · {textoMomento(s.creadoAt)} · Responsable del atraso: {textoResponsableAtraso(s.responsableRol, s.responsableNombre, s.responsableDetalle)}</div>
       <div className="whitespace-pre-wrap text-[0.78rem] text-[var(--text-secondary)]">{s.razon}</div>
       {s.motivoRechazo && <div className="text-[0.78rem]" style={{ color: "var(--bad)" }}>Motivo del rechazo: {s.motivoRechazo}</div>}
     </li>
@@ -130,7 +130,7 @@ export default function SolicitudFechaModal({
   nombresRol: NombresPorRolAtraso;
   /** Puede pedir (o cancelar) una fecha: puede editar la celda. */
   puedeSolicitar: boolean;
-  onSolicitar(d: { fecha: string; razon: string; responsableRol: RolAtraso }): Promise<void>;
+  onSolicitar(d: { fecha: string; razon: string; responsableRol: RolAtraso; responsableDetalle: string | null }): Promise<void>;
   onCancelar(solicitudId: string): Promise<void>;
   onResolver(solicitudId: string, decision: "aprobar" | "rechazar", motivo?: string): Promise<void>;
   onCerrar(): void;
@@ -143,20 +143,23 @@ export default function SolicitudFechaModal({
   const [fecha, setFecha] = useState(valor ?? fechaLimite ?? hoyLocal());
   const [razon, setRazon] = useState("");
   const [responsableRol, setResponsableRol] = useState<RolAtraso | "">("");
+  const [detalle, setDetalle] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [hecho, setHecho] = useState<string | null>(null);
 
   const razonOk = razon.trim().length >= MIN_RAZON && razon.trim().length <= MAX_RAZON;
   const fechaOk = /^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha !== valor;
-  const listo = fechaOk && razonOk && !!responsableRol;
+  const conDetalle = pideDetalle(responsableRol || null);
+  const detalleOk = !conDetalle || (detalle.trim().length >= MIN_DETALLE && detalle.trim().length <= MAX_DETALLE);
+  const listo = fechaOk && razonOk && !!responsableRol && detalleOk;
 
   async function solicitar() {
     if (!responsableRol) return;
     setFallo(null); setHecho(null); setEnviando(true);
     try {
-      await onSolicitar({ fecha, razon: razon.trim(), responsableRol });
-      setFormAbierto(false); setRazon(""); setResponsableRol("");
+      await onSolicitar({ fecha, razon: razon.trim(), responsableRol, responsableDetalle: conDetalle ? detalle.trim() : null });
+      setFormAbierto(false); setRazon(""); setResponsableRol(""); setDetalle("");
       setHecho("Solicitud enviada. La fecha entra en vigor cuando el Sponsor la apruebe.");
     } catch (e) {
       setFallo(e instanceof Error ? e.message : "No se pudo enviar");
@@ -188,7 +191,7 @@ export default function SolicitudFechaModal({
           <div className="flex flex-col gap-1.5 rounded-lg border px-4 py-3" style={{ borderColor: "var(--warn)" }}>
             <div className="text-[0.84rem] font-semibold text-[var(--text-primary)]">⏳ Pendiente de aprobación: {textoFecha(pendiente.fecha)}</div>
             <Dato etiqueta="Razón">{pendiente.razon}</Dato>
-            <Dato etiqueta="Responsable del atraso">{textoResponsableAtraso(pendiente.responsableRol, pendiente.responsableNombre)}</Dato>
+            <Dato etiqueta="Responsable del atraso">{textoResponsableAtraso(pendiente.responsableRol, pendiente.responsableNombre, pendiente.responsableDetalle)}</Dato>
             <Dato etiqueta="Pedida por">{pendiente.solicitadoPorNombre} · {textoMomento(pendiente.creadoAt)}</Dato>
             <Dato etiqueta={pendiente.sinSponsor ? "La aprueba (proyecto sin Sponsor)" : "La aprueba"}>
               {pendiente.sinSponsor ? `un Admin (${nombresDe(pendiente.aprobadores)})` : nombresDe(pendiente.aprobadores)}
@@ -234,18 +237,26 @@ export default function SolicitudFechaModal({
               <span className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Responsable del atraso</span>
               <select value={responsableRol} onChange={(e) => setResponsableRol(e.target.value as RolAtraso | "")} {...estiloControl} className={`${estiloControl.className} w-full py-1.5`}>
                 <option value="">— Rol responsable del atraso —</option>
-                {ROLES_ATRASO.map((r) => (
-                  <option key={r.clave} value={r.clave}>
-                    {textoResponsableAtraso(r.clave, unirNombres(nombresRol[r.clave])) + (nombresRol[r.clave].length === 0 ? " (sin persona asignada)" : "")}
-                  </option>
-                ))}
+                {ROLES_ATRASO.map((r) => <option key={r.clave} value={r.clave}>{opcionResponsableAtraso(r.clave, nombresRol)}</option>)}
               </select>
-              {responsableRol && (
+              {responsableRol && !conDetalle && (
                 <span className="mt-1 block text-[0.76rem] text-[var(--text-secondary)]">
-                  Responsable: <strong>{textoResponsableAtraso(responsableRol, unirNombres(nombresRol[responsableRol]))}</strong>. La aprobación del Sponsor incluye este responsable.
+                  Responsable: <strong>{textoResponsableAtraso(responsableRol, tienePersona(responsableRol) ? unirNombres(nombresRol[responsableRol]) : "")}</strong>. La aprobación del Sponsor incluye este responsable.
                 </span>
               )}
             </label>
+            {conDetalle && (
+              <label className="block">
+                <span className="mb-1 block text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">{ETIQUETA_DETALLE}</span>
+                <input
+                  type="text" value={detalle} onChange={(e) => setDetalle(e.target.value)} maxLength={MAX_DETALLE} autoFocus
+                  placeholder="Ej.: PM-031 Integración con SAP" {...estiloControl} className={`${estiloControl.className} w-full py-1.5`}
+                />
+                <span className="mt-1 block text-[0.72rem] text-[var(--text-muted)]">
+                  {detalleOk ? "El atraso no le cuenta a nadie del proyecto. La aprobación del Sponsor incluye este responsable." : `Obligatorio (mínimo ${MIN_DETALLE} caracteres).`}
+                </span>
+              </label>
+            )}
             <div className="flex justify-end gap-2">
               <Boton onClick={() => setFormAbierto(false)} disabled={enviando}>Cancelar</Boton>
               <Boton primario onClick={() => { void solicitar(); }} disabled={enviando || !listo}>{enviando ? "Enviando…" : "Enviar al Sponsor"}</Boton>

@@ -105,7 +105,7 @@ export function columnaMedicion(e: Pick<Elemento, "responsableRol" | "atrasoRol"
   const nombres = e.responsables.map((id) => personas.get(id)?.nombre ?? "");
   const dueno = e.responsableRol === "pm" || e.responsableRol === "cku" ? e.responsableRol
     : nombres.some((n) => m.ckus.some((k) => claveNombre(k) === claveNombre(n))) ? "cku" : null;
-  const atraso = e.atrasoRol === "pm" || e.atrasoRol === "cku" || e.atrasoRol === "sponsor" ? e.atrasoRol : null;
+  const atraso = e.atrasoRol === "pm" || e.atrasoRol === "cku" || e.atrasoRol === "sponsor" || e.atrasoRol === "desarrollador" ? e.atrasoRol : null;
   return { id: "medicion_app", text: JSON.stringify({ d: dueno, a: atraso, k: m.ckus }), column: { title: "Medición", settings_str: "{}" } };
 }
 

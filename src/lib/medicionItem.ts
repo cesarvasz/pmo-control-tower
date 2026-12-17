@@ -9,11 +9,12 @@
 //   · A quién le cuenta un ATRASO (Cumplimiento tarde o Calidad 0): al ROL responsable del atraso (PM, CKU o Sponsor; lo elige el PM y, con
 //     New Limit Date, lo aprueba el Sponsor). Respuestas del usuario: le cuenta al rol elegido; sin New Limit Date el PM elige sin aprobación.
 //   · Propuestas mías, confirmadas por el usuario: un atraso SIN rol elegido le cuenta al PM; uno cargado al Sponsor no le cuenta a nadie (el
-//     Sponsor no tiene nota propia); un item vencido que aún no tiene Done Date no cuenta todavía (sin veredicto no suma ni resta).
+//     Sponsor no tiene nota propia); tampoco uno cargado a «Desarrollador» (otro desarrollo lo afectó; decisión del usuario 2026-12-17);
+//     un item vencido que aún no tiene Done Date no cuenta todavía (sin veredicto no suma ni resta).
 //   · Propuesta mía (igual que ya funcionan el PM y el CKU): lo que SALE BIEN (a tiempo / calidad 100) le suma al PM y, si el item es del CKU
 //     (su Responsable por rol), también al CKU.
 
-import type { MedicionInfo, ProjItem, ProjSubitem, RolMedicion } from "@/types";
+import type { DelayResponsible, MedicionInfo, ProjItem, ProjSubitem, RolMedicion } from "@/types";
 
 export type VeredictoItem = { cumplimiento: "a-tiempo" | "tarde" | null; calidad: 100 | 0 | null };
 
@@ -35,17 +36,29 @@ export function veredictoDeItem(x: { status: string; limite: Date | null; nuevaF
   };
 }
 
-/** El rol que carga con un atraso: el elegido (sin elegir → PM). El Sponsor no tiene nota: no le cuenta a nadie (null). */
+/**
+ * El rol que carga con un atraso: el elegido (sin elegir → PM). El Sponsor no tiene nota y «Desarrollador» (otro desarrollo lo afectó; decisión
+ * del usuario 2026-12-17) es externo al equipo: ninguno de los dos le cuenta a nadie (null).
+ */
 export function rolDelAtraso(m: Pick<MedicionInfo, "atraso">): "pm" | "cku" | null {
   const rol: RolMedicion = m.atraso ?? "pm";
-  return rol === "sponsor" ? null : rol;
+  return rol === "sponsor" || rol === "desarrollador" ? null : rol;
 }
 
-/** A quién se le carga un atraso, para mostrarlo en las listas («Sponsor» no le cuenta a nadie). Sin atraso, null. */
+/** Cómo se muestra el rol del atraso en las listas. */
+export const ETIQUETA_ROL_MEDICION: Record<RolMedicion, string> = { pm: "PM", cku: "CKU", sponsor: "Sponsor", desarrollador: "Desarrollador" };
+
+/** El responsable de un atraso en el detalle de Cumplimiento y Calidad (sin elegir, el PM; «Desarrollador» sale como «Desarrollo»). */
+export function responsableDeMedicion(m: Pick<MedicionInfo, "atraso">): DelayResponsible {
+  const rol: RolMedicion = m.atraso ?? "pm";
+  return rol === "cku" ? "CKU" : rol === "sponsor" ? "Sponsor" : rol === "desarrollador" ? "Desarrollo" : "PM";
+}
+
+/** A quién se le carga un atraso, para mostrarlo en las listas («Sponsor» y «Desarrollador» no le cuentan a nadie). Sin atraso, null. */
 export function etiquetaCargo(m: Pick<MedicionInfo, "atraso">, atrasada: boolean): string | null {
   if (!atrasada) return null;
   const rol: RolMedicion = m.atraso ?? "pm";
-  return rol === "pm" ? "PM" : rol === "cku" ? "CKU" : "Sponsor (no cuenta)";
+  return rol === "pm" || rol === "cku" ? ETIQUETA_ROL_MEDICION[rol] : `${ETIQUETA_ROL_MEDICION[rol]} (no cuenta)`;
 }
 
 export interface UnidadMedida {

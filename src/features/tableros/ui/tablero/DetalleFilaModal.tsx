@@ -9,7 +9,10 @@ import type { Cronograma } from "../../dominio/costo-cronograma";
 import { fecha } from "../../dominio/tipos-columna/fecha";
 import type { Columna } from "../../dominio/tablero";
 import type { EntornoCelda, PersonaCorta } from "../celdas";
-import { nombresDe, ROLES_ATRASO, textoResponsableAtraso, type NombresPorRolAtraso, type RolAtraso } from "../../dominio/nueva-fecha";
+import { useState } from "react";
+import {
+  ETIQUETA_DETALLE, MAX_DETALLE, MIN_DETALLE, opcionResponsableAtraso, pideDetalle, ROLES_ATRASO, type NombresPorRolAtraso, type RolAtraso,
+} from "../../dominio/nueva-fecha";
 import { Boton, estiloControl } from "../comun";
 import DetalleCampos from "./DetalleCampos";
 import { dinero } from "./ResumenTablero";
@@ -29,38 +32,74 @@ function Avisos({ titulo, avisos, color, fondo }: { titulo: string; avisos: stri
   );
 }
 
-/** Medición por item: a qué rol le cuenta el atraso de este elemento (PM, CKU o Sponsor). */
+/** Medición por item: a qué rol le cuenta el atraso de este elemento (PM, CKU, Sponsor o Desarrollador). */
 export interface AtrasoDelElemento {
   rol: RolAtraso | null;
+  /** Con «Desarrollador»: qué otro desarrollo afectó a este. */
+  detalle: string | null;
   /** Quién tiene cada rol en el proyecto (se muestra junto al rol). */
   nombres: NombresPorRolAtraso;
   /** El PM puede elegirlo (no hay New Limit Date y la celda es editable). */
   editable: boolean;
   /** Tiene una New Limit Date: el responsable lo fijó la aprobación del Sponsor. */
   porAprobacion: boolean;
-  onElegir(rol: RolAtraso | null): void;
+  /** `detalle` solo con «Desarrollador» (obligatorio). */
+  onElegir(rol: RolAtraso | null, detalle?: string): void;
 }
 
+const A_QUIEN: Record<RolAtraso, string> = {
+  pm: "el PM", cku: "el CKU", sponsor: "nadie (el Sponsor no tiene nota)", desarrollador: "nadie (lo afectó otro desarrollo)",
+};
+
 function ResponsableAtraso({ a }: { a: AtrasoDelElemento }) {
-  const nombres = (r: RolAtraso) => nombresDe(a.nombres[r].map((nombre) => ({ nombre })));
-  const sinElegir = !a.rol;
+  // «Desarrollador» no se guarda al elegirlo: primero se escribe qué otro desarrollo afectó a este y se guarda con el botón.
+  const [rol, setRol] = useState<RolAtraso | null>(a.rol);
+  const [detalle, setDetalle] = useState(a.detalle ?? "");
+  const conDetalle = pideDetalle(rol);
+  const detalleLimpio = detalle.trim();
+  const detalleOk = detalleLimpio.length >= MIN_DETALLE && detalleLimpio.length <= MAX_DETALLE;
+  const sinGuardar = conDetalle && (a.rol !== rol || (a.detalle ?? "") !== detalleLimpio);
+
+  function elegir(nuevo: RolAtraso | null) {
+    setRol(nuevo);
+    if (!pideDetalle(nuevo)) a.onElegir(nuevo);
+  }
+
   return (
     <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--border)" }}>
       <div className="text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Responsable del atraso</div>
       <select
-        value={a.rol ?? ""} disabled={!a.editable} aria-label="Responsable del atraso"
-        onChange={(e) => a.onElegir(e.target.value === "" ? null : (e.target.value as RolAtraso))}
+        value={rol ?? ""} disabled={!a.editable} aria-label="Responsable del atraso"
+        onChange={(e) => elegir(e.target.value === "" ? null : (e.target.value as RolAtraso))}
         {...estiloControl} className={`${estiloControl.className} mt-1 w-full max-w-sm py-1.5`}
       >
         <option value="">Sin elegir · cuenta al PM</option>
-        {ROLES_ATRASO.map((r) => <option key={r.clave} value={r.clave}>{textoResponsableAtraso(r.clave, nombres(r.clave))}{a.nombres[r.clave].length ? "" : " (sin persona asignada)"}</option>)}
+        {ROLES_ATRASO.map((r) => <option key={r.clave} value={r.clave}>{opcionResponsableAtraso(r.clave, a.nombres)}</option>)}
       </select>
+      {conDetalle && (
+        <label className="mt-2 block">
+          <span className="mb-1 block text-[0.72rem] font-semibold text-[var(--text-muted)]">{ETIQUETA_DETALLE}</span>
+          <div className="flex max-w-xl flex-wrap gap-2">
+            <input
+              type="text" value={detalle} onChange={(e) => setDetalle(e.target.value)} disabled={!a.editable} maxLength={MAX_DETALLE}
+              autoFocus={a.editable && !a.detalle} placeholder="Ej.: PM-031 Integración con SAP"
+              {...estiloControl} className={`${estiloControl.className} min-w-0 flex-1 py-1.5`}
+            />
+            {a.editable && sinGuardar && (
+              <Boton primario disabled={!detalleOk} onClick={() => a.onElegir("desarrollador", detalleLimpio)}>Guardar</Boton>
+            )}
+          </div>
+          {a.editable && !detalleOk && <span className="text-[0.72rem] text-[var(--text-muted)]">Obligatorio (mínimo {MIN_DETALLE} caracteres).</span>}
+        </label>
+      )}
       <p className="mt-1 text-[0.74rem] text-[var(--text-muted)]">
         {a.porAprobacion
           ? "Tiene una New Limit Date: este responsable lo aprobó el Sponsor junto con la fecha y ya no se cambia aquí."
-          : sinElegir
+          : !rol
             ? "Si este elemento se entrega tarde, el atraso le cuenta al PM. Elige otro rol para cargárselo (no necesita aprobación)."
-            : `Si este elemento se entrega tarde, el atraso le cuenta a ${a.rol === "sponsor" ? "nadie (el Sponsor no tiene nota)" : a.rol === "cku" ? "el CKU" : "el PM"}.`}
+            : sinGuardar
+              ? "Escribe qué otro desarrollo afectó a este y guárdalo: hasta entonces sigue el responsable anterior."
+              : `Si este elemento se entrega tarde, el atraso le cuenta a ${A_QUIEN[rol]}.`}
       </p>
     </div>
   );

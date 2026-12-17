@@ -7,6 +7,7 @@ import { useState } from "react";
 import Modal from "@/components/Modal";
 import { ErrorBox } from "@/components/ui";
 import { textoCelda, type Columna, type Elemento } from "../../dominio/tablero";
+import { esRolAtraso, etiquetaRolAtraso } from "../../dominio/nueva-fecha";
 import { useCarga } from "../comun";
 import type { PersonaCorta } from "../celdas";
 import Bitacora from "./Bitacora";
@@ -52,8 +53,12 @@ export function Historial({ tableroId, elementoId, columnas, personas, nombreEle
       return `Completó «${d.accion ?? "—"}» · siguiente acción: ${d.siguiente ?? "—"}${detalle}`;
     }
     if (c.campo === "atraso_rol") {
-      const rol = (v: unknown) => (v === "pm" ? "PM" : v === "cku" ? "CKU" : v === "sponsor" ? "Sponsor" : "sin elegir");
+      const rol = (v: unknown) => (esRolAtraso(v) ? etiquetaRolAtraso(v) : "sin elegir");
       return `Responsable del atraso: ${rol(c.antes)} → ${rol(c.despues)}`;
+    }
+    if (c.campo === "atraso_detalle") {
+      const texto = (v: unknown) => (typeof v === "string" && v ? `«${v}»` : "vacío");
+      return `Otro desarrollo que lo afectó: ${texto(c.antes)} → ${texto(c.despues)}`;
     }
     if (c.campo === "archivo") return `Subió el archivo «${nombreDe(c.despues)}»`;
     if (c.campo === "archivo_borrado") return `Quitó el archivo «${nombreDe(c.antes)}»`;

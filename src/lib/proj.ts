@@ -14,6 +14,7 @@ import type {
   ProjBoard,
   ProjItem,
   ProjItemBaseline,
+  RolMedicion,
 } from "@/types";
 
 // ─────────────────────────────────────────────────────────────────────
@@ -40,7 +41,7 @@ export function leerMedicion(cv: MondayColumnValue[]): MedicionInfo | undefined 
   if (!texto) return undefined;
   try {
     const j = JSON.parse(texto) as { d?: unknown; a?: unknown; k?: unknown };
-    const rol = (v: unknown): v is "pm" | "cku" | "sponsor" => v === "pm" || v === "cku" || v === "sponsor";
+    const rol = (v: unknown): v is RolMedicion => v === "pm" || v === "cku" || v === "sponsor" || v === "desarrollador";
     return {
       dueno: j.d === "pm" || j.d === "cku" ? j.d : null,
       atraso: rol(j.a) ? j.a : null,

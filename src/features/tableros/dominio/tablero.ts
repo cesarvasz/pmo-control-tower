@@ -62,8 +62,10 @@ export interface Elemento {
   responsables: string[];
   /** Responsable por rol («pm» | «cku»): su Responsable es quien tenga ese rol en el proyecto (dominio/roles-proyecto.ts); null = persona normal. */
   responsableRol?: string | null;
-  /** Rol al que le cuenta el atraso de este elemento en la medición por item («pm» | «cku» | «sponsor»); null = sin elegir (cuenta al PM). */
+  /** Rol al que le cuenta el atraso de este elemento en la medición por item («pm» | «cku» | «sponsor» | «desarrollador»); null = sin elegir (cuenta al PM). */
   atrasoRol?: string | null;
+  /** Con «desarrollador»: qué otro desarrollo afectó a este (texto libre). */
+  atrasoDetalle?: string | null;
   /** Item de Monday del que se importó (null si nació en la app). */
   mondayItemId: string | null;
   actualizadoAt: string;

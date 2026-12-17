@@ -12,8 +12,9 @@ import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import { BOOTSTRAP_ADMIN_ROLE_ID } from "@/lib/registry";
 import type { Json, Tables } from "@/types/supabase";
 import {
-  aprobadoresDe, esRolAtraso, leerMotivoRechazo, MENSAJE_MOTIVO_RECHAZO, nombresDe, puedeResolver, sponsorIdsDeIniciativa, TEXTO_ESTADO, textoResponsableAtraso,
-  type Aprobador, type DatosSolicitud, type EstadoSolicitud, type NombresPorRolAtraso, type SolicitudFecha,
+  aprobadoresDe, esRolAtraso, leerMotivoRechazo, MENSAJE_MOTIVO_RECHAZO, nombresDe, pideDetalle, puedeResolver, sponsorIdsDeIniciativa, TEXTO_ESTADO,
+  textoResponsableAtraso, tienePersona,
+  SIN_NOMBRES_ROL, type Aprobador, type DatosSolicitud, type EstadoSolicitud, type NombresPorRolAtraso, type SolicitudFecha,
 } from "../dominio/nueva-fecha";
 import { rolesDelProyecto } from "./roles-proyecto";
 import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
@@ -63,6 +64,7 @@ export function aSolicitud(r: Fila): SolicitudFecha {
     id: r.id, tableroId: r.tablero_id, elementoId: r.elemento_id, columnaId: r.columna_id,
     fecha: r.fecha, fechaAnterior: r.fecha_anterior, razon: r.razon,
     responsableRol: esRolAtraso(r.responsable_rol) ? r.responsable_rol : null, responsableId: r.responsable_id, responsableNombre: r.responsable_nombre,
+    responsableDetalle: r.responsable_detalle ?? null,
     solicitadoPorEmail: r.solicitado_por_email, solicitadoPorNombre: r.solicitado_por_nombre,
     aprobadores: aprobadoresDe(r.aprobadores), sinSponsor: r.sin_sponsor,
     estado: r.estado as EstadoSolicitud, motivoRechazo: r.motivo_rechazo,
@@ -110,8 +112,7 @@ export async function sponsorsDelProyecto(t: Pick<Tablero, "desdeIniciativa">): 
  * iniciativa) queda como lista vacía.
  */
 export async function nombresPorRolAtraso(t: Pick<Tablero, "desdeIniciativa">): Promise<NombresPorRolAtraso> {
-  const vacio: NombresPorRolAtraso = { pm: [], cku: [], sponsor: [] };
-  if (!t.desdeIniciativa) return vacio;
+  if (!t.desdeIniciativa) return SIN_NOMBRES_ROL;
   const [roles, sponsors] = await Promise.all([rolesDelProyecto(t).catch(() => null), sponsorsDelProyecto(t).catch(() => [])]);
   const ids = roles ? [...new Set([...roles.pm, ...roles.cku])] : [];
   const personas = ids.length ? unwrap(await db().from("personas").select("id, nombre").in("id", ids)) ?? [] : [];
@@ -162,7 +163,7 @@ export async function vistasDe(lista: SolicitudFecha[], origen = origenApp()): P
       fechaAnterior: textoFecha(s.fechaAnterior),
       fechaLimite: textoFecha(limite),
       razon: s.razon,
-      responsable: textoResponsableAtraso(s.responsableRol, s.responsableNombre),
+      responsable: textoResponsableAtraso(s.responsableRol, s.responsableNombre, s.responsableDetalle),
       solicitante: s.solicitadoPorNombre,
       sinSponsor: s.sinSponsor,
       enlace: `${origen}/aprobaciones`,
@@ -229,15 +230,17 @@ export async function crearSolicitud(o: {
   tablero: Tablero; elemento: Elemento; columna: Columna; datos: DatosSolicitud; quien: QuienActua;
 }): Promise<{ solicitud: SolicitudFecha; avisados: string[] }> {
   // El rol elegido y quién lo tiene HOY en el proyecto (se guarda el nombre: la solicitud conserva a quién se le cargó aunque el rol cambie después).
-  // Un rol sin persona (p. ej. iniciativa sin CKU) se acepta: queda el rol solo, sin nombre.
-  const nombresRol = (await nombresPorRolAtraso(o.tablero))[o.datos.responsableRol];
+  // Un rol sin persona (p. ej. iniciativa sin CKU) se acepta: queda el rol solo, sin nombre. «Desarrollador» no tiene persona: guarda su texto.
+  const rol = o.datos.responsableRol;
+  const nombresRol = tienePersona(rol) ? (await nombresPorRolAtraso(o.tablero))[rol] : [];
   const { aprobadores, sinSponsor } = await aprobadoresDelProyecto(o.tablero);
   if (!aprobadores.length) throw new ErrorTablero(409, "El proyecto no tiene Sponsor y no hay Admins a quién mandarle la solicitud");
   await cancelarPendientesDeCelda(o.elemento.id, o.columna.id, o.quien);
   const fila = unwrap(await db().from("tablero_solicitudes_fecha").insert({
     tablero_id: o.tablero.id, elemento_id: o.elemento.id, columna_id: o.columna.id,
     fecha: o.datos.fecha, fecha_anterior: fechaValida(o.elemento.valores[o.columna.id]),
-    razon: o.datos.razon, responsable_rol: o.datos.responsableRol, responsable_nombre: unirNombres(nombresRol),
+    razon: o.datos.razon, responsable_rol: rol, responsable_nombre: unirNombres(nombresRol),
+    responsable_detalle: pideDetalle(rol) ? o.datos.responsableDetalle : null,
     solicitado_por: o.quien.uid, solicitado_por_email: o.quien.email.toLowerCase(), solicitado_por_nombre: o.quien.nombre,
     aprobadores: aprobadores as unknown as Json, sin_sponsor: sinSponsor,
   }).select("*").single());
@@ -328,8 +331,12 @@ async function escribirFechaAprobada(s: SolicitudFecha, quien: QuienActua): Prom
     p_elemento: s.elementoId, p_columna: s.columnaId, p_valor: valor as Json, p_usuario: quien.uid as string, p_email: quien.email, // null = sin cuenta en la app
   }));
   // Medición por item: el rol que aprobó el Sponsor es el responsable del atraso de este elemento (cuenta a ese rol en Cumplimiento y Calidad).
-  // Una solicitud de antes (sin rol) no toca lo que ya tuviera.
-  if (s.responsableRol) unwrap(await db().from("elementos").update({ atraso_rol: s.responsableRol }).eq("id", s.elementoId));
+  // Una solicitud de antes (sin rol) no toca lo que ya tuviera. Con «Desarrollador» también queda el texto de qué desarrollo lo afectó.
+  if (s.responsableRol) {
+    unwrap(await db().from("elementos").update({
+      atraso_rol: s.responsableRol, atraso_detalle: pideDetalle(s.responsableRol) ? s.responsableDetalle : null,
+    }).eq("id", s.elementoId));
+  }
   unwrap(await db().from("tableros").update({ actualizado_at: new Date().toISOString() }).eq("id", s.tableroId));
 }
 

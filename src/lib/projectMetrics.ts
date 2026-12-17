@@ -57,7 +57,7 @@ import {
   entregasEntregablesPm, esPlantillaNueva, isFase3, isFase4, isCierreVmoStep, isDesarrolloPorIteracionesStep, projStageAmounts,
 } from "@/lib/dashboard";
 import { valorStageOf } from "@/lib/valorStepper";
-import { esMedidoPorItem, rolDelAtraso, unidadesMedidas } from "@/lib/medicionItem";
+import { esMedidoPorItem, ETIQUETA_ROL_MEDICION, rolDelAtraso, unidadesMedidas } from "@/lib/medicionItem";
 import { splitBoardName, type BoardHealthData } from "@/lib/proj";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import { atrasoReparto, type DelayMap } from "@/lib/delay";
@@ -362,7 +362,7 @@ export function calcCalidad(units: MetricUnit[], reproceso: DelayMap, hoy: Date)
   return { unidades, pct, total: unidades.length };
 }
 
-const ETIQUETA_ROL = { pm: "PM", cku: "CKU", sponsor: "Sponsor" } as const;
+const ETIQUETA_ROL = ETIQUETA_ROL_MEDICION;
 
 /** Calidad POR ITEM (proyectos de la app con plantilla nueva, ver lib/medicionItem.ts): cada item y subitem ya cerrado vale 100 (Done Date ≤ Limit
  *  Date) o 0. La vista es la del PM: un atraso cargado al CKU o al Sponsor se lista (excusada) pero no entra en la nota. */

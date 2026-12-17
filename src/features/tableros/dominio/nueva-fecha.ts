@@ -6,6 +6,8 @@
 //   · la razón del cambio,
 //   · el responsable del atraso: un ROL (PM, CKU o Sponsor; 2026-12-11, antes era una persona del Directorio). El PM elige el rol y la pantalla muestra
 //     de una vez quién lo tiene en ese proyecto («CKU · Ana López»). Que la aprueba el Sponsor incluye al responsable elegido.
+//     «Desarrollador» (2026-12-17): otro desarrollo afectó a este; no es una persona del proyecto, así que se pide un texto con QUÉ desarrollo
+//     lo afectó (obligatorio). Su atraso no le cuenta a nadie (decisión del usuario, igual que Sponsor).
 // y queda PENDIENTE: no cuenta en métricas ni costo hasta que el Sponsor del proyecto la aprueba (por Google Chat o en la app). Si la rechaza
 // (con motivo), se descarta y el PM puede pedir otra. Un Admin puede aprobar o rechazar en lugar del Sponsor; sin Sponsor, la solicitud va a
 // los Admins. Pedir otra fecha mientras hay una pendiente cancela la anterior. Decisiones del usuario: docs/tableros/diseno.md.
@@ -15,22 +17,55 @@ import { esFechaIso } from "./cronograma-auto";
 
 export type EstadoSolicitud = "pendiente" | "aprobada" | "rechazada" | "cancelada";
 
-/** Los roles que pueden ser el responsable de un atraso (decisión del usuario, 2026-12-11): el PM, el CKU y el Sponsor del proyecto. */
+/**
+ * Los roles que pueden ser el responsable de un atraso (decisiones del usuario): el PM, el CKU y el Sponsor del proyecto (2026-12-11) y
+ * «Desarrollador» (2026-12-17: otro desarrollo afectó a este; pide el texto de cuál).
+ */
 export const ROLES_ATRASO = [
   { clave: "pm", etiqueta: "PM" },
   { clave: "cku", etiqueta: "CKU" },
   { clave: "sponsor", etiqueta: "Sponsor" },
+  { clave: "desarrollador", etiqueta: "Desarrollador" },
 ] as const;
 export type RolAtraso = (typeof ROLES_ATRASO)[number]["clave"];
 export const esRolAtraso = (v: unknown): v is RolAtraso => ROLES_ATRASO.some((r) => r.clave === v);
 export const etiquetaRolAtraso = (rol: RolAtraso): string => ROLES_ATRASO.find((r) => r.clave === rol)!.etiqueta;
-/** Quién tiene cada rol en un proyecto (nombres del Directorio; un rol sin persona queda como lista vacía). */
-export type NombresPorRolAtraso = Record<RolAtraso, string[]>;
 
-/** «CKU · Ana López» (o «CKU · Ana López y Luis Pérez»); sin persona, solo el rol. Las solicitudes de antes (sin rol) muestran el nombre que se eligió. */
-export function textoResponsableAtraso(rol: RolAtraso | null, nombres: string): string {
+/** Los roles que tiene una persona del proyecto (PM, CKU, Sponsor). «Desarrollador» no: en su lugar se escribe qué desarrollo afectó. */
+export type RolAtrasoConPersona = Exclude<RolAtraso, "desarrollador">;
+export const tienePersona = (rol: RolAtraso): rol is RolAtrasoConPersona => rol !== "desarrollador";
+/** ¿Este rol pide el texto de qué otro desarrollo afectó? */
+export const pideDetalle = (rol: RolAtraso | null | undefined): rol is "desarrollador" => rol === "desarrollador";
+/** Quién tiene cada rol en un proyecto (nombres del Directorio; un rol sin persona queda como lista vacía). */
+export type NombresPorRolAtraso = Record<RolAtrasoConPersona, string[]>;
+export const SIN_NOMBRES_ROL: NombresPorRolAtraso = { pm: [], cku: [], sponsor: [] };
+
+export const MIN_DETALLE = 5;
+export const MAX_DETALLE = 300;
+export const ETIQUETA_DETALLE = "¿Qué otro desarrollo afectó a este?";
+export const MENSAJE_DETALLE = `Indica qué otro desarrollo afectó a este (mínimo ${MIN_DETALLE} caracteres)`;
+
+/**
+ * «CKU · Ana López» (o «CKU · Ana López y Luis Pérez»); sin persona, solo el rol. «Desarrollador · Lo afectó: PM-031 Integración SAP».
+ * Las solicitudes de antes (sin rol) muestran el nombre que se eligió.
+ */
+export function textoResponsableAtraso(rol: RolAtraso | null, nombres: string, detalle?: string | null): string {
   if (!rol) return nombres;
+  if (rol === "desarrollador") return detalle ? `${etiquetaRolAtraso(rol)} · Lo afectó: ${detalle}` : etiquetaRolAtraso(rol);
   return nombres ? `${etiquetaRolAtraso(rol)} · ${nombres}` : etiquetaRolAtraso(rol);
+}
+
+/** El texto de una opción del selector de responsable: el rol con quién lo tiene («CKU · Ana López», «Sponsor (sin persona asignada)»). */
+export function opcionResponsableAtraso(rol: RolAtraso, nombres: NombresPorRolAtraso): string {
+  if (!tienePersona(rol)) return `${etiquetaRolAtraso(rol)} (otro desarrollo afectó a este)`;
+  const lista = nombres[rol];
+  return textoResponsableAtraso(rol, nombresDe(lista.map((nombre) => ({ nombre })))) + (lista.length ? "" : " (sin persona asignada)");
+}
+
+/** El texto de qué desarrollo afectó: limpio y en una línea; null si no alcanza o es muy largo. */
+export function leerDetalle(v: unknown): string | null {
+  const d = limpio(v).replace(/\s*\n\s*/g, " ");
+  return d.length >= MIN_DETALLE && d.length <= MAX_DETALLE ? d : null;
 }
 
 /** Quien puede aprobar: un Sponsor del proyecto (o un Admin, si el proyecto no tiene Sponsor). */
@@ -51,6 +86,8 @@ export interface SolicitudFecha {
   responsableId: string | null;
   /** Quién tenía ese rol cuando se pidió (nombres), o la persona elegida en las solicitudes de antes. */
   responsableNombre: string;
+  /** Con «Desarrollador»: qué otro desarrollo afectó a este. null en los demás roles. */
+  responsableDetalle: string | null;
   solicitadoPorEmail: string;
   solicitadoPorNombre: string;
   aprobadores: Aprobador[];
@@ -90,7 +127,7 @@ export function nuevaFechaConAprobacion(t: Pick<Tablero, "categoria" | "sincroni
 }
 
 /** Lo que llena el PM al pedir la fecha. */
-export interface DatosSolicitud { fecha: string; razon: string; responsableRol: RolAtraso }
+export interface DatosSolicitud { fecha: string; razon: string; responsableRol: RolAtraso; responsableDetalle: string | null }
 
 /** Texto limpio: sin espacios a los lados ni líneas en blanco de más. */
 const limpio = (v: unknown): string => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim() : "");
@@ -105,8 +142,11 @@ export function leerSolicitud(d: Record<string, unknown>, actual: unknown): { da
   if (razon.length < MIN_RAZON) errores.push(`Explica la razón del cambio (mínimo ${MIN_RAZON} caracteres)`);
   else if (razon.length > MAX_RAZON) errores.push(`La razón es muy larga (máximo ${MAX_RAZON} caracteres)`);
   const responsableRol = typeof d.responsableRol === "string" ? d.responsableRol.trim() : "";
-  if (!esRolAtraso(responsableRol)) errores.push("Elige el rol responsable del atraso (PM, CKU o Sponsor)");
-  return errores.length || !esRolAtraso(responsableRol) ? { datos: null, errores } : { datos: { fecha, razon, responsableRol }, errores };
+  if (!esRolAtraso(responsableRol)) errores.push("Elige el responsable del atraso (PM, CKU, Sponsor o Desarrollador)");
+  // El texto de qué desarrollo afectó solo se guarda con «Desarrollador» (con los demás roles se ignora).
+  const responsableDetalle = responsableRol === "desarrollador" ? leerDetalle(d.responsableDetalle) : null;
+  if (responsableRol === "desarrollador" && !responsableDetalle) errores.push(MENSAJE_DETALLE);
+  return errores.length || !esRolAtraso(responsableRol) ? { datos: null, errores } : { datos: { fecha, razon, responsableRol, responsableDetalle }, errores };
 }
 
 /** El motivo del rechazo, limpio; null si no alcanza. */

@@ -38,7 +38,8 @@ export function aElemento(r: Tables<"elementos">): Elemento {
   return {
     id: r.id, grupoId: r.grupo_id, parentId: r.parent_id, nombre: r.nombre, orden: r.orden,
     valores: (r.valores && typeof r.valores === "object" && !Array.isArray(r.valores) ? r.valores : {}) as Record<string, unknown>,
-    responsables: r.responsables, responsableRol: r.responsable_rol, atrasoRol: r.atraso_rol, mondayItemId: r.monday_item_id, actualizadoAt: r.actualizado_at,
+    responsables: r.responsables, responsableRol: r.responsable_rol, atrasoRol: r.atraso_rol, atrasoDetalle: r.atraso_detalle,
+    mondayItemId: r.monday_item_id, actualizadoAt: r.actualizado_at,
   };
 }
 
