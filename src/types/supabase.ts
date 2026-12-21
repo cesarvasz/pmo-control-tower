@@ -2194,6 +2194,13 @@ export type Database = {
         Args: { p_tablero: string }
         Returns: number
       }
+      tableros_usuario: {
+        Args: { p_usuario: string }
+        Returns: {
+          persona_id: string
+          pm_de: string[]
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

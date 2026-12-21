@@ -6,6 +6,8 @@
 // Capa 3 — el dato: "solo lo mío" limita a los elementos donde la persona del usuario está en
 //          `responsables`, y `columnasEditables` limita qué columnas puede cambiar.
 // El Admin (acción manage_roles) puede todo.
+// El PM de un proyecto (el PM de la iniciativa de la que nació) tiene al menos «Editar valores» en SU tablero, aunque la regla de su
+// rol dé menos (2026-12-21): así agrega entregables en sus proyectos sin abrir los de otros.
 
 export const NIVELES = ["ninguno", "ver", "editar_valores", "editar_estructura", "administrar"] as const;
 export type Nivel = (typeof NIVELES)[number];
@@ -41,6 +43,8 @@ export interface ReglaPermiso {
   /** Roles de columna o ids de columna que puede editar. Vacío = todas. Solo aplica a "editar_valores". */
   columnasEditables: string[];
   soloLoMio: boolean;
+  /** No es una regla guardada: la da ser el PM del proyecto (ver reglaQueAplica). */
+  porSerPm?: boolean;
 }
 
 export interface UsuarioTableros {
@@ -48,6 +52,8 @@ export interface UsuarioTableros {
   esAdmin: boolean;
   /** personas.id ligada a su usuario (null = no está en el directorio). */
   personaId: string | null;
+  /** Ids de los tableros de proyecto donde es el PM (el de su iniciativa de origen): ahí edita valores aunque su rol solo vea. */
+  pmDe?: string[];
 }
 
 export interface TableroRef { id: string; categoria: string }
@@ -59,11 +65,16 @@ const RANGO_OPERACION: Record<Operacion, number> = { ver: 1, editar_valor: 2, ed
 
 export interface Resultado { permitido: boolean; motivo: string; regla: ReglaPermiso | null }
 
-/** La regla que aplica a este usuario en este tablero: la del tablero, si no la de su categoría. */
+/** La regla que aplica a este usuario en este tablero: la del tablero, si no la de su categoría. En un proyecto donde es el PM, al menos
+ *  «Editar valores» de todo el tablero (sin «solo lo mío» ni columnas limitadas); si su regla ya da más, queda la suya. */
 export function reglaQueAplica(u: UsuarioTableros, t: TableroRef, reglas: ReglaPermiso[]): ReglaPermiso | null {
   if (!u.rolId) return null;
   const delRol = reglas.filter((r) => r.rolId === u.rolId);
-  return delRol.find((r) => r.tableroId === t.id) ?? delRol.find((r) => !r.tableroId && r.categoria === t.categoria) ?? null;
+  const regla = delRol.find((r) => r.tableroId === t.id) ?? delRol.find((r) => !r.tableroId && r.categoria === t.categoria) ?? null;
+  if (t.categoria === "proyecto" && u.pmDe?.includes(t.id) && RANGO[regla?.nivel ?? "ninguno"] < RANGO.editar_valores) {
+    return { rolId: u.rolId, tableroId: t.id, categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: false, porSerPm: true };
+  }
+  return regla;
 }
 
 /** ¿Puede hacer `op` en el tablero (y, si se da, en esa columna y ese elemento)? Con el motivo. */
@@ -77,7 +88,7 @@ export function evaluar(
   if (u.esAdmin) return { permitido: true, motivo: "Admin: puede todo.", regla: null };
   const regla = reglaQueAplica(u, t, reglas);
   if (!regla) return { permitido: false, motivo: "Su rol no tiene regla para este tablero ni para su categoría.", regla };
-  const origen = regla.tableroId ? "regla del tablero" : `regla de la categoría «${regla.categoria}»`;
+  const origen = regla.porSerPm ? "regla de PM del proyecto" : regla.tableroId ? "regla del tablero" : `regla de la categoría «${regla.categoria}»`;
 
   if (RANGO[regla.nivel] < RANGO_OPERACION[op]) {
     return { permitido: false, motivo: `Su ${origen} da «${NIVEL_ETIQUETA[regla.nivel]}», no alcanza.`, regla };

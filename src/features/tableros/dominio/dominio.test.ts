@@ -149,6 +149,30 @@ describe("permisos", () => {
     expect(filtrarVisibles(dev, proyecto, reglas, [mio, ajeno])).toEqual([mio]);
   });
 
+  describe("el PM del proyecto edita SU tablero (2026-12-21)", () => {
+    const rolPm: ReglaPermiso[] = [{ rolId: "pmrol", tableroId: null, categoria: "proyecto", nivel: "ver", columnasEditables: [], soloLoMio: false }];
+    const daniela: UsuarioTableros = { rolId: "pmrol", esAdmin: false, personaId: ana, pmDe: ["t1"] };
+
+    it("en su proyecto: editar valores de todo (cualquier columna y elemento), pero no la estructura", () => {
+      expect(puede(daniela, "editar_valor", proyecto, rolPm, { elemento: ajeno, columna: { id: "c2", rol: "costo" } })).toBe(true);
+      expect(evaluar(daniela, "editar_valor", proyecto, rolPm).motivo).toMatch(/PM del proyecto/);
+      expect(puede(daniela, "editar_estructura", proyecto, rolPm)).toBe(false);
+    });
+    it("en el proyecto de otro PM sigue con lo de su rol (ver)", () => {
+      expect(puede(daniela, "ver", otro, rolPm)).toBe(true);
+      expect(puede(daniela, "editar_valor", otro, rolPm)).toBe(false);
+    });
+    it("sin regla del rol también entra a su proyecto; una regla mayor no se rebaja", () => {
+      expect(puede(daniela, "editar_valor", proyecto, [])).toBe(true);
+      const mayor: ReglaPermiso[] = [{ ...rolPm[0], nivel: "editar_estructura" }];
+      expect(puede(daniela, "editar_estructura", proyecto, mayor)).toBe(true);
+    });
+    it("solo en tableros de proyecto, y no sin rol (cuenta en espera)", () => {
+      expect(puede({ ...daniela, pmDe: ["t3"] }, "editar_valor", { id: "t3", categoria: "pml" }, rolPm)).toBe(false);
+      expect(puede({ ...daniela, rolId: null }, "ver", proyecto, rolPm)).toBe(false);
+    });
+  });
+
   it("validarRegla", () => {
     expect(validarRegla({ rolId: "dev", categoria: "pml", nivel: "ver", columnasEditables: ["a", "a", " "] }))
       .toEqual({ rolId: "dev", tableroId: null, categoria: "pml", nivel: "ver", columnasEditables: ["a"], soloLoMio: false });

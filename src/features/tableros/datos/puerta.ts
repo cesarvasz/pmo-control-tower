@@ -58,8 +58,9 @@ export async function exigirVerDirectorio(request: Request): Promise<AppUser> {
   throw new Error("forbidden");
 }
 
-/** El usuario como lo ve el motor de permisos: su rol, si es Admin y su persona del directorio. */
+/** El usuario como lo ve el motor de permisos: su rol, si es Admin, su persona del directorio y los proyectos donde es el PM
+ *  (una sola vuelta a la base: función tableros_usuario). */
 export async function usuarioTableros(me: AppUser): Promise<UsuarioTableros> {
-  const persona = unwrap(await getSupabaseAdmin().from("personas").select("id").eq("app_user_id", me.uid).maybeSingle());
-  return { rolId: me.roleId, esAdmin: !!me.permissions.actions[ACCION_PUENTE], personaId: persona?.id ?? null };
+  const [fila] = unwrap(await getSupabaseAdmin().rpc("tableros_usuario", { p_usuario: me.uid })) ?? [];
+  return { rolId: me.roleId, esAdmin: !!me.permissions.actions[ACCION_PUENTE], personaId: fila?.persona_id ?? null, pmDe: fila?.pm_de ?? [] };
 }
