@@ -225,15 +225,15 @@ export async function fetchIniAndHrRaw(): Promise<{ iniItems: MondayItem[]; hrIt
 }
 
 /**
- * Iniciativas, Estrategia (su tablero dejó de sincronizarse) y el Directorio RH ya cortados de Monday: salen de la app aunque
+ * Iniciativas, Estrategia, PML (su tablero dejó de sincronizarse) y el Directorio RH ya cortados de Monday: salen de la app aunque
  * lo demás se lea de Monday, porque su board de Monday quedó congelado. Nunca lanza: si falla, se avisa y se usa Monday.
  */
-async function cortesDeTableros(): Promise<{ iniItems?: MondayItem[]; estrategiaItems?: MondayItem[]; hrItems?: MondayItem[] }> {
+async function cortesDeTableros(): Promise<{ iniItems?: MondayItem[]; estrategiaItems?: MondayItem[]; reqItems?: MondayItem[]; hrItems?: MondayItem[] }> {
   try {
     const { cortadosDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
     return await cortadosDesdeTableros();
   } catch (e) {
-    console.error("No se pudieron leer Iniciativas/Estrategia de la app (corte); se usan los de Monday, que pueden estar congelados.", e);
+    console.error("No se pudieron leer Iniciativas/Estrategia/PML de la app (corte); se usan los de Monday, que pueden estar congelados.", e);
     return {};
   }
 }
@@ -358,9 +358,9 @@ async function fetchDashboardRawUncached(opciones: OpcionesFuente = {}): Promise
   const reason = (r: PromiseRejectedResult) => (r.reason instanceof Error ? r.reason.message : String(r.reason));
   // (Tras el corte, Iniciativas sale de la app: que el board congelado de Monday falle ya no importa.)
   if (iniR.status === "rejected" && !(await cortesP).iniItems) throw new Error(`Iniciativas: ${reason(iniR)}`);
-  if (reqR.status === "rejected") throw new Error(`REQ: ${reason(reqR)}`);
+  if (reqR.status === "rejected" && !(await cortesP).reqItems) throw new Error(`REQ: ${reason(reqR)}`);
   const iniData = iniR.status === "fulfilled" ? iniR.value : emptyBoards;
-  const reqData = reqR.value;
+  const reqData = reqR.status === "fulfilled" ? reqR.value : emptyBoards;
 
   // Enriquecimiento opcional: si falla, se degrada a vacío (con aviso).
   const soft = <T>(r: PromiseSettledResult<T>, fallback: T, label: string): T => {
@@ -388,7 +388,7 @@ async function fetchDashboardRawUncached(opciones: OpcionesFuente = {}): Promise
   const propios = await proyectosPropios();
   return {
     iniItems: cortes.iniItems ?? iniData.boards[0]?.items_page.items ?? [],
-    reqItems: reqData.boards[0]?.items_page.items ?? [],
+    reqItems: cortes.reqItems ?? reqData.boards[0]?.items_page.items ?? [],
     hrItems: cortes.hrItems ?? rhData.boards[0]?.items_page.items ?? [],
     estrategiaItems: cortes.estrategiaItems ?? estData.boards[0]?.items_page.items ?? [],
     projBoards: conLosDeLaApp(projBoards, propios.projBoards),

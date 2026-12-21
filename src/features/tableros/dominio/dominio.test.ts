@@ -173,6 +173,30 @@ describe("permisos", () => {
     });
   });
 
+  describe("en el PML cada PM edita SUS filas (2026-12-21)", () => {
+    const pml = { id: "tpml", categoria: "pml" };
+    const verPml: ReglaPermiso[] = [{ rolId: "pmrol", tableroId: null, categoria: "pml", nivel: "ver", columnasEditables: [], soloLoMio: false }];
+    const luis: UsuarioTableros = { rolId: "pmrol", esAdmin: false, personaId: ana, pmFilas: ["f1"] };
+    const suya = { id: "f1", responsables: [] };
+    const deOtro = { id: "f2", responsables: [] };
+
+    it("edita valores de su fila (cualquier columna) y ve todo el tablero", () => {
+      expect(puede(luis, "editar_valor", pml, verPml, { elemento: suya, columna: { id: "c2", rol: "status" } })).toBe(true);
+      expect(evaluar(luis, "editar_valor", pml, verPml, { elemento: suya }).motivo).toMatch(/PM de la fila/);
+      expect(filtrarVisibles(luis, pml, verPml, [suya, deOtro])).toEqual([suya, deOtro]);
+    });
+    it("no edita la fila de otro PM, ni crea filas (sin fila), ni cambia la estructura", () => {
+      expect(puede(luis, "editar_valor", pml, verPml, { elemento: deOtro })).toBe(false);
+      expect(puede(luis, "editar_valor", pml, verPml)).toBe(false);
+      expect(puede(luis, "editar_estructura", pml, verPml, { elemento: suya })).toBe(false);
+    });
+    it("solo en el PML: la misma fila en otro tablero no da nada; una regla mayor manda", () => {
+      expect(puede(luis, "editar_valor", proyecto, [], { elemento: suya })).toBe(false);
+      const limitada: ReglaPermiso[] = [{ ...verPml[0], nivel: "editar_valores", columnasEditables: ["status"] }];
+      expect(puede(luis, "editar_valor", pml, limitada, { elemento: suya, columna: { id: "c9", rol: "costo" } })).toBe(false);
+    });
+  });
+
   it("validarRegla", () => {
     expect(validarRegla({ rolId: "dev", categoria: "pml", nivel: "ver", columnasEditables: ["a", "a", " "] }))
       .toEqual({ rolId: "dev", tableroId: null, categoria: "pml", nivel: "ver", columnasEditables: ["a"], soloLoMio: false });

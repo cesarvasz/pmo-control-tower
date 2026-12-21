@@ -2199,6 +2199,7 @@ export type Database = {
         Returns: {
           persona_id: string
           pm_de: string[]
+          pm_filas: string[]
         }[]
       }
     }

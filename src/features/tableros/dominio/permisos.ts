@@ -8,6 +8,8 @@
 // El Admin (acción manage_roles) puede todo.
 // El PM de un proyecto (el PM de la iniciativa de la que nació) tiene al menos «Editar valores» en SU tablero, aunque la regla de su
 // rol dé menos (2026-12-21): así agrega entregables en sus proyectos sin abrir los de otros.
+// En el PML (un solo tablero, una fila por PML con su PM en la columna «PM») el PM edita valores de SUS filas (pmFilas) aunque su rol
+// solo vea el tablero (2026-12-21, al cortarlo de Monday): ve todo el PML y cambia solo lo suyo. No crea filas ni cambia la estructura.
 
 export const NIVELES = ["ninguno", "ver", "editar_valores", "editar_estructura", "administrar"] as const;
 export type Nivel = (typeof NIVELES)[number];
@@ -43,7 +45,7 @@ export interface ReglaPermiso {
   /** Roles de columna o ids de columna que puede editar. Vacío = todas. Solo aplica a "editar_valores". */
   columnasEditables: string[];
   soloLoMio: boolean;
-  /** No es una regla guardada: la da ser el PM del proyecto (ver reglaQueAplica). */
+  /** No es una regla guardada: la da ser el PM del proyecto (ver reglaQueAplica) o de la fila del PML (ver evaluar). */
   porSerPm?: boolean;
 }
 
@@ -54,11 +56,13 @@ export interface UsuarioTableros {
   personaId: string | null;
   /** Ids de los tableros de proyecto donde es el PM (el de su iniciativa de origen): ahí edita valores aunque su rol solo vea. */
   pmDe?: string[];
+  /** Ids de las filas (elementos) del PML donde es el PM: ahí edita valores aunque su rol solo vea el tablero. */
+  pmFilas?: string[];
 }
 
 export interface TableroRef { id: string; categoria: string }
 export interface ColumnaRef { id: string; rol: string | null }
-export interface ElementoRef { responsables: string[] }
+export interface ElementoRef { id?: string; responsables: string[] }
 
 export type Operacion = "ver" | "editar_valor" | "editar_estructura" | "administrar";
 const RANGO_OPERACION: Record<Operacion, number> = { ver: 1, editar_valor: 2, editar_estructura: 3, administrar: 4 };
@@ -77,6 +81,12 @@ export function reglaQueAplica(u: UsuarioTableros, t: TableroRef, reglas: ReglaP
   return regla;
 }
 
+/** PML: editar valores de una fila donde es el PM (se usa solo si su regla da menos). Solo con la fila dada (editar_valor): sin fila no da nada. */
+function reglaDeLaFila(u: UsuarioTableros, op: Operacion, t: TableroRef, e?: ElementoRef): ReglaPermiso | null {
+  if (t.categoria !== "pml" || op !== "editar_valor" || !u.rolId || !e?.id || !u.pmFilas?.includes(e.id)) return null;
+  return { rolId: u.rolId, tableroId: t.id, categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: false, porSerPm: true };
+}
+
 /** ¿Puede hacer `op` en el tablero (y, si se da, en esa columna y ese elemento)? Con el motivo. */
 export function evaluar(
   u: UsuarioTableros,
@@ -86,9 +96,10 @@ export function evaluar(
   donde: { columna?: ColumnaRef; elemento?: ElementoRef } = {},
 ): Resultado {
   if (u.esAdmin) return { permitido: true, motivo: "Admin: puede todo.", regla: null };
-  const regla = reglaQueAplica(u, t, reglas);
+  const base = reglaQueAplica(u, t, reglas);
+  const regla = RANGO[base?.nivel ?? "ninguno"] < RANGO.editar_valores ? reglaDeLaFila(u, op, t, donde.elemento) ?? base : base;
   if (!regla) return { permitido: false, motivo: "Su rol no tiene regla para este tablero ni para su categoría.", regla };
-  const origen = regla.porSerPm ? "regla de PM del proyecto" : regla.tableroId ? "regla del tablero" : `regla de la categoría «${regla.categoria}»`;
+  const origen = regla.porSerPm ? (t.categoria === "pml" ? "regla de PM de la fila" : "regla de PM del proyecto") : regla.tableroId ? "regla del tablero" : `regla de la categoría «${regla.categoria}»`;
 
   if (RANGO[regla.nivel] < RANGO_OPERACION[op]) {
     return { permitido: false, motivo: `Su ${origen} da «${NIVEL_ETIQUETA[regla.nivel]}», no alcanza.`, regla };

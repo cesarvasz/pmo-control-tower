@@ -120,15 +120,15 @@ async function medicionDeProyecto(t: TableroCompleto, mapaPersonas: Map<string, 
 }
 
 /**
- * Después del CORTE: el Directorio RH (si se cortó) y las Iniciativas y Estrategia cuyos tableros (traídos de Monday) ya NO se sincronizan. Ahí manda la app, y su
+ * Después del CORTE: el Directorio RH (si se cortó) y las Iniciativas, Estrategia y PML cuyos tableros (traídos de Monday) ya NO se sincronizan. Ahí manda la app, y su
  * board de Monday quedó congelado: aunque el resto del dashboard se lea de Monday (FUENTE_DATOS=monday, o el respaldo cuando
- * la sincronización se atrasa), estas dos deben salir de aquí. Devuelve solo las categorías ya cortadas ({} si ninguna).
+ * la sincronización se atrasa), estas deben salir de aquí. Devuelve solo las categorías ya cortadas ({} si ninguna).
  */
-export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "hrItems">>> {
+export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "reqItems" | "hrItems">>> {
   const db = getSupabaseAdmin();
   const [filas, dirCortado] = await Promise.all([
     leerFilas(db.from("tableros").select("id, categoria").is("archivado_at", null)
-      .not("monday_board_id", "is", null).eq("sincroniza_monday", false).in("categoria", ["iniciativas", "estrategia"])),
+      .not("monday_board_id", "is", null).eq("sincroniza_monday", false).in("categoria", ["iniciativas", "estrategia", "pml"])),
     directorioCortado(),
   ]);
   // El Directorio RH cortado: las personas salen de la app (tabla personas, con la forma del board de Monday).
@@ -139,9 +139,10 @@ export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday
   const items = async (categoria: string) =>
     (await Promise.all(filas.filter((f) => f.categoria === categoria).map((f) => itemsDeTablero(f.id, mapaPersonas, true, lote))))
       .flatMap((x) => x?.items ?? []);
-  const out: Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "hrItems">> = { ...hr };
+  const out: Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "reqItems" | "hrItems">> = { ...hr };
   if (filas.some((f) => f.categoria === "iniciativas")) out.iniItems = await items("iniciativas");
   if (filas.some((f) => f.categoria === "estrategia")) out.estrategiaItems = await items("estrategia");
+  if (filas.some((f) => f.categoria === "pml")) out.reqItems = await items("pml");
   return out;
 }
 

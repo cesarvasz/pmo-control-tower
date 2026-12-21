@@ -901,3 +901,23 @@ Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa 
     hoy Luis también puede editar PM-016. Lo mismo pasaría al cortar PM-005, PM-006, PM-008 y PM-009 (también duplicados, con PM
     distintos). Decisión del usuario (2026-12-21): se dejan como están (solo sirven de histórico); no se corrige el dato ni
     la regla.
+- **PM-011 ROAD🚛** (tablero `f17e55f0-4d36-4b9f-8685-8006ba429c35`, board Monday `18427419145`): cortado el 2026-12-21
+  (~21:40 UTC) después de la corrida #951, con 0 diferencias. PM: Luis Aguilar. Las dos rutas del dashboard dan lo mismo.
+- **PM-014 CFDI-FEL C807 MX 📳, PM-018 COEX SV-GT 💫, PM-019 PROGRAMA ICN ⭐ y PM-020 ODF por régimen - Fee CR**: cortados el
+  2026-12-21 (~22:00 UTC) después de la corrida #952, con 0 diferencias. PM de los cuatro: Luis Aguilar. Las dos rutas del
+  dashboard dan lo mismo.
+- **PM-003 DUCAfast 2.0 GT** (tablero `6e4738fc-ff51-45f2-9819-51cd95170c35`, board Monday `18414514766`): cortado el 2026-12-21
+  (~22:10 UTC) después de la corrida #953, con 0 diferencias. PM: Luis Aguilar. Las dos rutas del dashboard dan lo mismo.
+- **PM-005 System Overhaul ⚠️, PM-006 Lift & Shift 🚧, PM-008 DUCAfast SV, PM-009 OCR Enhance 🔝, PM-012 DUCAfast Reg⚡ y PM-015
+  Gacela 100% SV 💯**: cortados el 2026-12-21 (~22:20 UTC) después de la corrida #954, con 0 diferencias. PM de los seis: David
+  Guzmán. Las dos rutas del dashboard dan lo mismo. Por el Project ID duplicado (ver arriba), Daniela también puede editar PM-005,
+  PM-006, PM-008 y PM-009 (aceptado). **PM-013 TDP ADU 💡 sigue en Monday** por decisión del usuario.
+- **Tablero PML «PM - V A L O R Lite 🩹»** (tablero `c0545797-d932-42bf-8907-b4aa290cc875`, board Monday `18413204916`, 31 filas):
+  cortado el 2026-12-21 (~22:45 UTC) después de la corrida #955, con 0 diferencias en el tablero (la única del PML, el benefitType de
+  «Facturación varios consignee», viene de Iniciativas, que ya es de la app). Decisión del usuario: **cada PM edita SUS filas** (el PM
+  de la columna «PM»), viendo todo el PML. Cómo:
+  - `tableros_usuario` devuelve además `pm_filas`: las filas de los tableros PML que ya no se sincronizan donde la persona está en la
+    columna «PM» (migración `20261221120000_tableros_pm_filas_pml.sql`). Hoy: Daniela 16, Luis 13, David 2.
+  - `evaluar` (dominio/permisos.ts): en un tablero `pml`, `editar_valor` sobre una de sus filas da «Editar valores» (todas las columnas)
+    si su regla da menos. Sin fila no da nada: no crea filas ni cambia la estructura (eso, un Admin).
+  - El respaldo a Monday (`cortadosDesdeTableros`) lee también el PML de la app (`reqItems`).
