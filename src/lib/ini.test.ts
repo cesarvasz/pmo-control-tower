@@ -46,6 +46,32 @@ describe("iniItemStatus", () => {
   it("con reunión agendada → on-track", () => {
     expect(iniItemStatus(iniItem({ dias: 5 }), calWithM1)).toBe("on-track");
   });
+  describe("reunión que ya pasó sin completarse (sigue en la misma etapa)", () => {
+    // Reunión a las 10:00 de Guatemala (16:00 UTC) del día hábil `n` respecto a hoy.
+    const reunion = (n: number) => {
+      const d = addBusinessDays(today(), n, true);
+      const inicio = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 16));
+      return { inicio, fin: inicio };
+    };
+    const cal = (tipo: "M1" | "M2", ...ns: number[]): CalMap =>
+      new Map([["A", { M1: tipo === "M1" ? ns.map(reunion) : [], M2: tipo === "M2" ? ns.map(reunion) : [] }]]);
+
+    it("el día hábil siguiente a la Meeting 1 → off-track", () => {
+      expect(iniItemStatus(iniItem({ dias: 2 }), cal("M1", -1))).toBe("off-track");
+    });
+    it("la Meeting 2 de hace varios días, en Meeting 1 → off-track (aunque no venza el plazo de la etapa)", () => {
+      expect(iniItemStatus(iniItem({ status: "Meeting 1", dias: 6 }), cal("M2", -4))).toBe("off-track");
+    });
+    it("el mismo día de la reunión → on-track", () => {
+      expect(iniItemStatus(iniItem({ status: "Meeting 1", dias: 6 }), cal("M2", 0))).toBe("on-track");
+    });
+    it("reprogramada (una pasada y otra por delante) → on-track", () => {
+      expect(iniItemStatus(iniItem({ status: "Meeting 1", dias: 6 }), cal("M2", -4, 2))).toBe("on-track");
+    });
+    it("solo cuenta la reunión de su etapa: una Meeting 1 pasada no vence a una en Meeting 1", () => {
+      expect(iniItemStatus(iniItem({ status: "Meeting 1", dias: 6 }), new Map([["A", { M1: [reunion(-4)], M2: [reunion(1)] }]]))).toBe("on-track");
+    });
+  });
   it("estado no activo → on-track", () => {
     expect(INI_ACTIVE_STS.has('PM "A"')).toBe(false);
     expect(iniItemStatus(iniItem({ status: 'PM "A"', dias: 5 }), emptyCal)).toBe("on-track");

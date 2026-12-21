@@ -217,17 +217,34 @@ export interface IniPMHealth {
   total: number;
 }
 
+/** Día (medianoche local) en que cae un instante en hora de Guatemala: para contar días hábiles desde una reunión. */
+function diaEnGuatemala(instante: Date): Date | null {
+  return parseYMD(instante.toLocaleDateString("en-CA", { timeZone: "America/Guatemala" }));
+}
+
+/** Días HÁBILES que lleva vencida la reunión que toca (la de Meeting 1 en New; la de Meeting 2 en Meeting 1): desde el día de la
+ *  última reunión agendada hasta hoy, si ya pasó y no hay otra por delante. 0 = futura o es hoy; null = no hay reunión agendada. */
+export function diasReunionVencida(r: IniItem, calMap: CalMap): number | null {
+  const type = r.status === "New" ? "M1" : r.status === "Meeting 1" ? "M2" : null;
+  if (!type) return null;
+  const m = nextOrLatest((calMap.get(r.id) || { M1: [], M2: [] })[type]);
+  if (!m) return null;
+  const dia = diaEnGuatemala(m.inicio);
+  return dia ? businessDays(dia, today(), true) : null;
+}
+
 /** Estado de salud de una iniciativa activa (New / Meeting 1):
  *  - Vencida (pasó el deadline) → off track, aunque ya tenga reunión agendada.
  *  - Sin reunión del tipo que corresponde: <3 días hábiles → at risk; ≥3 días → off track.
- *  - Con reunión (y no vencida) → on track. */
+ *  - Su reunión ya pasó y sigue en la misma etapa (no se completó): el día de la reunión sigue on track; desde el día hábil
+ *    siguiente, off track (2026-12-21). Si se reprogramó (hay otra por delante), cuenta la nueva.
+ *  - Con reunión por delante (y no vencida) → on track. */
 export function iniItemStatus(r: IniItem, calMap?: CalMap): HealthStatus {
   if (r.estado === "ATRASADO") return "off-track";
   if (calMap && INI_ACTIVE_STS.has(r.status) && r.dias !== null) {
-    const cal = calMap.get(r.id) || { M1: [], M2: [] };
-    const type = r.status === "New" ? "M1" : r.status === "Meeting 1" ? "M2" : null;
-    const sinReunion = type ? cal[type].length === 0 : false;
-    if (sinReunion) return r.dias < 3 ? "in-risk" : "off-track";
+    const vencida = diasReunionVencida(r, calMap);
+    if (vencida === null) return r.dias < 3 ? "in-risk" : "off-track";
+    if (vencida >= 1) return "off-track";
   }
   return "on-track";
 }
