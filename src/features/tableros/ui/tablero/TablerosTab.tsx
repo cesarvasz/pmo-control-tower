@@ -1,17 +1,18 @@
 "use client";
 
-// Pestaña Tableros: la lista de tableros que el usuario puede ver, crear uno nuevo y abrirlo.
+// Pestaña Tableros: la lista de tableros que el usuario puede ver, crear uno nuevo y abrirlo. Un Admin archiva DE LA LISTA los que ya no se
+// trabajan (2026-12-21): salen de aquí pero siguen en el dashboard y las métricas; el botón «Archivados» los muestra para desarchivarlos.
 
 import { useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
 import { useData } from "@/context/DataContext";
 import { EmptyRow, ErrorBox, Loader } from "@/components/ui";
 import Modal from "@/components/Modal";
-import { tieneAccionTableros } from "../../dominio/acciones";
+import { ACCION_PUENTE, tieneAccionTableros } from "../../dominio/acciones";
 import { categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
 import {
-  buscarTableros, dependeDeMonday, filtrarPorDependencia, filtrarPorPm, ordenarTableros, pmsDeLaLista, rolesDeTablero, type FiltroDependencia, type RolesDeBoard,
+  buscarTableros, dependeDeMonday, estaArchivado, filtrarPorArchivo, filtrarPorDependencia, filtrarPorPm, ordenarTableros, pmsDeLaLista, rolesDeTablero, type FiltroDependencia, type RolesDeBoard,
 } from "../../dominio/lista-tableros";
 import type { TableroResumen } from "../../datos/tableros";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
@@ -34,6 +35,7 @@ function idDeEnlace(): string | null {
 export default function TablerosTab() {
   const { me } = useMe();
   const puedeCrear = tieneAccionTableros(me?.permissions, "tableros_crear");
+  const esAdmin = !!me?.permissions.actions?.[ACCION_PUENTE];
   const { data, error, recargar } = useCarga<{ tableros: TableroResumen[] }>(URL_API);
   // Un enlace /tableros?abrir=<id> (p. ej. desde «Datos faltantes» de Aprobadas) abre ese tablero directo.
   const [abierto, setAbierto] = useState<string | null>(() => idDeEnlace());
@@ -47,6 +49,9 @@ export default function TablerosTab() {
   // muestra Control Tower): así no hay una segunda regla de quién es quién.
   const [dependencia, setDependencia] = useState<FiltroDependencia>("todos");
   const [pm, setPm] = useState("");
+  const [verArchivados, setVerArchivados] = useState(false);
+  const [archivando, setArchivando] = useState<string | null>(null);
+  const [falloArchivo, setFalloArchivo] = useState<string | null>(null);
   const { dataTodo } = useData();
   const pmPorBoard = useMemo(() => new Map<string, RolesDeBoard>((dataTodo?.projBoards ?? []).map((b) => [b.id, b])), [dataTodo]);
   // El pop-up de «Nuevo tablero» (la lista de plantillas se pide al abrirlo).
@@ -70,6 +75,19 @@ export default function TablerosTab() {
     }
   }
 
+  /** Archiva o desarchiva un tablero DE LA LISTA (solo Admin); sigue en el dashboard y las métricas. */
+  async function archivar(t: TableroResumen, oculto: boolean) {
+    setArchivando(t.id); setFalloArchivo(null);
+    try {
+      await enviar(`${URL_API}/${t.id}`, "POST", { op: "tablero.ocultar", oculto });
+      await recargar();
+    } catch (e) {
+      setFalloArchivo(e instanceof Error ? e.message : "Error");
+    } finally {
+      setArchivando(null);
+    }
+  }
+
   /** Cierra el pop-up y lo deja limpio para la próxima vez. */
   function cerrarNuevo() {
     setNuevoAbierto(false);
@@ -80,7 +98,10 @@ export default function TablerosTab() {
   // Iniciativas y Estrategia tienen su propia página (/gestion-iniciativas, /estrategia): aquí no se listan.
   // La API sigue devolviéndolos porque otras pantallas los usan (p. ej. columnas «Vínculo a tablero»).
   // En orden numérico (PM-001 … PM-2707) y filtrados por el buscador (nombre o código).
-  const todos = ordenarTableros(data.tableros.filter((t) => !CATEGORIAS_CON_PAGINA.includes(t.categoria)));
+  // Los archivados de la lista no salen, salvo con «Archivados» (que muestra solo esos).
+  const vigentes = ordenarTableros(data.tableros.filter((t) => !CATEGORIAS_CON_PAGINA.includes(t.categoria)));
+  const nArchivados = filtrarPorArchivo(vigentes, true).length;
+  const todos = filtrarPorArchivo(vigentes, verArchivados);
   const opcionesPm = pmsDeLaLista(todos, pmPorBoard);
   const pmElegido = opcionesPm.includes(pm) ? pm : "";
   const lista = filtrarPorPm(filtrarPorDependencia(buscarTableros(todos, busca), dependencia), pmElegido, pmPorBoard);
@@ -122,10 +143,10 @@ export default function TablerosTab() {
         </Modal>
       )}
 
-      {(puedeCrear || todos.length > 0) && (
+      {(puedeCrear || vigentes.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {puedeCrear && <Boton primario onClick={() => setNuevoAbierto(true)}>+ Nuevo tablero</Boton>}
-          {todos.length > 0 && <>
+          {vigentes.length > 0 && <>
           <input
             type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre o código…"
             aria-label="Buscar tableros por nombre o código" {...estiloControl} className={`${estiloControl.className} w-72 py-1.5`}
@@ -137,8 +158,21 @@ export default function TablerosTab() {
             </select>
           )}
           <span className="text-[0.75rem] tabular-nums text-[var(--text-muted)]">
-            {filtrando ? `${lista.length} de ${todos.length}` : `${todos.length}`} tablero{todos.length === 1 ? "" : "s"}
+            {filtrando ? `${lista.length} de ${todos.length}` : `${todos.length}`} tablero{todos.length === 1 ? "" : "s"}{verArchivados ? " archivado" + (todos.length === 1 ? "" : "s") : ""}
           </span>
+          {(nArchivados > 0 || verArchivados) && (
+            <button
+              type="button" aria-pressed={verArchivados} onClick={() => setVerArchivados(!verArchivados)}
+              title={verArchivados ? "Volver a los que se trabajan hoy" : "Ver los tableros archivados de la lista (siguen contando en el dashboard)"}
+              className="rounded-md border px-2 py-1 text-[0.72rem] transition-colors"
+              style={{
+                borderColor: verArchivados ? "var(--accent)" : "var(--border)", background: "var(--bg-surface)",
+                color: verArchivados ? "var(--text-primary)" : "var(--text-muted)", fontWeight: verArchivados ? 600 : 400,
+              }}
+            >
+              🗄 Archivados ({nArchivados})
+            </button>
+          )}
           {/* Leyenda de la línea de la izquierda; cada una filtra (otro clic en la misma la quita) */}
           <span className="ml-auto flex items-center gap-1 text-[0.72rem]">
             {([["monday", "var(--bad)", "Depende de Monday"], ["app", "var(--ok)", "100 % en la app"]] as const).map(([valor, color, etiqueta]) => {
@@ -164,7 +198,8 @@ export default function TablerosTab() {
         </div>
       )}
 
-      {todos.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : lista.length === 0 ? <EmptyRow msg="Ningún tablero con esos filtros." /> : (
+      {falloArchivo && <Nota tono="mal">{falloArchivo}</Nota>}
+      {todos.length === 0 ? <EmptyRow msg={verArchivados ? "No hay tableros archivados." : "Todavía no hay tableros."} /> : lista.length === 0 ? <EmptyRow msg="Ningún tablero con esos filtros." /> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {lista.map((t) => {
             const monday = dependeDeMonday(t);
@@ -172,11 +207,13 @@ export default function TablerosTab() {
             const personas = ([
               ["PM", roles.pms], [roles.ckus.length > 1 ? "CKUs" : "CKU", roles.ckus], ["Sponsor", roles.sponsors],
             ] as const).filter(([, n]) => n.length > 0);
+            const archivado = estaArchivado(t);
             return (
+              <div key={t.id} className="group relative">
               <button
-                key={t.id} type="button" onClick={() => setAbierto(t.id)}
+                type="button" onClick={() => setAbierto(t.id)}
                 title={monday ? "Todavía depende de Monday (se sincroniza desde su board)" : "Depende 100 % de la app"}
-                className="rounded-xl border border-l-[3px] p-4 text-left transition-transform hover:-translate-y-0.5"
+                className={`w-full rounded-xl border border-l-[3px] p-4 text-left transition-transform hover:-translate-y-0.5 ${archivado ? "opacity-70" : ""} ${esAdmin ? "pr-24" : ""}`}
                 style={{ background: "var(--bg-surface)", borderColor: "var(--border)", borderLeftColor: monday ? "var(--bad)" : "var(--ok)" }}
               >
                 <div className="flex items-baseline gap-2">
@@ -201,8 +238,20 @@ export default function TablerosTab() {
                     <span className="opacity-70">Estrategia</span> <span className="text-[var(--text-secondary)]">{roles.estrategia}</span>
                   </div>
                 )}
-                <span className="sr-only">{monday ? "Depende de Monday" : "100 % en la app"}</span>
+                <span className="sr-only">{monday ? "Depende de Monday" : "100 % en la app"}{archivado ? " · archivado de la lista" : ""}</span>
               </button>
+              {esAdmin && (
+                <button
+                  type="button" disabled={archivando === t.id}
+                  onClick={() => { if (archivado || confirm(`¿Archivar «${t.nombre}» de la lista? Sigue contando en el dashboard y las métricas.`)) void archivar(t, !archivado); }}
+                  title={archivado ? "Vuelve a la lista de los que se trabajan hoy" : "Lo saca de la lista; sigue en el dashboard y las métricas"}
+                  className="absolute right-2 top-2 rounded-md border px-2 py-0.5 text-[0.68rem] text-[var(--text-muted)] opacity-70 transition-opacity hover:opacity-100 focus:opacity-100 disabled:opacity-40"
+                  style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}
+                >
+                  {archivando === t.id ? "…" : archivado ? "Desarchivar" : "🗄 Archivar"}
+                </button>
+              )}
+              </div>
             );
           })}
         </div>

@@ -173,6 +173,28 @@ describe("permisos", () => {
     });
   });
 
+  describe("backup de PM: en Iniciativas, lo del PM cubierto cuenta como suyo (2026-12-21)", () => {
+    const ini = { id: "tini", categoria: "iniciativas" };
+    const luisId = "22222222-2222-4222-8222-222222222222";
+    const otroPm = "33333333-3333-4333-8333-333333333333";
+    const soloLoMio: ReglaPermiso[] = [{ rolId: "pmrol", tableroId: "tini", categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: true }];
+    const daniela: UsuarioTableros = { rolId: "pmrol", esAdmin: false, personaId: ana, cubreA: [luisId] };
+    const deLuis = { id: "i1", responsables: [luisId] };
+    const deOtro = { id: "i2", responsables: [otroPm] };
+    const suya = { id: "i3", responsables: [ana] };
+
+    it("ve y edita las iniciativas del PM que cubre, además de las suyas; no las de otros PM", () => {
+      expect(filtrarVisibles(daniela, ini, soloLoMio, [deLuis, deOtro, suya])).toEqual([deLuis, suya]);
+      expect(puede(daniela, "editar_valor", ini, soloLoMio, { elemento: deLuis })).toBe(true);
+      expect(puede(daniela, "editar_valor", ini, soloLoMio, { elemento: deOtro })).toBe(false);
+    });
+    it("sin backup, solo lo suyo; y el backup no se extiende a otros tableros con «solo lo mío»", () => {
+      expect(puede({ ...daniela, cubreA: [] }, "ver", ini, soloLoMio, { elemento: deLuis })).toBe(false);
+      const proy: ReglaPermiso[] = [{ ...soloLoMio[0], tableroId: "t1" }];
+      expect(puede(daniela, "ver", proyecto, proy, { elemento: deLuis })).toBe(false);
+    });
+  });
+
   describe("en el PML cada PM edita SUS filas (2026-12-21)", () => {
     const pml = { id: "tpml", categoria: "pml" };
     const verPml: ReglaPermiso[] = [{ rolId: "pmrol", tableroId: null, categoria: "pml", nivel: "ver", columnasEditables: [], soloLoMio: false }];

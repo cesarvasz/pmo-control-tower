@@ -10,6 +10,8 @@
 // rol dé menos (2026-12-21): así agrega entregables en sus proyectos sin abrir los de otros.
 // En el PML (un solo tablero, una fila por PML con su PM en la columna «PM») el PM edita valores de SUS filas (pmFilas) aunque su rol
 // solo vea el tablero (2026-12-21, al cortarlo de Monday): ve todo el PML y cambia solo lo suyo. No crea filas ni cambia la estructura.
+// BACKUP de PM (2026-12-21): un PM elige a otro como su backup; en el tablero de Iniciativas, para «solo lo mío», las iniciativas de los PM
+// que cubre (cubreA) cuentan como suyas: las ve y las edita como el PM. No cambia quién es el PM ni a quién se le miden.
 
 export const NIVELES = ["ninguno", "ver", "editar_valores", "editar_estructura", "administrar"] as const;
 export type Nivel = (typeof NIVELES)[number];
@@ -58,6 +60,8 @@ export interface UsuarioTableros {
   pmDe?: string[];
   /** Ids de las filas (elementos) del PML donde es el PM: ahí edita valores aunque su rol solo vea el tablero. */
   pmFilas?: string[];
+  /** personas.id de los PM de quienes es backup: en Iniciativas, lo de ellos cuenta como suyo («solo lo mío»). */
+  cubreA?: string[];
 }
 
 export interface TableroRef { id: string; categoria: string }
@@ -79,6 +83,12 @@ export function reglaQueAplica(u: UsuarioTableros, t: TableroRef, reglas: ReglaP
     return { rolId: u.rolId, tableroId: t.id, categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: false, porSerPm: true };
   }
   return regla;
+}
+
+/** ¿Es suyo para «solo lo mío»? Si es responsable o, en Iniciativas, si lo es un PM de quien es backup. */
+function esDeLoMio(u: UsuarioTableros, t: TableroRef, e: ElementoRef): boolean {
+  if (u.personaId && e.responsables.includes(u.personaId)) return true;
+  return t.categoria === "iniciativas" && !!u.cubreA?.some((pm) => e.responsables.includes(pm));
 }
 
 /** PML: editar valores de una fila donde es el PM (se usa solo si su regla da menos). Solo con la fila dada (editar_valor): sin fila no da nada. */
@@ -108,7 +118,7 @@ export function evaluar(
   // "Solo lo mío" limita ver y editar valores a sus elementos. La estructura es del tablero entero.
   if (regla.soloLoMio && donde.elemento && (op === "ver" || op === "editar_valor")) {
     if (!u.personaId) return { permitido: false, motivo: "Solo lo suyo, pero su usuario no está ligado a nadie del directorio.", regla };
-    if (!donde.elemento.responsables.includes(u.personaId)) {
+    if (!esDeLoMio(u, t, donde.elemento)) {
       return { permitido: false, motivo: "Solo lo suyo, y no es responsable de este elemento.", regla };
     }
   }

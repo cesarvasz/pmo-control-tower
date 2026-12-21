@@ -58,10 +58,10 @@ export async function exigirVerDirectorio(request: Request): Promise<AppUser> {
   throw new Error("forbidden");
 }
 
-/** El usuario como lo ve el motor de permisos: su rol, si es Admin, su persona del directorio, los proyectos donde es el PM y las filas
- *  del PML (cortado) donde es el PM (una sola vuelta a la base: función tableros_usuario). */
+/** El usuario como lo ve el motor de permisos: su rol, si es Admin, su persona del directorio, los proyectos donde es el PM, las filas
+ *  del PML (cortado) donde es el PM y los PM de quienes es backup (una sola vuelta a la base: función tableros_usuario). */
 export async function usuarioTableros(me: AppUser): Promise<UsuarioTableros> {
   const [fila] = unwrap(await getSupabaseAdmin().rpc("tableros_usuario", { p_usuario: me.uid })) ?? [];
   return { rolId: me.roleId, esAdmin: !!me.permissions.actions[ACCION_PUENTE], personaId: fila?.persona_id ?? null, pmDe: fila?.pm_de ?? [],
-    pmFilas: fila?.pm_filas ?? [] };
+    pmFilas: fila?.pm_filas ?? [], cubreA: fila?.cubre_a ?? [] };
 }

@@ -392,9 +392,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     ...(puedeAdmin && tieneAccionTableros(me?.permissions, "plantillas_administrar") ? [{
       etiqueta: "Guardar como plantilla", detalle: "Crea una plantilla con la estructura de este tablero", onClick: () => setModal("plantilla"),
     }] : []),
+    // Archivar DE LA LISTA (2026-12-21): solo lo saca de /tableros; sigue en el dashboard y las métricas.
+    ...(u.esAdmin ? [{
+      etiqueta: tablero.ocultoAt ? "Desarchivar" : "Archivar",
+      detalle: tablero.ocultoAt ? "Vuelve a la lista de los que se trabajan hoy" : "Lo saca de la lista; sigue en el dashboard y las métricas",
+      onClick: () => hacer({ op: "tablero.ocultar", oculto: !tablero.ocultoAt }),
+    }] : []),
+    // Antes «Archivar tablero»: lo saca TAMBIÉN del dashboard y de las métricas (no borra sus datos).
     ...(puedeAdmin ? [{
-      etiqueta: "Archivar tablero", detalle: "Lo saca de la lista; no borra sus datos", peligro: true,
-      onClick: async () => { if (confirm(`¿Archivar el tablero «${tablero.nombre}»?`)) { await op({ op: "tablero.archivar" }).catch(() => {}); onVolver(); } },
+      etiqueta: "Eliminar tablero", detalle: "Sale de la lista, del dashboard y de las métricas; no borra sus datos", peligro: true,
+      onClick: async () => { if (confirm(`¿Eliminar el tablero «${tablero.nombre}»? Sale también del dashboard y de las métricas. Si solo quieres quitarlo de la lista, usa «Archivar».`)) { await op({ op: "tablero.archivar" }).catch(() => {}); onVolver(); } },
     }] : []),
   ];
   /** Dónde está un elemento: su grupo, y si es un subelemento, también su elemento padre. */

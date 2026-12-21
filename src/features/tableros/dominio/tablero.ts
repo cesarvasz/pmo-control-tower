@@ -25,6 +25,8 @@ export interface Tablero {
   desdeIniciativa?: string | null;
   /** Fecha de inicio del proyecto (AAAA-MM-DD). Ya no se usa (2026-12-21): el CPM se edita a mano. Queda el dato de los proyectos que la tenían. */
   fechaInicio?: string | null;
+  /** Archivado DE LA LISTA (un Admin, 2026-12-21): no sale en la lista de /tableros, pero sigue en el dashboard y las métricas. */
+  ocultoAt?: string | null;
   actualizadoAt: string;
 }
 

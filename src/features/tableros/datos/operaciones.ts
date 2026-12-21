@@ -342,6 +342,21 @@ const OPERACIONES: OperacionDef[] = [
       await historial(ctx, null, "archivado", null, { tablero: ctx.tablero.nombre });
     },
   },
+  // Archivar DE LA LISTA (2026-12-21): un Admin lo saca de la lista de /tableros para dejar solo los que se trabajan hoy. No es
+  // «tablero.archivar» (ese lo saca también del dashboard y las métricas): este solo lo oculta de la lista; sigue contando en todo.
+  {
+    clave: "tablero.ocultar",
+    async ejecutar(ctx, d) {
+      if (!ctx.acceso.usuario.esAdmin) throw new ErrorTablero(403, "Solo un Admin archiva o desarchiva tableros de la lista");
+      if (typeof d.oculto !== "boolean") throw new ErrorTablero(400, "Falta oculto");
+      const antes = ctx.tablero.ocultoAt ?? null;
+      const despues = d.oculto ? (antes ?? ahora()) : null;
+      if (antes === despues) return { ocultoAt: despues };
+      unwrap(await db().from("tableros").update({ oculto_at: despues }).eq("id", ctx.tablero.id));
+      await historial(ctx, null, "oculto_de_la_lista", antes, despues);
+      return { ocultoAt: despues };
+    },
+  },
 
   {
     clave: "tablero.guardar_plantilla",

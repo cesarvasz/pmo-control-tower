@@ -921,3 +921,20 @@ Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa 
   - `evaluar` (dominio/permisos.ts): en un tablero `pml`, `editar_valor` sobre una de sus filas da «Editar valores» (todas las columnas)
     si su regla da menos. Sin fila no da nada: no crea filas ni cambia la estructura (eso, un Admin).
   - El respaldo a Monday (`cortadosDesdeTableros`) lee también el PML de la app (`reqItems`).
+
+## Backup de PM y archivar tableros de la lista (2026-12-21)
+
+**Backup de PM.** Decisiones del usuario: por PM (no por iniciativa), y el backup **ve y edita** todas las iniciativas del PM, como si
+fuera él (lo cubre en vacaciones o ausencias). No cambia quién es el PM ni a quién se le miden.
+- Tabla `pm_backups` (pm_persona_id → backup_persona_id, personas del directorio; un PM puede tener varios). Migración
+  `20261221130000_pm_backups_y_tableros_ocultos.sql`.
+- `tableros_usuario` devuelve además `cubre_a` (los PM a quienes cubre) → `UsuarioTableros.cubreA`. En `evaluar` (dominio/permisos.ts),
+  «solo lo mío» cuenta como suyo lo que tiene de responsable un PM que cubre, **solo en el tablero de Iniciativas**.
+- Se elige en Gestión de Iniciativas (botón «🤝 Backup: …» arriba a la derecha; muestra también «Cubres a: …»). Un PM elige solo los
+  suyos; un Admin, los de cualquier PM. Candidatos: personas ligadas a un usuario con el rol «PM». API `/api/iniciativas/backups`.
+
+**Archivar de la lista.** Decisiones del usuario: solo un Admin; el tablero **sigue contando** en el dashboard y las métricas.
+- `tableros.oculto_at` (no es `archivado_at`, que lo saca de todo). Operación `tablero.ocultar { oculto }`, solo Admin, con historial.
+- /tableros: los archivados no salen; el botón «🗄 Archivados (N)» muestra solo esos. Un Admin archiva o desarchiva desde la tarjeta
+  o desde el menú «Administrar» del tablero. El «Archivar tablero» de antes se llama ahora **«Eliminar tablero»** (lo saca también del
+  dashboard y de las métricas; no borra datos).

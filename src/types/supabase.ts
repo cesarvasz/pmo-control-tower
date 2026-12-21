@@ -1231,6 +1231,42 @@ export type Database = {
           },
         ]
       }
+      pm_backups: {
+        Row: {
+          backup_persona_id: string
+          creado_at: string
+          creado_por: string | null
+          pm_persona_id: string
+        }
+        Insert: {
+          backup_persona_id: string
+          creado_at?: string
+          creado_por?: string | null
+          pm_persona_id: string
+        }
+        Update: {
+          backup_persona_id?: string
+          creado_at?: string
+          creado_por?: string | null
+          pm_persona_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pm_backups_backup_persona_id_fkey"
+            columns: ["backup_persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pm_backups_pm_persona_id_fkey"
+            columns: ["pm_persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plantillas: {
         Row: {
           actualizado_at: string
@@ -2023,6 +2059,7 @@ export type Database = {
           id: string
           monday_board_id: string | null
           nombre: string
+          oculto_at: string | null
           plantilla_id: string | null
           sincroniza_monday: boolean
         }
@@ -2039,6 +2076,7 @@ export type Database = {
           id?: string
           monday_board_id?: string | null
           nombre: string
+          oculto_at?: string | null
           plantilla_id?: string | null
           sincroniza_monday?: boolean
         }
@@ -2055,6 +2093,7 @@ export type Database = {
           id?: string
           monday_board_id?: string | null
           nombre?: string
+          oculto_at?: string | null
           plantilla_id?: string | null
           sincroniza_monday?: boolean
         }
@@ -2200,6 +2239,7 @@ export type Database = {
           persona_id: string
           pm_de: string[]
           pm_filas: string[]
+          cubre_a: string[]
         }[]
       }
     }

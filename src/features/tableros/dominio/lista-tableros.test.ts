@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buscarTableros, dependeDeMonday, filtrarPorDependencia, filtrarPorPm, numeroDeTablero, ordenarTableros, pmsDeLaLista, pmsDeTablero, rolesDeTablero,
+  buscarTableros, dependeDeMonday, estaArchivado, filtrarPorArchivo, filtrarPorDependencia, filtrarPorPm, numeroDeTablero, ordenarTableros, pmsDeLaLista, pmsDeTablero, rolesDeTablero,
 } from "./lista-tableros";
 
 const t = (codigo: string | null, nombre: string, sincronizaMonday = false) => ({ codigo, nombre, sincronizaMonday });
@@ -86,5 +86,18 @@ describe("filtros de la lista de tableros", () => {
     expect(rolesDeTablero(pm2707, pmPorBoard)).toEqual({ pms: ["David Guzmán"], ckus: ["Giovani Morales", "Marisol Hernández"], sponsors: ["Alvaro Cabria"], estrategia: "Finanzas 360" });
     expect(rolesDeTablero(pm023, pmPorBoard)).toEqual({ pms: ["Daniela Alvarez"], ckus: [], sponsors: [], estrategia: "" });
     expect(rolesDeTablero(pml, pmPorBoard)).toEqual({ pms: [], ckus: [], sponsors: [], estrategia: "" });
+  });
+});
+
+describe("archivados de la lista (2026-12-21)", () => {
+  const vivo = { id: "a", ocultoAt: null };
+  const viejo = { id: "b", ocultoAt: "2026-12-21T22:00:00Z" };
+  const sinDato: { id: string; ocultoAt?: string | null } = { id: "c" };
+
+  it("la lista normal deja fuera los archivados; «Archivados» muestra solo esos", () => {
+    expect(filtrarPorArchivo([vivo, viejo, sinDato], false)).toEqual([vivo, sinDato]);
+    expect(filtrarPorArchivo([vivo, viejo, sinDato], true)).toEqual([viejo]);
+    expect(estaArchivado(viejo)).toBe(true);
+    expect(estaArchivado(sinDato)).toBe(false);
   });
 });

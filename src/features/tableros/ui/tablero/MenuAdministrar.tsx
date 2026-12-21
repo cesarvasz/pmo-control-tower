@@ -1,7 +1,7 @@
 "use client";
 
 // Un solo botón «Administrar» con las acciones de estructura y administración del tablero (+ Grupo, + Columna, Actualizar a la plantilla,
-// Guardar como plantilla, Archivar tablero…), para no llenar el encabezado de botones (pedido 2026-12-10). Solo lo ve un Admin.
+// Guardar como plantilla, Archivar, Eliminar tablero…), para no llenar el encabezado de botones (pedido 2026-12-10). Solo lo ve un Admin.
 
 import { useState } from "react";
 import { Boton } from "../comun";

@@ -71,3 +71,13 @@ export function filtrarPorPm<T extends TableroConBoard>(lista: T[], pm: string, 
   if (!pm) return lista;
   return lista.filter((t) => pmsDeTablero(t, porBoard).includes(pm));
 }
+
+// ── Archivados de la lista (2026-12-21) ──────────────────────────────────────
+
+/** ¿Lo archivó un Admin de la lista? (sigue en el dashboard y las métricas; solo no se lista). */
+export const estaArchivado = (t: { ocultoAt?: string | null }): boolean => !!t.ocultoAt;
+
+/** La lista normal deja fuera los archivados; con `verArchivados`, solo los archivados (para revisarlos o desarchivarlos). */
+export function filtrarPorArchivo<T extends { ocultoAt?: string | null }>(lista: T[], verArchivados: boolean): T[] {
+  return lista.filter((t) => estaArchivado(t) === verArchivados);
+}
