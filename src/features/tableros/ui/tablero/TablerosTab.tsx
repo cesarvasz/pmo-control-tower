@@ -78,11 +78,6 @@ export default function TablerosTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-3xl text-[0.82rem] text-[var(--text-muted)]">
-        Tableros propios de la app. Cada uno tiene grupos, elementos con subelementos y las columnas que quieras; las columnas con
-        <strong> rol</strong> son las que leerán las métricas.
-      </p>
-
       {puedeCrear && nuevoAbierto && (
         <Modal open onClose={() => { if (!creando) cerrarNuevo(); }} width={560} label="Nuevo tablero">
           <form className="flex flex-col gap-3 p-5" onSubmit={(e) => { e.preventDefault(); void crear(); }}>
