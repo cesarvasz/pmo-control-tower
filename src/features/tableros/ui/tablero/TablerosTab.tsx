@@ -8,6 +8,7 @@ import { EmptyRow, ErrorBox, Loader } from "@/components/ui";
 import { tieneAccionTableros } from "../../dominio/acciones";
 import { categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
+import { buscarTableros, dependeDeMonday, ordenarTableros } from "../../dominio/lista-tableros";
 import type { TableroResumen } from "../../datos/tableros";
 import { Boton, enviar, estiloControl, Nota, Tarjeta, useCarga } from "../comun";
 import TableroVista from "./TableroVista";
@@ -37,6 +38,7 @@ export default function TablerosTab() {
   const [codigo, setCodigo] = useState("");
   const [fallo, setFallo] = useState<string | null>(null);
   const [plantillaId, setPlantillaId] = useState("");
+  const [busca, setBusca] = useState("");
   const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
 
   if (abierto) return <TableroVista id={abierto} onVolver={() => { setAbierto(null); void recargar(); }} />;
@@ -59,7 +61,9 @@ export default function TablerosTab() {
   // Sin plantilla el tablero nace «Libre» (la categoría ya no se elige: la trae la plantilla).
   // Iniciativas y Estrategia tienen su propia página (/gestion-iniciativas, /estrategia): aquí no se listan.
   // La API sigue devolviéndolos porque otras pantallas los usan (p. ej. columnas «Vínculo a tablero»).
-  const lista = data.tableros.filter((t) => !CATEGORIAS_CON_PAGINA.includes(t.categoria));
+  // En orden numérico (PM-001 … PM-2707) y filtrados por el buscador (nombre o código).
+  const todos = ordenarTableros(data.tableros.filter((t) => !CATEGORIAS_CON_PAGINA.includes(t.categoria)));
+  const lista = buscarTableros(todos, busca);
   const pide = categoriaTablero(CATEGORIA_DEFECTO)?.columnasIniciales ?? [];
   const plantilla = plantillas.find((p) => p.id === plantillaId);
 
@@ -97,23 +101,45 @@ export default function TablerosTab() {
       )}
 
 
-      {lista.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : (
+      {todos.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input
+            type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre o código…"
+            aria-label="Buscar tableros por nombre o código" {...estiloControl} className={`${estiloControl.className} w-72 py-1.5`}
+          />
+          <span className="text-[0.75rem] tabular-nums text-[var(--text-muted)]">
+            {busca.trim() ? `${lista.length} de ${todos.length}` : `${todos.length}`} tablero{todos.length === 1 ? "" : "s"}
+          </span>
+          {/* Leyenda de la línea de la izquierda */}
+          <span className="ml-auto flex items-center gap-3 text-[0.72rem] text-[var(--text-muted)]">
+            <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: "var(--bad)" }} />Depende de Monday</span>
+            <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: "var(--ok)" }} />100 % en la app</span>
+          </span>
+        </div>
+      )}
+
+      {todos.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : lista.length === 0 ? <EmptyRow msg={`Ningún tablero con «${busca.trim()}».`} /> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {lista.map((t) => (
-            <button
-              key={t.id} type="button" onClick={() => setAbierto(t.id)}
-              className="rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5"
-              style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
-            >
-              <div className="flex items-baseline gap-2">
-                {t.codigo && <span className="text-[0.75rem] font-semibold text-[var(--accent)]">{t.codigo}</span>}
-                <span className="truncate text-[0.95rem] font-semibold text-[var(--text-primary)]">{t.nombre}</span>
-              </div>
-              <div className="mt-1.5 text-[0.75rem] text-[var(--text-muted)]">
-                {categoriaTablero(t.categoria)?.etiqueta ?? t.categoria} · {t.elementos} elemento{t.elementos === 1 ? "" : "s"} · actualizado {fmtFecha(t.actualizadoAt)}
-              </div>
-            </button>
-          ))}
+          {lista.map((t) => {
+            const monday = dependeDeMonday(t);
+            return (
+              <button
+                key={t.id} type="button" onClick={() => setAbierto(t.id)}
+                title={monday ? "Todavía depende de Monday (se sincroniza desde su board)" : "Depende 100 % de la app"}
+                className="rounded-xl border border-l-[3px] p-4 text-left transition-transform hover:-translate-y-0.5"
+                style={{ background: "var(--bg-surface)", borderColor: "var(--border)", borderLeftColor: monday ? "var(--bad)" : "var(--ok)" }}
+              >
+                <div className="flex items-baseline gap-2">
+                  {t.codigo && <span className="text-[0.75rem] font-semibold text-[var(--accent)]">{t.codigo}</span>}
+                  <span className="truncate text-[0.95rem] font-semibold text-[var(--text-primary)]">{t.nombre}</span>
+                </div>
+                <div className="mt-1.5 text-[0.75rem] text-[var(--text-muted)]">
+                  {categoriaTablero(t.categoria)?.etiqueta ?? t.categoria} · {t.elementos} elemento{t.elementos === 1 ? "" : "s"} · actualizado {fmtFecha(t.actualizadoAt)}
+                </div>
+                <span className="sr-only">{monday ? "Depende de Monday" : "100 % en la app"}</span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
