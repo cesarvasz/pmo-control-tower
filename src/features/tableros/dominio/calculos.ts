@@ -10,7 +10,6 @@ import type { ConfigFormula } from "./tipos-columna/formula";
 import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
 import { alertasDe } from "./alertas";
-import { AVISO_SIN_DIAS, diasValidos } from "./cronograma-auto";
 import { costoPorHoras } from "./costo-horas";
 import { calcularCronograma, diasHabiles, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
 import { fecha } from "./tipos-columna/fecha";
@@ -53,8 +52,6 @@ export interface ContextoCalculo {
   /** Columnas «Calculada por la app»: { elementoId: { columnaId: valor } } (las arma el servidor, datos/calculadas-app.ts). */
   valoresApp?: Record<string, Record<string, unknown>>;
   hoy?: string;
-  /** Fecha de inicio del proyecto (AAAA-MM-DD): con ella el CPM se calcula solo desde los «Days» (dominio/cronograma-auto.ts) y la hoja sin ese dato avisa. */
-  fechaInicio?: string | null;
 }
 
 /** { elementoId: { columnaId: valor calculado } } — más los errores de fórmula por columna. */
@@ -176,19 +173,20 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
     };
 
     /**
-     * «Days» de un item CON subelementos: no es un dato propio, son los días hábiles de su CPM (que sale de sus subelementos).
-     * undefined = no aplica (subelemento, item sin subelementos o columna de otro rol).
+     * «Days» (2026-12-21): no se captura, son los días hábiles que lleva el elemento según SU CPM (que se edita a mano), inicio y fin
+     * incluidos. Igual en un item, un item con subelementos (su CPM sale de ellos) o un subelemento. Sin CPM, vacío.
+     * undefined = no aplica (columna de otro rol o de otro nivel).
      */
-    const diasDePadre = (c: Columna): number | null | undefined => {
-      if (e.parentId || c.nivel !== "item" || c.rol !== "dias_plan" || c.tipo !== "numero" || !subsDe.get(e.id)?.length) return undefined;
-      const plan = planDe(e, "item");
+    const diasDelCpm = (c: Columna): number | null | undefined => {
+      if (c.rol !== "dias_plan" || c.tipo !== "numero" || c.nivel !== nivelDe(e)) return undefined;
+      const plan = planDe(e, c.nivel);
       return plan ? diasHabiles(plan.desde, plan.hasta) : null;
     };
 
     /** Valor "crudo" de una columna (guardado o calculado). */
     const valor = (c: Columna): unknown => {
       if (!tipoColumna(c.tipo)?.calculado) {
-        const dias = diasDePadre(c);
+        const dias = diasDelCpm(c);
         if (dias !== undefined) {
           derivadas.add(`${e.id}:${c.id}`);
           hechos[c.id] = dias;
@@ -267,11 +265,6 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         fechaLimite: (typeof limite === "string" && limite) || plan?.hasta || null,
         status: etiqueta?.texto ?? null, hoy,
       });
-      // CPM automático: una hoja (un item sin subelementos o un subelemento) sin «Days» no tiene CPM y se avisa.
-      const colDias = colDeRol(nivel, "dias_plan");
-      if (ctx.fechaInicio && colDias && colDeRol(nivel, "plan") && (e.parentId || !subsDe.get(e.id)?.length) && diasValidos(e.valores[colDias.id]) === null) {
-        avisos.push(AVISO_SIN_DIAS);
-      }
       return avisos;
     };
     let avisos: string[] | null = null;

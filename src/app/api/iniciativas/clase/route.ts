@@ -7,8 +7,8 @@
 //  GET   → { plantillas: [{ id, nombre, clase }], proyectos: { "IN-161": { id, codigo, nombre } } }
 //          las plantillas que ya tienen Clase y los proyectos que nacieron de iniciativas (por Ini ID)
 //  GET ?codigo=1 | ?codigo=PM-2705 → { siguienteCodigo: "PM-2701", puedeElegirCodigo, validacion? } (el código que le tocaría al próximo proyecto; un Admin puede poner otro libre)
-//  POST  body: { iniId: "IN-161", plantillaId: "<uuid>", fechaInicio: "2026-12-14", codigo?: "PM-2705" (solo Admin) } → { clase, plantilla, proyecto: { id, codigo, nombre, creado } | null }
-//          fechaInicio es obligatoria cuando se va a CREAR el proyecto (de ella se calcula el CPM); si ya existe, solo se corrige la Clase y se ignora
+//  POST  body: { iniId: "IN-161", plantillaId: "<uuid>", codigo?: "PM-2705" (solo Admin) } → { clase, plantilla, proyecto: { id, codigo, nombre, creado } | null }
+//          si el proyecto ya existe, solo se corrige la Clase. (Ya no se pide fecha de inicio: desde el 2026-12-21 el CPM se edita a mano.)
 
 import { NextResponse } from "next/server";
 import { requireAction } from "@/lib/users";
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   try {
     const me = await requireAction(request.headers.get("authorization"), "edit_clasificacion");
     const url = new URL(request.url);
-    // ?codigo=1 → solo el código que le tocaría al próximo proyecto (el popup de fecha de inicio lo pide al abrirse, para que sea el de ese momento);
+    // ?codigo=1 → solo el código que le tocaría al próximo proyecto (el popup «Crear el proyecto» lo pide al abrirse, para que sea el de ese momento);
     // ?codigo=PM-2705 → además dice si ese código se puede usar (solo un Admin puede elegir uno distinto del sugerido).
     const codigo = url.searchParams.get("codigo");
     if (codigo !== null) {
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const me = await requireAction(request.headers.get("authorization"), "edit_clasificacion");
-    const body = (await request.json().catch(() => null)) as { iniId?: unknown; plantillaId?: unknown; fechaInicio?: unknown; codigo?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { iniId?: unknown; plantillaId?: unknown; codigo?: unknown } | null;
     const iniId = typeof body?.iniId === "string" ? body.iniId.trim() : "";
     if (!iniId) return NextResponse.json({ error: "Falta el Ini ID" }, { status: 400 });
     const plantillaId = typeof body?.plantillaId === "string" ? body.plantillaId : "";
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const tablero = id ? await leerTableroFila(id) : null;
     if (!tablero) throw new ErrorTablero(404, "No hay un tablero de Iniciativas");
     // La puerta es la acción de arriba (no los permisos del tablero: el PM no necesita editar el Status para que un Admin la clasifique).
-    const res = await ejecutarOperacion(me, ACCESO_SISTEMA_INICIATIVAS, tablero, { op: "iniciativa.clasificar", iniId, plantillaId, fechaInicio: body?.fechaInicio, codigo: body?.codigo });
+    const res = await ejecutarOperacion(me, ACCESO_SISTEMA_INICIATIVAS, tablero, { op: "iniciativa.clasificar", iniId, plantillaId, codigo: body?.codigo });
     return NextResponse.json(res ?? { ok: true });
   } catch (err) {
     return respuestaDeError(err); // los del tablero (403/404/409…) con su mensaje; los demás, como el resto de las rutas

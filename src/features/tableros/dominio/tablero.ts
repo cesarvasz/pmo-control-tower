@@ -23,7 +23,7 @@ export interface Tablero {
   sincronizaMonday?: boolean;
   /** Ini ID (IN-161) de la Iniciativa aprobada de la que nació este proyecto; null si no nació de una. Solo estos proyectos nacidos en la app cuentan en las métricas. */
   desdeIniciativa?: string | null;
-  /** Fecha de inicio del proyecto (AAAA-MM-DD). Con ella el CPM se calcula solo desde los «Days» (dominio/cronograma-auto.ts); null = CPM manual. */
+  /** Fecha de inicio del proyecto (AAAA-MM-DD). Ya no se usa (2026-12-21): el CPM se edita a mano. Queda el dato de los proyectos que la tenían. */
   fechaInicio?: string | null;
   actualizadoAt: string;
 }

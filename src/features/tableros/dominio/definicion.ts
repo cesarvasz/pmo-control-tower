@@ -55,7 +55,7 @@ export interface DefinicionTablero {
   /** Lo mismo para un entregable que NO es de desarrollo («Otro»). Sin esta clave rige `PASOS_OTRO_BASE` (Lecciones aprendidas). */
   pasosEntregableOtro?: PasoEntregable[];
   /** Fechas CPM BLOQUEADAS (2026-12-14): en los tableros nacidos de esta plantilla, solo un Admin escribe a mano las fechas CPM (columna con rol «plan»).
-   *  Sin esta clave (o en false) las edita quien pueda editar el tablero. No toca el CPM automático, que se calcula solo (dominio/cronograma-auto.ts). */
+   *  Sin esta clave (o en false) las edita quien pueda editar el tablero (dominio/cpm.ts). */
   cpmBloqueado?: boolean;
   /** Niveles cuya columna «ID» va OCULTA en los tableros nacidos de esta plantilla (2026-12-14). La columna ID no viaja en la plantilla (la crea la app sola
    *  con el código de cada proyecto), así que solo se guarda si el tablero origen la tenía oculta. */

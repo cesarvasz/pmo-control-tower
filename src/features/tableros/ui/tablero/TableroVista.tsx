@@ -43,9 +43,7 @@ import type { ConfigCostoCpm } from "../../dominio/tipos-columna/costo-cpm";
 import type { RevisionProyecto } from "../../dominio/revision-proyecto";
 import ResumenTablero from "./ResumenTablero";
 import CostosSoftwareModal from "./CostosSoftwareModal";
-import FechaInicioModal from "./FechaInicioModal";
-import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
-import { cpmAutomatico, puedeEditarCpm } from "../../dominio/cronograma-auto";
+import { puedeEditarCpm } from "../../dominio/cpm";
 import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
 import DetalleFilaModal, { type AtrasoDelElemento } from "./DetalleFilaModal";
 import IniciativaModal from "./IniciativaModal";
@@ -94,7 +92,6 @@ const ANCHO_OJO = 36;
  * Es el ancho justo para leer su contenido (una fecha, un nombre, una etiqueta); si sobra espacio, se reparte entre todas en la misma proporción,
  * y solo con una pantalla muy angosta la tabla se desplaza. Una columna con `ancho` guardado manda sobre esto.
  */
-const textoFechaInicio = (iso: string) => tipoFecha.valor.texto(iso, {});
 
 const ANCHO_POR_ROL: Record<string, number> = { responsable: 160, horas_dia: 72, dias_plan: 96 };
 const ANCHO_POR_TIPO: Record<string, number> = {
@@ -173,7 +170,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "inicio" | null>(null);
+  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -229,8 +226,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     try {
       await conActividad("guardado", async () => {
         await enviar(url, "POST", { op: "valor.cambiar", elementoId: e.id, columnaId: c.id, valor });
-        // Los Days mueven el CPM de este elemento y de los que le siguen (el servidor los recalcula): se vuelve a leer el tablero.
-        if (c.rol === "dias_plan" && data?.tablero.fechaInicio) await recargar();
       });
     } catch (err) {
       setFallo(err instanceof Error ? err.message : "Error");
@@ -241,7 +236,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   // Fórmulas, espejos y archivos: se calculan aquí con el mismo código que usan las métricas.
   const calc = useMemo(() => (data ? calcularTablero(data, {
-    personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp, fechaInicio: data.tablero.fechaInicio,
+    personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp,
   }) : null), [data]);
   const tablerosLista = useCarga<{ tableros: { id: string; nombre: string }[] }>(editorCol ? "/api/tableros/tableros" : "").data?.tableros ?? [];
   const [traidos, setTraidos] = useState<string | null>(null);
@@ -338,7 +333,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const formulario = altaConFormulario(tablero.categoria);
   /** ¿Esta celda se puede editar? Las mismas reglas en la tabla y en el detalle. */
   const editableCelda = (e: Elemento, c: Columna) =>
-    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !cpmAutomatico(tablero, columnas, c) && !(c.rol === "plan" && !puedeEditarCpm(data.cpmBloqueado, u.esAdmin)) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
+    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !(c.rol === "plan" && !puedeEditarCpm(data.cpmBloqueado, u.esAdmin)) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
 
   /** Medición por item: el responsable del atraso de un elemento (solo en los proyectos de la app creados desde una iniciativa). */
   const atrasoDe = (e: Elemento): AtrasoDelElemento | null => {
@@ -377,8 +372,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const puedeSoftware = puedeCrear && !soloLoMio;
   /** El botón general de alertas va en los tableros nacidos de una plantilla o de una iniciativa (los que antes llevaban la columna «Alertas»). */
   const conAlertas = !esIni && (!!tablero.plantillaId || !!tablero.desdeIniciativa);
-  /** Con la columna «Days» el CPM se puede calcular solo desde la fecha de inicio del proyecto. */
-  const conInicio = !esIni && columnas.some((c) => c.nivel === "item" && c.rol === "dias_plan");
   /** El menú «Administrar» del encabezado (solo Admin): lo que antes eran botones sueltos. */
   const accionesAdmin: AccionMenu[] = [
     ...(puedeEstructura ? [
@@ -716,7 +709,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             onEditarSoftware: puedeSoftware ? () => setModal("software") : null,
           }}
           alertas={conAlertas ? { cantidad: pendientes, onAbrir: () => { setModal("alertas"); if (conRevision) void revisarDeNuevo(); } } : null}
-          inicio={conInicio ? { texto: tablero.fechaInicio ? textoFechaInicio(tablero.fechaInicio) : null, onAbrir: u.esAdmin ? () => setModal("inicio") : null } : null}
           iniciativa={tablero.desdeIniciativa ? { iniId: tablero.desdeIniciativa, onAbrir: () => setModal("iniciativa") } : null}
         />
         </>)}
@@ -942,13 +934,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <CostosSoftwareModal
           lineas={data.costosSoftware ?? []} planElementos={totales.planElementos}
           onGuardar={async (lineas) => { await op({ op: "costos_software.guardar", lineas }); }}
-          onCerrar={() => setModal(null)}
-        />
-      )}
-      {modal === "inicio" && (
-        <FechaInicioModal
-          actual={tablero.fechaInicio ?? null}
-          onGuardar={async (fechaInicio) => { await op({ op: "tablero.fecha_inicio", fechaInicio }); }}
           onCerrar={() => setModal(null)}
         />
       )}

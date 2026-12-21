@@ -157,7 +157,7 @@ export default function PlantillasTab() {
                       <strong>Fechas CPM editables</strong>
                       <span className="block text-[0.72rem] text-[var(--text-muted)]">
                         Apagada: en los tableros de esta plantilla solo un Admin escribe a mano las fechas CPM; los demás las ven. Aplica también a los
-                        tableros que ya existen. El CPM automático (con fecha de inicio) no cambia: se calcula solo.
+                        tableros que ya existen.
                       </span>
                     </span>
                   </label>

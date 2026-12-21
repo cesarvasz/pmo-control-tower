@@ -15,38 +15,38 @@ const personas: Map<string, PersonaCalc> = new Map([
   ["ana", { nombre: "Ana", costoHora: 10 }], ["beto", { nombre: "Beto", costoHora: 20 }], ["sin", { nombre: "Sin costo", costoHora: null }],
 ] as never);
 
-describe("columna «Days» (número que se captura)", () => {
-  it("un item CON subelementos muestra los días hábiles de su CPM (no es un dato propio)", () => {
-    // lun 2026-01-05 → lun 12 = 6 días hábiles (no cuenta el fin de semana)
-    const elementos = [el("padre", null, { p: { desde: "2026-01-05", hasta: "2026-01-12" }, d: 99 }), el("hijo", "padre", {})];
-    const cols = [...columnas, col("ps", "sub", "CPM", "timeline", "plan"), col("ds", "sub", "Días", "numero", "dias_plan")];
+describe("columna «Days» (días hábiles del CPM, 2026-12-21)", () => {
+  const cols = [...columnas, col("ps", "sub", "CPM", "timeline", "plan"), col("ds", "sub", "Days", "numero", "dias_plan")];
+
+  it("un item sin subelementos muestra los días hábiles de SU CPM, no un número capturado", () => {
+    // lun 2026-01-05 → lun 12 = 6 días hábiles (no cuenta el fin de semana; inicio y fin incluidos)
+    const c = calcularTablero({ columnas, elementos: [el("a", null, { p: { desde: "2026-01-05", hasta: "2026-01-12" }, d: 99 })] }, { personas });
+    expect(c.valores.get("a")?.d).toBe(6);
+    expect(c.derivadas.has("a:d")).toBe(true); // no se edita a mano
+  });
+
+  it("un item con subelementos y cada subelemento: los días de su propio CPM", () => {
+    const elementos = [
+      el("padre", null, { p: { desde: "2026-01-05", hasta: "2026-01-16" } }),
+      el("hijo", "padre", { ps: { desde: "2026-01-07", hasta: "2026-01-07" }, ds: 40 }),
+    ];
     const c = calcularTablero({ columnas: cols, elementos }, { personas });
-    expect(c.valores.get("padre")?.d).toBe(6);
-    expect(c.derivadas.has("padre:d")).toBe(true);
+    expect(c.valores.get("padre")?.d).toBe(10);
+    expect(c.valores.get("hijo")?.ds).toBe(1); // empieza y termina el mismo día = 1
+    expect(c.derivadas.has("hijo:ds")).toBe(true);
   });
 
-  it("un item sin subelementos conserva el número que se capturó", () => {
-    const c = calcularTablero({ columnas, elementos: [el("a", null, { d: 4 })] }, { personas });
-    expect(c.derivadas.has("a:d")).toBe(false);
+  it("sin CPM, Days queda vacío (aunque se hubiera capturado un número) y no hay aviso", () => {
+    const c = calcularTablero({ columnas: cols, elementos: [el("solo", null, { d: 4 }), el("padre", null, {}), el("hijo", "padre", { ds: 2 })] }, { personas });
+    expect(c.valores.get("solo")?.d).toBeNull();
+    expect(c.valores.get("hijo")?.ds).toBeNull();
+    for (const id of ["solo", "padre", "hijo"]) expect(c.alertas.get(id)?.some((a) => a.includes("Days")) ?? false).toBe(false);
   });
 
-  it("sin Days, una hoja avisa — solo si el proyecto tiene fecha de inicio", () => {
-    const cols = [...columnas, col("ps", "sub", "CPM", "timeline", "plan"), col("ds", "sub", "Días", "numero", "dias_plan")];
-    const elementos = [el("solo", null, {}), el("conDias", null, { d: 3 }), el("padre", null, {}), el("hijoSin", "padre", {}), el("hijoCon", "padre", { ds: 2 })];
-    const con = calcularTablero({ columnas: cols, elementos }, { personas, fechaInicio: "2026-01-05" });
-    expect(con.alertas.get("solo")?.some((a) => a.includes("«Days»"))).toBe(true);
-    expect(con.alertas.get("conDias")).toBeUndefined();
-    expect(con.alertas.get("padre")).toBeUndefined(); // un item con subelementos no es una hoja
-    expect(con.alertas.get("hijoSin")?.some((a) => a.includes("«Days»"))).toBe(true);
-    expect(con.alertas.get("hijoCon")).toBeUndefined();
-    const sin = calcularTablero({ columnas: cols, elementos }, { personas });
-    expect(sin.alertas.get("solo")).toBeUndefined();
-  });
-
-  it("0, negativos y decimales cuentan como dato faltante", () => {
-    const elementos = [el("cero", null, { d: 0 }), el("neg", null, { d: -2 }), el("dec", null, { d: 1.5 })];
-    const c = calcularTablero({ columnas, elementos }, { personas, fechaInicio: "2026-01-05" });
-    for (const id of ["cero", "neg", "dec"]) expect(c.alertas.get(id)?.length).toBe(1);
+  it("los asuetos no cuentan como días de la tarea", () => {
+    // 2026-04-01 (mié) → 2026-04-03 (vie): jueves y viernes santo son asuetos → 1 día hábil
+    const c = calcularTablero({ columnas, elementos: [el("a", null, { p: { desde: "2026-04-01", hasta: "2026-04-03" } })] }, { personas });
+    expect(c.valores.get("a")?.d).toBe(1);
   });
 });
 

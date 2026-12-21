@@ -562,7 +562,7 @@ tiene el botón «+ Nueva iniciativa») y **Tabla** (la de modelado). El Gantt n
   tipo desconocido, rol repetido) en vez de descartarlo. Los tableros ya creados no cambian.
   **La plantilla crea el proyecto** (2026-12-09): `iniciativa.clasificar` {iniId, plantillaId} toma la Clase de la plantilla y, si la iniciativa no tiene proyecto (ni «Project ID»),
   crea su tablero (`datos/proyecto-iniciativa.ts`): categoría `proyecto`, nombre = el de la iniciativa, código = el siguiente de la serie **PM-27XX** (2026-12-14; `siguienteCodigoPM`: el mayor PM-27XX de tableros, boards de
-  Monday y Project ID de iniciativas + 1; arranca en PM-2701; los PM-001…PM-027 de antes no cuentan). El popup de fecha de inicio (`InicioProyectoModal`) muestra el que toca
+  Monday y Project ID de iniciativas + 1; arranca en PM-2701; los PM-001…PM-027 de antes no cuentan). El popup «Crear el proyecto» (`CrearProyectoModal`; antes de fecha de inicio, `InicioProyectoModal`) muestra el que toca
   (`GET /api/iniciativas/clase?codigo=1`) y SOLO un Admin (acción `manage_roles`) puede escribir otro libre (`validarCodigoPM`: PM- + 3 o 4 dígitos que no esté en uso; la operación lo revisa), fuera de Monday (`sincroniza_monday` false, `monday_board_id` null) y marcado con `tableros.desde_iniciativa` = Ini ID (único). Enlaza con la
   iniciativa escribiendo el código en su columna «Project ID» (la clave con que `resolverIniDeBoard` trae PM/CKU/Sponsor/Estrategia) y guarda su Clase en `clasificacion` (id = id del
   tablero). En una plantilla que no es Lite (grupos sin «V | »), a los elementos sin Responsable se les pone el PM de la iniciativa (`definicionDeProyecto`). Corregir la Clase con
@@ -790,7 +790,17 @@ Un elemento (item o subelemento) de un **proyecto** puede tener como responsable
 - **Anchos sin scroll horizontal** (`anchoDe` en `TableroVista.tsx`; ajustado el mismo día): cada columna de datos tiene el ancho justo para leerse, por rol (Responsable 160 px, Horas por día 72, Days 96) o por tipo (fecha 92, Status 96, CPM 118…); el nombre ocupa el 23 % (17 % hasta el 2026-12-14) y lo que sobre se reparte entre todas en la misma proporción. El ancho mínimo de la tabla es la suma de esos anchos (≈1300 px con las columnas de Clase A): solo una pantalla más angosta desplaza. Los títulos se parten en varias líneas si no caben. Un `ancho` guardado en la columna manda sobre esto.
 - **«Days»** (antes «Días para completar»; el nombre cambió el 2026-12-11 por pedido del usuario, en la etiqueta del rol, los textos y los títulos de las columnas y plantillas ya creadas: migración `20261211210000_columna_days.sql`; la lógica sigue leyendo el rol `dias_plan`, no el título) (rol `dias_plan`, tipo **número** que se captura; el mismo día fue un tipo calculado `dias_plan` que ya no existe: la migración pasó sus columnas a número): los días hábiles (lunes a viernes sin asuetos, `diasHabiles`) que dura el elemento. Va justo después del CPM, a nivel item y subelemento. Un **item con subelementos** no lleva días propios: muestra los días hábiles de **su** CPM (celda derivada, de solo lectura). Los tableros viejos la reciben con «Actualizar a la plantilla».
 
-### CPM automático desde la fecha de inicio (2026-12-11)
+### CPM automático desde la fecha de inicio (2026-12-11) — RETIRADO el 2026-12-21
+
+> **Ya no rige (pedido del usuario, 2026-12-21).** Las fechas CPM de los entregables **ya no se calculan solas**: se editan a mano en la
+> columna CPM (con el bloqueo por plantilla de «Fechas CPM editables», si aplica). **«Days» ya no se captura**: muestra los días hábiles
+> que lleva cada elemento según **su propio** CPM (inicio y fin incluidos, sin fines de semana ni asuetos; `diasHabiles`), en items,
+> items con subelementos y subelementos; sin CPM queda vacío y no hay aviso «Sin Days». El servidor rechaza escribir «Days» (400).
+> La **fecha de inicio se quitó** (decisión del usuario): ya no se pide en Aprobadas (el popup quedó como «Crear el proyecto», con el
+> código: `CrearProyectoModal`), ni hay ✎ «Inicio del proyecto» en el tablero (se quitó la op `tablero.fecha_inicio`).
+> `tableros.fecha_inicio` queda en la base con lo que tenían PM-2707 y PM-2708, sin uso. Los CPM que ya se habían calculado se
+> conservan como fechas normales, editables. Código: `dominio/cpm.ts` (antes `cronograma-auto.ts`), `diasDelCpm` en `dominio/calculos.ts`.
+> Lo de abajo queda como historia.
 
 Pedido del usuario: el CPM de la Fase 1, la Fase 2 y Launch se calcula solo, en cadena, a partir de una **fecha de inicio** del proyecto y de los **Days** de cada elemento. Lógica pura en `dominio/cronograma-auto.ts` (+ tests); la guarda `datos/cronograma-auto.ts` (`recalcularCronograma`).
 

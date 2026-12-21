@@ -13,7 +13,7 @@
 // los Admins. Pedir otra fecha mientras hay una pendiente cancela la anterior. Decisiones del usuario: docs/tableros/diseno.md.
 
 import type { Columna, Tablero } from "./tablero";
-import { esFechaIso } from "./cronograma-auto";
+import { esFechaIso } from "./cpm";
 
 export type EstadoSolicitud = "pendiente" | "aprobada" | "rechazada" | "cancelada";
 

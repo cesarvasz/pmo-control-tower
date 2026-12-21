@@ -208,7 +208,7 @@ describe("personas", () => {
 });
 
 // ── Fechas CPM bloqueadas por la plantilla ───────────────────────────────────
-import { puedeEditarCpm } from "./cronograma-auto";
+import { puedeEditarCpm } from "./cpm";
 import { validarDefinicion } from "./definicion";
 
 describe("fechas CPM bloqueadas por la plantilla", () => {

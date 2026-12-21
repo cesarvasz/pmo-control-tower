@@ -14,7 +14,7 @@ import { filasAprobadas, pasaFiltroAprobadas, type FilaAprobada, type FiltroApro
 import { hasAction } from "@/lib/permissions";
 import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
 import DatosFaltantesModal from "@/components/DatosFaltantesModal";
-import InicioProyectoModal from "@/components/InicioProyectoModal";
+import CrearProyectoModal from "@/components/CrearProyectoModal";
 import RevisionIniciativaModal from "@/components/RevisionIniciativaModal";
 import type { DecisionRevision } from "@/features/tableros/dominio/acciones-iniciativa";
 import MultiSelect, { type MSOption } from "@/components/MultiSelect";
@@ -50,7 +50,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   const [proyectos, setProyectos] = useState<Record<string, ProyectoIni>>({});
   const [aviso, setAviso] = useState("");
   const [faltantes, setFaltantes] = useState<FilaAprobada | null>(null);
-  /** La iniciativa a la que se le eligió plantilla y todavía no tiene proyecto: espera su fecha de inicio (popup). */
+  /** La iniciativa a la que se le eligió plantilla y todavía no tiene proyecto: espera que se confirme crearlo (popup). */
   const [pendiente, setPendiente] = useState<{ fila: FilaAprobada; plantillaId: string } | null>(null);
   /** La iniciativa que el Admin está rechazando o regresando (popup con el motivo opcional). */
   const [revisando, setRevisando] = useState<{ fila: FilaAprobada; decision: DecisionRevision } | null>(null);
@@ -92,16 +92,16 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   const porClasificar = filas.filter((f) => f.clase === null).length;
   const hayFiltro = filtro !== FILTRO_INICIAL || Object.values(sel).some((v) => v.length > 0);
 
-  // Crear un proyecto no se deshace y necesita su fecha de inicio (de ella sale el CPM): se pide en un popup antes (si ya nació uno de esta iniciativa,
-  // solo se corrige su Clase y no se pregunta nada).
+  // Crear un proyecto no se deshace: se confirma en un popup antes, con su código (si ya nació uno de esta iniciativa, solo se corrige su Clase y
+  // no se pregunta nada).
   const elegirPlantilla = (f: FilaAprobada, plantillaId: string) => {
     if (guardando || !plantillas?.some((p) => p.id === plantillaId)) return;
-    if (proyectos[f.id]) { void clasificar(f, plantillaId, null); return; }
+    if (proyectos[f.id]) { void clasificar(f, plantillaId); return; }
     setPendiente({ fila: f, plantillaId });
   };
 
   // Optimista: la Clase cambia al instante; si el servidor la rechaza, se muestra por qué y se vuelve a cargar lo real.
-  const clasificar = async (f: FilaAprobada, plantillaId: string, fechaInicio: string | null, codigo?: string) => {
+  const clasificar = async (f: FilaAprobada, plantillaId: string, codigo?: string) => {
     const plantilla = plantillas?.find((p) => p.id === plantillaId);
     if (!plantilla || guardando) return;
     setError(""); setAviso(""); setGuardando(f.id);
@@ -109,7 +109,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     setRecien((r) => new Set(r).add(f.id));
     try {
       const res = await authedFetch("/api/iniciativas/clase", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, plantillaId, ...(fechaInicio ? { fechaInicio } : {}), ...(codigo ? { codigo } : {}) }),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ iniId: f.id, plantillaId, ...(codigo ? { codigo } : {}) }),
       });
       const j = (await res.json().catch(() => ({}))) as { error?: string; proyecto?: (ProyectoIni & { creado: boolean }) | null };
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
@@ -261,10 +261,10 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
       {pendiente && (() => {
         const p = plantillas?.find((x) => x.id === pendiente.plantillaId);
         return p ? (
-          <InicioProyectoModal
+          <CrearProyectoModal
             titulo={`${pendiente.fila.id} · ${pendiente.fila.nombre}`} plantilla={p.nombre} clase={p.clase}
             onCerrar={() => setPendiente(null)}
-            onConfirmar={(fecha, codigo) => { const { fila, plantillaId } = pendiente; setPendiente(null); void clasificar(fila, plantillaId, fecha, codigo); }}
+            onConfirmar={(codigo) => { const { fila, plantillaId } = pendiente; setPendiente(null); void clasificar(fila, plantillaId, codigo); }}
           />
         ) : null;
       })()}

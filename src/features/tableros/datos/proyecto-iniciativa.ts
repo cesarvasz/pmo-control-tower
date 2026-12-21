@@ -8,7 +8,6 @@ import { projectIdsDeIniciativas } from "./iniciativas-app";
 import { definicionConRoles, type PersonasPorRol } from "../dominio/roles-proyecto";
 import { conColumnasPorDefecto } from "../dominio/columnas-heredadas";
 import { crearDesdeDefinicion } from "./materializar";
-import { recalcularCronograma } from "./cronograma-auto";
 import { leerDefinicionPlantilla } from "./plantillas";
 import { ErrorTablero } from "./errores";
 
@@ -55,8 +54,6 @@ export async function validarCodigoElegido(texto: unknown): Promise<string> {
  */
 export async function crearProyectoDeIniciativa(datos: {
   me: { uid: string | null }; iniId: string; nombre: string; plantillaId: string; roles: PersonasPorRol; codigosReservados: string[];
-  /** Fecha de inicio del proyecto (AAAA-MM-DD): de ella se calcula el CPM en cadena con los «Days». */
-  fechaInicio: string;
   /** Código elegido por un Admin en vez del sugerido (ya autorizado por quien llama). */
   codigo?: string;
 }): Promise<ProyectoDeIniciativa> {
@@ -72,8 +69,7 @@ export async function crearProyectoDeIniciativa(datos: {
     codigo = siguienteCodigoPM(usados);
   }
   const id = await crearDesdeDefinicion(conColumnasPorDefecto(definicionDeProyecto(definicionConRoles(definicion, datos.roles), datos.roles.pm)), {
-    nombre: datos.nombre, codigo, categoria: "proyecto", plantillaId: datos.plantillaId, desdeIniciativa: datos.iniId, fechaInicio: datos.fechaInicio,
+    nombre: datos.nombre, codigo, categoria: "proyecto", plantillaId: datos.plantillaId, desdeIniciativa: datos.iniId,
   }, { uid: datos.me.uid });
-  await recalcularCronograma(id); // los «Days» que traiga la plantilla ya dan CPM
   return { id, codigo, nombre: datos.nombre };
 }
