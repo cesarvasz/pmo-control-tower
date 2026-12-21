@@ -876,3 +876,5 @@ Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa 
 - **PM-021 Tablero OPL CNC 📶** (tablero `b613f58a-e98c-442d-815b-0dd936f02de6`, board Monday `18439518197`) y **PM-017 Impala 2.0☄️**
   (tablero `f63f4030-67fb-4aac-aa14-0ff320866bf4`, board Monday `18438165885`): cortados el 2026-12-21 (~17:50 UTC) después de la
   corrida #945, con 0 diferencias. PM de los dos: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.
+- **PM-007 VOLT 🏬** (tablero `28232f88-7bc7-4657-a809-58c3ce0dcf4e`, board Monday `18415279873`, 170 elementos): cortado el
+  2026-12-21 (~18:05 UTC) después de la corrida #946, con 0 diferencias. PM: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.
