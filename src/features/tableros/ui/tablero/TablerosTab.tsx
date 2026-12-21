@@ -5,12 +5,13 @@
 import { useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
 import { EmptyRow, ErrorBox, Loader } from "@/components/ui";
+import Modal from "@/components/Modal";
 import { tieneAccionTableros } from "../../dominio/acciones";
 import { categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
 import { buscarTableros, dependeDeMonday, ordenarTableros } from "../../dominio/lista-tableros";
 import type { TableroResumen } from "../../datos/tableros";
-import { Boton, enviar, estiloControl, Nota, Tarjeta, useCarga } from "../comun";
+import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import TableroVista from "./TableroVista";
 import type { PlantillaResumen } from "../../datos/plantillas";
 
@@ -39,7 +40,9 @@ export default function TablerosTab() {
   const [fallo, setFallo] = useState<string | null>(null);
   const [plantillaId, setPlantillaId] = useState("");
   const [busca, setBusca] = useState("");
-  const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
+  // El pop-up de «Nuevo tablero» (la lista de plantillas se pide al abrirlo).
+  const [nuevoAbierto, setNuevoAbierto] = useState(false);
+  const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear && nuevoAbierto ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
 
   if (abierto) return <TableroVista id={abierto} onVolver={() => { setAbierto(null); void recargar(); }} />;
   if (!data) return error ? <ErrorBox msg={error} /> : <Loader />;
@@ -49,13 +52,19 @@ export default function TablerosTab() {
     setCreando(true); setFallo(null);
     try {
       const { id } = await enviar<{ id: string }>(URL_API, "POST", { nombre, codigo, plantillaId: plantillaId || undefined });
-      setNombre(""); setCodigo("");
+      cerrarNuevo();
       setAbierto(id);
     } catch (e) {
       setFallo(e instanceof Error ? e.message : "Error");
     } finally {
       setCreando(false);
     }
+  }
+
+  /** Cierra el pop-up y lo deja limpio para la próxima vez. */
+  function cerrarNuevo() {
+    setNuevoAbierto(false);
+    setNombre(""); setCodigo(""); setPlantillaId(""); setFallo(null);
   }
 
   // Sin plantilla el tablero nace «Libre» (la categoría ya no se elige: la trae la plantilla).
@@ -74,35 +83,42 @@ export default function TablerosTab() {
         <strong> rol</strong> son las que leerán las métricas.
       </p>
 
-      {puedeCrear && (
-        <Tarjeta titulo="Nuevo tablero">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Nombre
-              <input value={nombre} maxLength={255} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void crear(); }} {...estiloControl} className={`${estiloControl.className} w-72 py-1.5`} />
+      {puedeCrear && nuevoAbierto && (
+        <Modal open onClose={() => { if (!creando) cerrarNuevo(); }} width={560} label="Nuevo tablero">
+          <form className="flex flex-col gap-3 p-5" onSubmit={(e) => { e.preventDefault(); void crear(); }}>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">Nuevo tablero</h2>
+            <label className="flex flex-col gap-1 text-[0.75rem] font-semibold text-[var(--text-secondary)]">Nombre
+              <input autoFocus value={nombre} maxLength={255} onChange={(e) => setNombre(e.target.value)} {...estiloControl} className={`${estiloControl.className} py-1.5`} />
             </label>
-            <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Código
-              <input value={codigo} maxLength={30} placeholder="PM-020" onChange={(e) => setCodigo(e.target.value)} {...estiloControl} className={`${estiloControl.className} w-28 py-1.5`} />
-            </label>
-            <label className="flex flex-col gap-1 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">Crear desde
-              <select value={plantillaId} onChange={(e) => setPlantillaId(e.target.value)} {...estiloControl} className={`${estiloControl.className} py-1.5`}>
-                <option value="">Libre (en blanco)</option>
-                {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
-            </label>
-            <Boton primario onClick={crear} disabled={creando}>{creando ? "Creando…" : "Crear tablero"}</Boton>
-          </div>
-          <p className="mt-2 text-[0.75rem] text-[var(--text-muted)]">
-            {plantilla
-              ? <>Nace igual que la plantilla: {plantilla.resumen.grupos} grupos, {plantilla.resumen.columnas + plantilla.resumen.columnasSub} columnas{plantilla.resumen.elementos ? `, ${plantilla.resumen.elementos} elementos y ${plantilla.resumen.subelementos} subelementos` : ""}.</>
-              : <>Nace con un grupo{pide.length ? <> y las columnas {pide.map((r) => rolColumna(r)?.etiqueta ?? r).join(", ")}</> : ""}.</>}
-          </p>
-          {fallo && <div className="mt-2"><Nota tono="mal">{fallo}</Nota></div>}
-        </Tarjeta>
+            <div className="flex flex-wrap gap-3">
+              <label className="flex flex-col gap-1 text-[0.75rem] font-semibold text-[var(--text-secondary)]">Código
+                <input value={codigo} maxLength={30} placeholder="PM-020" onChange={(e) => setCodigo(e.target.value)} {...estiloControl} className={`${estiloControl.className} w-32 py-1.5`} />
+              </label>
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-[0.75rem] font-semibold text-[var(--text-secondary)]">Crear desde
+                <select value={plantillaId} onChange={(e) => setPlantillaId(e.target.value)} {...estiloControl} className={`${estiloControl.className} py-1.5`}>
+                  <option value="">Libre (en blanco)</option>
+                  {plantillas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              </label>
+            </div>
+            <p className="text-[0.75rem] text-[var(--text-muted)]">
+              {plantilla
+                ? <>Nace igual que la plantilla: {plantilla.resumen.grupos} grupos, {plantilla.resumen.columnas + plantilla.resumen.columnasSub} columnas{plantilla.resumen.elementos ? `, ${plantilla.resumen.elementos} elementos y ${plantilla.resumen.subelementos} subelementos` : ""}.</>
+                : <>Nace con un grupo{pide.length ? <> y las columnas {pide.map((r) => rolColumna(r)?.etiqueta ?? r).join(", ")}</> : ""}.</>}
+            </p>
+            {fallo && <Nota tono="mal">{fallo}</Nota>}
+            <div className="flex justify-end gap-2">
+              <Boton type="button" onClick={cerrarNuevo} disabled={creando}>Cancelar</Boton>
+              <Boton primario type="submit" disabled={creando}>{creando ? "Creando…" : "Crear tablero"}</Boton>
+            </div>
+          </form>
+        </Modal>
       )}
 
-
-      {todos.length > 0 && (
+      {(puedeCrear || todos.length > 0) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {puedeCrear && <Boton primario onClick={() => setNuevoAbierto(true)}>+ Nuevo tablero</Boton>}
+          {todos.length > 0 && <>
           <input
             type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre o código…"
             aria-label="Buscar tableros por nombre o código" {...estiloControl} className={`${estiloControl.className} w-72 py-1.5`}
@@ -115,6 +131,7 @@ export default function TablerosTab() {
             <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: "var(--bad)" }} />Depende de Monday</span>
             <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: "var(--ok)" }} />100 % en la app</span>
           </span>
+          </>}
         </div>
       )}
 
