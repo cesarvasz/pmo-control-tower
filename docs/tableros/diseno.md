@@ -878,3 +878,6 @@ Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa 
   corrida #945, con 0 diferencias. PM de los dos: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.
 - **PM-007 VOLT 🏬** (tablero `28232f88-7bc7-4657-a809-58c3ce0dcf4e`, board Monday `18415279873`, 170 elementos): cortado el
   2026-12-21 (~18:05 UTC) después de la corrida #946, con 0 diferencias. PM: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.
+- **PM-004 Migracion MOPA 🙍‍♂️** (tablero `efe745cd-a307-487a-8058-f43724d7f7f1`, board Monday `18415117947`, 129 elementos): cortado
+  el 2026-12-21 (~20:15 UTC) después de la corrida #949, con 0 diferencias. PM: Luis Aguilar. Las dos rutas del dashboard dan lo mismo.
+  El «1 adjunto sin traer» de sus corridas es un archivo que Monday ya no entrega (salía igual en todas las corridas): no se pierde nada.
