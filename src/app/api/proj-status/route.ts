@@ -6,14 +6,15 @@
 
 import { NextResponse } from "next/server";
 import { requireAction } from "@/lib/users";
-import { apiError } from "@/lib/api-errors";
 import { changeProjStatus, reflejarEscrituraEnTableros } from "@/lib/monday";
+import { cambiarStatusEnLaApp, elementoEnLaApp } from "@/features/tableros/datos/proyecto-en-la-app";
+import { respuestaDeError } from "@/features/tableros/datos/errores";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    await requireAction(request.headers.get("authorization"), "edit_proj_status");
+    const me = await requireAction(request.headers.get("authorization"), "edit_proj_status");
 
     const body = (await request.json().catch(() => null)) as
       | { boardId?: string; itemId?: string; columnId?: string; label?: string }
@@ -21,6 +22,14 @@ export async function POST(request: Request) {
     const { boardId, itemId, columnId, label } = body ?? {};
     if (!boardId || !itemId || !columnId || !label) {
       return NextResponse.json({ error: "Parámetros inválidos" }, { status: 400 });
+    }
+
+    // Un proyecto que ya no depende de Monday (nacido en la app o cortado): el status se escribe en su tablero, no en Monday (allá se
+    // perdería: ya no se sincroniza).
+    const enLaApp = await elementoEnLaApp(itemId);
+    if (enLaApp) {
+      await cambiarStatusEnLaApp(me, enLaApp, columnId, label);
+      return NextResponse.json({ ok: true, reflejado: true });
     }
 
     // Con FUENTE_DATOS=tableros, un elemento creado en la app (id no numérico) no existe en Monday.
@@ -34,6 +43,6 @@ export async function POST(request: Request) {
     const { reflejado, aviso } = await reflejarEscrituraEnTableros(itemId);
     return NextResponse.json({ ok: true, reflejado, ...(aviso ? { aviso } : {}) });
   } catch (err) {
-    return apiError(err);
+    return respuestaDeError(err);
   }
 }

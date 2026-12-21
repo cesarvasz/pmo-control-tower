@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decidirFuente, HORAS_MAX_SIN_SINCRONIZAR, leerFuenteDatos } from "./fuenteDatos";
+import { conLosDeLaApp, decidirFuente, HORAS_MAX_SIN_SINCRONIZAR, leerFuenteDatos } from "./fuenteDatos";
 
 describe("FUENTE_DATOS", () => {
   it("sin definir o «monday» → Monday (como siempre)", () => {
@@ -43,5 +43,22 @@ describe("respaldo automático: tableros solo con la sincronización al día", (
 
   it("nunca se ha sincronizado → Monday", () => {
     expect(decidirFuente("tableros", null, ahora)).toMatchObject({ fuente: "monday", motivo: "Todavía no hay una sincronización correcta." });
+  });
+});
+
+describe("proyectos de la app junto a los de Monday", () => {
+  const m = (id: string) => ({ id, de: "monday" });
+  const a = (id: string) => ({ id, de: "app" });
+
+  it("un proyecto cortado reemplaza EN SU LUGAR la copia congelada de Monday", () => {
+    expect(conLosDeLaApp([m("1"), m("2"), m("3")], [a("2")])).toEqual([m("1"), a("2"), m("3")]);
+  });
+
+  it("los que solo viven en la app van al final, sin duplicar", () => {
+    expect(conLosDeLaApp([m("1")], [a("1"), a("x")])).toEqual([a("1"), a("x")]);
+  });
+
+  it("sin nada de la app → lo de Monday tal cual", () => {
+    expect(conLosDeLaApp([m("1"), m("2")], [])).toEqual([m("1"), m("2")]);
   });
 });

@@ -52,3 +52,13 @@ export function decidirFuente(
   }
   return { configurada, fuente: "tableros", actualizadoAl };
 }
+
+// ── Proyectos cuya fuente es la app ──────────────────────────────────────────
+
+/** Lo de Monday con lo de la app: un board que también trae la app (un proyecto traído de Monday y ya cortado) se cambia EN SU LUGAR por
+ *  la versión de la app (lo que devuelve Monday es una copia congelada); los que solo están en la app van al final. */
+export function conLosDeLaApp<T extends { id: string }>(deMonday: T[], deLaApp: T[]): T[] {
+  const porId = new Map(deLaApp.map((b) => [b.id, b]));
+  const enMonday = new Set(deMonday.map((b) => b.id));
+  return [...deMonday.map((b) => porId.get(b.id) ?? b), ...deLaApp.filter((b) => !enMonday.has(b.id))];
+}

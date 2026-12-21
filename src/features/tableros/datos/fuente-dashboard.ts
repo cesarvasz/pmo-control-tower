@@ -146,20 +146,26 @@ export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday
 }
 
 /**
- * Los proyectos que nacieron de una Iniciativa aprobada y viven SOLO en la app (sin board en Monday). Cuentan en todas las métricas
- * aunque lo demás se lea de Monday: igual que Iniciativas y Estrategia tras el corte, la app es su fuente. Con la fuente en los tableros
- * ya entran por `leerFuenteTableros`; esto es para sumarlos a lo que se lee de Monday. `soloId`: solo ese (el refresh de un board).
+ * Los proyectos cuya fuente es la app aunque lo demás se lea de Monday (FUENTE_DATOS=monday, o el respaldo cuando la sincronización se
+ * atrasa): los que nacieron de una Iniciativa aprobada y viven SOLO en la app (sin board en Monday), y los traídos de Monday que ya se
+ * CORTARON (dejaron de sincronizarse: su board de Monday quedó congelado). Igual que Iniciativas y Estrategia tras el corte. Un cortado va
+ * con el id de su board de Monday (el mismo con que lo conocen las bases del EVM, las atribuciones, etc.): quien lo suma a lo de Monday
+ * debe quitar la copia congelada de allá (`id` repetido). Con la fuente en los tableros ya entran por `leerFuenteTableros`.
+ * `soloId`: solo ese (el refresh de un board; id de Monday o del tablero).
  */
 export async function proyectosDeIniciativas(soloId?: string): Promise<{ projBoards: { id: string; name: string }[]; projRaw: ProjBoardRaw[] }> {
-  const filas = unwrap(await getSupabaseAdmin().from("tableros").select("id, nombre, codigo")
-    .eq("categoria", "proyecto").not("desde_iniciativa", "is", null).is("monday_board_id", null).is("archivado_at", null).order("codigo")) ?? [];
-  const aLeer = soloId ? filas.filter((f) => f.id === soloId) : filas;
-  const projBoards = filas.map((f) => ({ id: f.id, name: nombreBoard(f) }));
+  const filas = unwrap(await getSupabaseAdmin().from("tableros").select("id, nombre, codigo, monday_board_id, desde_iniciativa")
+    .eq("categoria", "proyecto").eq("sincroniza_monday", false).is("archivado_at", null).order("codigo")) ?? [];
+  // Nacidos de una iniciativa (sin board en Monday) o traídos de Monday y cortados. Un tablero libre de categoría Proyecto no cuenta.
+  const propios = filas.filter((f) => f.monday_board_id || f.desde_iniciativa);
+  const idBoard = (f: { id: string; monday_board_id: string | null }) => f.monday_board_id ?? f.id;
+  const aLeer = soloId ? propios.filter((f) => f.id === soloId || f.monday_board_id === soloId) : propios;
+  const projBoards = propios.map((f) => ({ id: idBoard(f), name: nombreBoard(f) }));
   if (!aLeer.length) return { projBoards, projRaw: [] };
   const [personas, lote] = await Promise.all([listarPersonasCorto(), abrirLoteTableros(aLeer.map((f) => f.id), ACCESO_SISTEMA)]);
   const mapaPersonas = new Map<string, PersonaMetricas>(personas.map((p) => [p.id, p]));
   const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, true, lote)))).filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
-  return { projBoards, projRaw: completos.map(({ t, items }) => ({ id: t.tablero.id, name: nombreBoard(t.tablero), items_page: { items } })) };
+  return { projBoards, projRaw: completos.map(({ t, items }) => ({ id: t.tablero.mondayBoardId ?? t.tablero.id, name: nombreBoard(t.tablero), items_page: { items } })) };
 }
 
 export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteTableros> {

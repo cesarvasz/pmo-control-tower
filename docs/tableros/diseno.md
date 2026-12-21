@@ -838,3 +838,41 @@ Para los proyectos **de la app creados desde una iniciativa** (`seMidePorItem`: 
 - **Dónde se ve:** **Control Tower** (tarjetas y nota del PM: `calcEntregaStats*` / `calcReprocesoStats*`, y la tarjeta principal sin excusas `*Raw`, que usa también el histórico semanal); **/players** (nota del CKU y su detalle: `ckuDetalle.ts`, cada item/subitem como actividad de un proyecto más); **/proyectos** (pestaña «Calidad y Cumplimiento» del reporte: «por item y subitem»; lo cargado al CKU o al Sponsor se lista como «no cuenta»); **Calidad y Cumplimiento** (filas por item con «Atraso de PM/CKU/Sponsor» en vez del dropdown de responsable; el responsable se elige en el tablero).
 - Pruebas: `lib/medicionItem.test.ts`, `dominio/medicion-item.test.ts` y, contra la base, `datos/nueva-fecha.integration.test.ts` (el rol que fija la aprobación y el que elige el PM).
 - **Pendiente de decidir:** hoy los items ya existentes de un tablero (PM-024) no tienen rol elegido (cuentan al PM) hasta que alguien lo elija; un item sin Days/Limit Date no tiene veredicto.
+
+## Corte de proyectos de Monday, uno por uno (2026-12-21)
+
+Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa a `sincroniza_monday = false`. Desde ahí la app es su
+única fuente: la sincronización lo salta, todos sus campos se editan en la app y su board de Monday queda como copia congelada.
+
+**Qué hace la app con un proyecto cortado:**
+
+- **Métricas:** con `FUENTE_DATOS=tableros` ya se leía de la app. En el respaldo por Monday (FUENTE_DATOS=monday, o sincronización
+  con más de 2 h de atraso) `fuente-dashboard.ts::proyectosDeIniciativas` lo trae de la app con el id de su board de Monday y
+  `fuenteDatos.ts::conLosDeLaApp` lo cambia EN SU LUGAR por la copia congelada (sin duplicar el board).
+- **/proyectos:** el dropdown de status (`/api/proj-status`) y la bitácora (`/api/proj-updates/[itemId]`) escriben y leen en la app si
+  el item es de un proyecto cortado (`datos/proyecto-en-la-app.ts`). El status se traduce del texto de Monday a la etiqueta del tablero
+  (`dominio/metricas.ts::etiquetaPorTexto`). Los demás proyectos siguen escribiendo en Monday como siempre.
+- **El PM edita su proyecto:** `tableros_usuario` (migración `20261221110000`) reconoce como PM, además del de la iniciativa de origen,
+  al de la iniciativa cuyo «Project ID» es el código del proyecto y a la persona del primer item (columna Resp / PM / Responsible), la
+  misma regla que usa el dashboard. Solo para tableros cortados que vienen de Monday.
+- **New Limit Date:** en un tablero que no sincroniza se pide con aprobación (`nuevaFechaConAprobacion`). Sin Sponsor, aprueban los
+  Admins (`aprobadoresDelProyecto`).
+
+**Pasos para cortar un proyecto:**
+
+1. Avisar al equipo (PM del proyecto) de que desde ese momento no se edita en Monday.
+2. Correr una sincronización y revisar que el proyecto quede con 0 diferencias (resumen de la corrida o «Comparar con Monday» del
+   tablero) y que la comparación del dashboard no muestre diferencias en Proyectos.
+3. `update tableros set sincroniza_monday = false where id = '<id>' and codigo = '<PM-0XX>';`
+4. Verificar: línea verde en /tableros, mismos números en Control Tower, el PM puede editar y /proyectos escribe en la app.
+5. Monday: el board en solo lectura o archivado (no borrarlo).
+
+**Volver atrás:** `sincroniza_monday = true`. Monday vuelve a mandar y la siguiente sincronización sobrescribe lo que se editó en la app.
+
+**Proyectos cortados:**
+
+- **PM-023 PreSalida WMS🚛** (tablero `7c7672da-5b46-4b39-b7eb-e727bd153b4e`, board Monday `18442220184`): cortado el 2026-12-21
+  (~17:40 UTC) después de la corrida #944, con 0 diferencias. PM: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.
+- **PM-021 Tablero OPL CNC 📶** (tablero `b613f58a-e98c-442d-815b-0dd936f02de6`, board Monday `18439518197`) y **PM-017 Impala 2.0☄️**
+  (tablero `f63f4030-67fb-4aac-aa14-0ff320866bf4`, board Monday `18438165885`): cortados el 2026-12-21 (~17:50 UTC) después de la
+  corrida #945, con 0 diferencias. PM de los dos: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.

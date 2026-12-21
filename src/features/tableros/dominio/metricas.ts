@@ -51,6 +51,14 @@ export function textoStatusParaMetricas(texto: string, categoria: string): strin
   return STATUS_CONOCIDOS.has(texto.trim().toLowerCase()) ? texto : STATUS_POR_CATEGORIA[categoria] ?? texto;
 }
 
+/** La etiqueta de status que /proyectos manda (su texto: el de Monday si la columna vino de allá; si no, «Done», «Working on it»…). */
+export function etiquetaPorTexto(config: ConfigStatus, texto: string): string | null {
+  const k = texto.trim().toLowerCase();
+  const e = config.etiquetas.find((x) => x.texto.trim().toLowerCase() === k)
+    ?? config.etiquetas.find((x) => textoStatusParaMetricas(x.texto, x.categoria).trim().toLowerCase() === k);
+  return e?.id ?? null;
+}
+
 export type PersonaMetricas = PersonaCalc;
 
 /** Texto de una celda tal como Monday lo daría en `text` (fechas AAAA-MM-DD, rango "a - b"…). */
