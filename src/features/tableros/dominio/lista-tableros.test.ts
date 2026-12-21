@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { buscarTableros, dependeDeMonday, numeroDeTablero, ordenarTableros } from "./lista-tableros";
+import {
+  buscarTableros, dependeDeMonday, filtrarPorDependencia, filtrarPorPm, numeroDeTablero, ordenarTableros, pmsDeLaLista, pmsDeTablero, rolesDeTablero,
+} from "./lista-tableros";
 
 const t = (codigo: string | null, nombre: string, sincronizaMonday = false) => ({ codigo, nombre, sincronizaMonday });
 
@@ -41,5 +43,48 @@ describe("lista de tableros", () => {
   it("depende de Monday mientras se sincroniza", () => {
     expect(dependeDeMonday(t("PM-010", "x", true))).toBe(true);
     expect(dependeDeMonday(t("PM-2707", "x", false))).toBe(false);
+  });
+});
+
+describe("filtros de la lista de tableros", () => {
+  const b = (id: string, mondayBoardId: string | null, sincronizaMonday: boolean) => ({ id, mondayBoardId, sincronizaMonday, nombre: id, codigo: id });
+  const pm023 = b("t-023", "18442220184", false);   // traído de Monday y cortado
+  const pm010 = b("t-010", "18400000010", true);    // aún en Monday
+  const pm2707 = b("t-2707", null, false);          // nacido en la app
+  const pml = b("t-pml", "18300000000", true);      // sin PM
+  const lista = [pm023, pm010, pm2707, pml];
+  const pmPorBoard = new Map([
+    ["18442220184", { pm: "Daniela Alvarez", cku: "", sponsor: "" }],
+    ["18400000010", { pm: "Luis Aguilar, Daniela Alvarez", cku: "Hugo Perez", sponsor: "Gustavo Anderson" }],
+    ["t-2707", { pm: "David Guzmán", cku: "Giovani Morales, Marisol Hernández", sponsor: "Alvaro Cabria", estrategia: "Finanzas 360" }],
+  ]);
+
+  it("por dependencia: rojos (Monday), verdes (app) o todos", () => {
+    expect(filtrarPorDependencia(lista, "monday")).toEqual([pm010, pml]);
+    expect(filtrarPorDependencia(lista, "app")).toEqual([pm023, pm2707]);
+    expect(filtrarPorDependencia(lista, "todos")).toEqual(lista);
+  });
+
+  it("el PM se busca por el board de Monday o, si nació en la app, por su id; varios PM se separan", () => {
+    expect(pmsDeTablero(pm023, pmPorBoard)).toEqual(["Daniela Alvarez"]);
+    expect(pmsDeTablero(pm010, pmPorBoard)).toEqual(["Luis Aguilar", "Daniela Alvarez"]);
+    expect(pmsDeTablero(pm2707, pmPorBoard)).toEqual(["David Guzmán"]);
+    expect(pmsDeTablero(pml, pmPorBoard)).toEqual([]);
+  });
+
+  it("opciones del filtro: cada PM una vez, en orden alfabético", () => {
+    expect(pmsDeLaLista(lista, pmPorBoard)).toEqual(["Daniela Alvarez", "David Guzmán", "Luis Aguilar"]);
+  });
+
+  it("por PM: solo sus tableros; sin PM elegido, todos (también los que no tienen PM)", () => {
+    expect(filtrarPorPm(lista, "Daniela Alvarez", pmPorBoard)).toEqual([pm023, pm010]);
+    expect(filtrarPorPm(lista, "David Guzmán", pmPorBoard)).toEqual([pm2707]);
+    expect(filtrarPorPm(lista, "", pmPorBoard)).toEqual(lista);
+  });
+
+  it("PM, CKU(s), Sponsor y Estrategia de cada tablero; lo que falta queda vacío", () => {
+    expect(rolesDeTablero(pm2707, pmPorBoard)).toEqual({ pms: ["David Guzmán"], ckus: ["Giovani Morales", "Marisol Hernández"], sponsors: ["Alvaro Cabria"], estrategia: "Finanzas 360" });
+    expect(rolesDeTablero(pm023, pmPorBoard)).toEqual({ pms: ["Daniela Alvarez"], ckus: [], sponsors: [], estrategia: "" });
+    expect(rolesDeTablero(pml, pmPorBoard)).toEqual({ pms: [], ckus: [], sponsors: [], estrategia: "" });
   });
 });

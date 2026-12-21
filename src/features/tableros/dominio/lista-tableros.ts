@@ -31,3 +31,43 @@ export function buscarTableros<T extends Pick<TableroDeLista, "nombre" | "codigo
 
 /** ¿Todavía depende de Monday? Sí mientras se sincroniza con su board de Monday; si no (nació en la app o ya se cortó), depende solo de la app. */
 export const dependeDeMonday = (t: Pick<TableroDeLista, "sincronizaMonday">): boolean => !!t.sincronizaMonday;
+
+// ── Filtros de la lista ──────────────────────────────────────────────────────
+
+/** De qué depende: todos, solo los que aún se sincronizan con Monday (línea roja) o solo los 100 % de la app (línea verde). */
+export type FiltroDependencia = "todos" | "monday" | "app";
+
+export function filtrarPorDependencia<T extends Pick<TableroDeLista, "sincronizaMonday">>(lista: T[], filtro: FiltroDependencia): T[] {
+  if (filtro === "todos") return lista;
+  return lista.filter((t) => dependeDeMonday(t) === (filtro === "monday"));
+}
+
+type TableroConBoard = { id: string; mondayBoardId?: string | null };
+
+/** Lo que el dashboard sabe de cada board de proyecto (ProjBoard): PM, CKU, Sponsor y Estrategia (estos tres, de su iniciativa). */
+export type RolesDeBoard = { pm: string; cku?: string; sponsor?: string; estrategia?: string };
+
+/** Los nombres de una celda de personas («A, B» → [A, B]), sin vacíos ni repetidos. */
+const nombres = (s: string | undefined): string[] => [...new Set((s ?? "").split(",").map((p) => p.trim()).filter(Boolean))];
+
+/** PM, CKU(s), Sponsor y Estrategia de un tablero de proyecto según el dashboard (`porBoard`: id de board → sus roles, lo mismo que muestra Control
+ *  Tower). El board de un proyecto traído de Monday es su id de Monday; el de uno nacido en la app, su propio id. Un tablero que no es
+ *  de un proyecto (PML, libre) no tiene ninguno. */
+export function rolesDeTablero(t: TableroConBoard, porBoard: ReadonlyMap<string, RolesDeBoard>): { pms: string[]; ckus: string[]; sponsors: string[]; estrategia: string } {
+  const r = porBoard.get(t.mondayBoardId ?? t.id) ?? porBoard.get(t.id);
+  return { pms: nombres(r?.pm), ckus: nombres(r?.cku), sponsors: nombres(r?.sponsor), estrategia: r?.estrategia?.trim() ?? "" };
+}
+
+/** Los PM de un tablero de proyecto (varios PM se separan). */
+export const pmsDeTablero = (t: TableroConBoard, porBoard: ReadonlyMap<string, RolesDeBoard>): string[] => rolesDeTablero(t, porBoard).pms;
+
+/** Los PM que aparecen en la lista, en orden alfabético (para el filtro). */
+export function pmsDeLaLista(lista: TableroConBoard[], porBoard: ReadonlyMap<string, RolesDeBoard>): string[] {
+  return [...new Set(lista.flatMap((t) => pmsDeTablero(t, porBoard)))].sort((a, b) => a.localeCompare(b, "es"));
+}
+
+/** Solo los tableros de ese PM (vacío = todos; un tablero sin PM, como PML o uno libre, solo sale con «todos»). */
+export function filtrarPorPm<T extends TableroConBoard>(lista: T[], pm: string, porBoard: ReadonlyMap<string, RolesDeBoard>): T[] {
+  if (!pm) return lista;
+  return lista.filter((t) => pmsDeTablero(t, porBoard).includes(pm));
+}

@@ -2,14 +2,17 @@
 
 // Pestaña Tableros: la lista de tableros que el usuario puede ver, crear uno nuevo y abrirlo.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
+import { useData } from "@/context/DataContext";
 import { EmptyRow, ErrorBox, Loader } from "@/components/ui";
 import Modal from "@/components/Modal";
 import { tieneAccionTableros } from "../../dominio/acciones";
 import { categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
-import { buscarTableros, dependeDeMonday, ordenarTableros } from "../../dominio/lista-tableros";
+import {
+  buscarTableros, dependeDeMonday, filtrarPorDependencia, filtrarPorPm, ordenarTableros, pmsDeLaLista, rolesDeTablero, type FiltroDependencia, type RolesDeBoard,
+} from "../../dominio/lista-tableros";
 import type { TableroResumen } from "../../datos/tableros";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import TableroVista from "./TableroVista";
@@ -40,6 +43,12 @@ export default function TablerosTab() {
   const [fallo, setFallo] = useState<string | null>(null);
   const [plantillaId, setPlantillaId] = useState("");
   const [busca, setBusca] = useState("");
+  // Filtros: de qué depende (clic en la leyenda roja / verde) y PM del proyecto. PM, CKU y Sponsor salen del dashboard (lo mismo que
+  // muestra Control Tower): así no hay una segunda regla de quién es quién.
+  const [dependencia, setDependencia] = useState<FiltroDependencia>("todos");
+  const [pm, setPm] = useState("");
+  const { dataTodo } = useData();
+  const pmPorBoard = useMemo(() => new Map<string, RolesDeBoard>((dataTodo?.projBoards ?? []).map((b) => [b.id, b])), [dataTodo]);
   // El pop-up de «Nuevo tablero» (la lista de plantillas se pide al abrirlo).
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear && nuevoAbierto ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
@@ -72,7 +81,10 @@ export default function TablerosTab() {
   // La API sigue devolviéndolos porque otras pantallas los usan (p. ej. columnas «Vínculo a tablero»).
   // En orden numérico (PM-001 … PM-2707) y filtrados por el buscador (nombre o código).
   const todos = ordenarTableros(data.tableros.filter((t) => !CATEGORIAS_CON_PAGINA.includes(t.categoria)));
-  const lista = buscarTableros(todos, busca);
+  const opcionesPm = pmsDeLaLista(todos, pmPorBoard);
+  const pmElegido = opcionesPm.includes(pm) ? pm : "";
+  const lista = filtrarPorPm(filtrarPorDependencia(buscarTableros(todos, busca), dependencia), pmElegido, pmPorBoard);
+  const filtrando = !!busca.trim() || dependencia !== "todos" || !!pmElegido;
   const pide = categoriaTablero(CATEGORIA_DEFECTO)?.columnasIniciales ?? [];
   const plantilla = plantillas.find((p) => p.id === plantillaId);
 
@@ -118,22 +130,48 @@ export default function TablerosTab() {
             type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre o código…"
             aria-label="Buscar tableros por nombre o código" {...estiloControl} className={`${estiloControl.className} w-72 py-1.5`}
           />
+          {opcionesPm.length > 0 && (
+            <select value={pmElegido} onChange={(e) => setPm(e.target.value)} aria-label="Filtrar por PM" {...estiloControl} className={`${estiloControl.className} py-1.5`}>
+              <option value="">Todos los PM</option>
+              {opcionesPm.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          )}
           <span className="text-[0.75rem] tabular-nums text-[var(--text-muted)]">
-            {busca.trim() ? `${lista.length} de ${todos.length}` : `${todos.length}`} tablero{todos.length === 1 ? "" : "s"}
+            {filtrando ? `${lista.length} de ${todos.length}` : `${todos.length}`} tablero{todos.length === 1 ? "" : "s"}
           </span>
-          {/* Leyenda de la línea de la izquierda */}
-          <span className="ml-auto flex items-center gap-3 text-[0.72rem] text-[var(--text-muted)]">
-            <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: "var(--bad)" }} />Depende de Monday</span>
-            <span className="flex items-center gap-1.5"><span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: "var(--ok)" }} />100 % en la app</span>
+          {/* Leyenda de la línea de la izquierda; cada una filtra (otro clic en la misma la quita) */}
+          <span className="ml-auto flex items-center gap-1 text-[0.72rem]">
+            {([["monday", "var(--bad)", "Depende de Monday"], ["app", "var(--ok)", "100 % en la app"]] as const).map(([valor, color, etiqueta]) => {
+              const activo = dependencia === valor;
+              return (
+                <button
+                  key={valor} type="button" aria-pressed={activo} onClick={() => setDependencia(activo ? "todos" : valor)}
+                  title={activo ? "Mostrar todos" : `Mostrar solo los que: ${etiqueta.toLowerCase()}`}
+                  className="flex items-center gap-1.5 rounded-md border px-2 py-1 transition-colors"
+                  style={{
+                    borderColor: activo ? color : "transparent",
+                    background: activo ? "var(--bg-surface)" : "transparent",
+                    color: activo ? "var(--text-primary)" : "var(--text-muted)",
+                    fontWeight: activo ? 600 : 400,
+                  }}
+                >
+                  <span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: color }} />{etiqueta}
+                </button>
+              );
+            })}
           </span>
           </>}
         </div>
       )}
 
-      {todos.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : lista.length === 0 ? <EmptyRow msg={`Ningún tablero con «${busca.trim()}».`} /> : (
+      {todos.length === 0 ? <EmptyRow msg="Todavía no hay tableros." /> : lista.length === 0 ? <EmptyRow msg="Ningún tablero con esos filtros." /> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {lista.map((t) => {
             const monday = dependeDeMonday(t);
+            const roles = rolesDeTablero(t, pmPorBoard);
+            const personas = ([
+              ["PM", roles.pms], [roles.ckus.length > 1 ? "CKUs" : "CKU", roles.ckus], ["Sponsor", roles.sponsors],
+            ] as const).filter(([, n]) => n.length > 0);
             return (
               <button
                 key={t.id} type="button" onClick={() => setAbierto(t.id)}
@@ -148,6 +186,21 @@ export default function TablerosTab() {
                 <div className="mt-1.5 text-[0.75rem] text-[var(--text-muted)]">
                   {categoriaTablero(t.categoria)?.etiqueta ?? t.categoria} · {t.elementos} elemento{t.elementos === 1 ? "" : "s"} · actualizado {fmtFecha(t.actualizadoAt)}
                 </div>
+                {personas.length > 0 && (
+                  <div className="mt-1 truncate text-[0.7rem] text-[var(--text-muted)]" title={personas.map(([r, n]) => `${r}: ${n.join(", ")}`).join("\n")}>
+                    {personas.map(([rol, n], i) => (
+                      <span key={rol}>
+                        {i > 0 && <span aria-hidden className="mx-1.5 opacity-50">·</span>}
+                        <span className="opacity-70">{rol}</span> <span className="text-[var(--text-secondary)]">{n.join(", ")}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {roles.estrategia && (
+                  <div className="mt-0.5 truncate text-[0.7rem] text-[var(--text-muted)]" title={`Estrategia: ${roles.estrategia}`}>
+                    <span className="opacity-70">Estrategia</span> <span className="text-[var(--text-secondary)]">{roles.estrategia}</span>
+                  </div>
+                )}
                 <span className="sr-only">{monday ? "Depende de Monday" : "100 % en la app"}</span>
               </button>
             );
