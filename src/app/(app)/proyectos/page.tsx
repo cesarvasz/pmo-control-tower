@@ -12,9 +12,9 @@ import { HEALTH_CFG, type HealthStatus } from "@/lib/health";
 import type { ProjBoard, ProjItem, ProjSubitem } from "@/types";
 import type { SurveyDoc } from "@/lib/survey";
 import MultiSelect from "@/components/MultiSelect";
-import ProjectReportModal from "@/components/ProjectReportModal";
+import ReporteProyecto from "@/components/ReporteProyecto";
 import StatusSelect from "@/components/StatusSelect";
-import { buildProjectMetrics, buildAllProjectMetrics, boardHealthFromMetrics } from "@/lib/projectMetrics";
+import { buildAllProjectMetrics, boardHealthFromMetrics } from "@/lib/projectMetrics";
 import SurveySendModal from "@/components/SurveySendModal";
 import SurveyResultModal from "@/components/SurveyResultModal";
 import BitacoraModal from "@/components/BitacoraModal";
@@ -204,10 +204,8 @@ function ProyectosInner() {
             const items = projData.filter((r) => r.boardId === b.id);
             if (!items.length) return null;
             const bh = boardHealthMap.get(b.id)!;
-            // Ya no hay filtro de PM: `items` siempre es el board completo. Se
-            // sigue pasando como `allBoardItems` porque BoardAccordion la usa
-            // aparte para la medición (buildProjectMetrics) y el reset de baseline.
-            return <BoardAccordion key={b.id} board={b} items={items} ev={bh.ev} pv={bh.pv} ac={bh.ac} scope={bh.scope} spi={bh.spi} cpi={bh.cpi} healthIndex={bh.healthIndex} healthStatus={bh.healthStatus} onHold={enPausa.has(b.id)} open={openBoards.has(b.id) || filterNoDl} onToggle={() => toggleAcc(b.id)} filterNoDl={filterNoDl} isAdmin={isAdmin} allBoardItems={items} onResetBaseline={() => handleResetBaseline(b.id, items)} surveysByReq={surveys} onOpenSurvey={setSendTarget} canComment={canComment} onOpenBitacora={setBitacoraTarget} />;
+            // Ya no hay filtro de PM: `items` siempre es el board completo (también para el reset de baseline).
+            return <BoardAccordion key={b.id} board={b} items={items} ev={bh.ev} pv={bh.pv} ac={bh.ac} scope={bh.scope} spi={bh.spi} cpi={bh.cpi} healthIndex={bh.healthIndex} healthStatus={bh.healthStatus} onHold={enPausa.has(b.id)} open={openBoards.has(b.id) || filterNoDl} onToggle={() => toggleAcc(b.id)} filterNoDl={filterNoDl} isAdmin={isAdmin} onResetBaseline={() => handleResetBaseline(b.id, items)} surveysByReq={surveys} onOpenSurvey={setSendTarget} canComment={canComment} onOpenBitacora={setBitacoraTarget} />;
           })
           .filter(Boolean);
         return accordions.length ? accordions : <EmptyRow msg="Sin resultados." />;
@@ -289,7 +287,7 @@ function hitoCalidadReadOnly(entrega: "on-time" | "late" | null, fueraDeCpm: boo
   );
 }
 
-function BoardAccordion({ board, items, allBoardItems, ev, pv, ac, scope, spi, cpi, healthIndex, healthStatus, onHold, open, onToggle, filterNoDl, isAdmin, onResetBaseline, surveysByReq, onOpenSurvey, canComment, onOpenBitacora }: { board: ProjBoard; items: ProjItem[]; allBoardItems: ProjItem[]; ev: number; pv: number; ac: number; scope: number | null; spi: number | null; cpi: number | null; healthIndex: number | null; healthStatus: HealthStatus | null; onHold: boolean; open: boolean; onToggle: () => void; filterNoDl: boolean; isAdmin?: boolean; onResetBaseline?: () => Promise<void>; surveysByReq: Map<string, SurveyDoc[]>; onOpenSurvey: (t: SurveyTarget) => void; canComment: boolean; onOpenBitacora: (t: { id: string; name: string; email?: string }) => void }) {
+function BoardAccordion({ board, items, ev, pv, ac, scope, spi, cpi, healthIndex, healthStatus, onHold, open, onToggle, filterNoDl, isAdmin, onResetBaseline, surveysByReq, onOpenSurvey, canComment, onOpenBitacora }: { board: ProjBoard; items: ProjItem[]; ev: number; pv: number; ac: number; scope: number | null; spi: number | null; cpi: number | null; healthIndex: number | null; healthStatus: HealthStatus | null; onHold: boolean; open: boolean; onToggle: () => void; filterNoDl: boolean; isAdmin?: boolean; onResetBaseline?: () => Promise<void>; surveysByReq: Map<string, SurveyDoc[]>; onOpenSurvey: (t: SurveyTarget) => void; canComment: boolean; onOpenBitacora: (t: { id: string; name: string; email?: string }) => void }) {
   const [showModal, setShowModal] = useState(false);
   const [showReport, setShowReport] = useState(false);
   // `dataTodo`: el reporte de un proyecto en On Hold necesita sus baselines, que `data` ya no trae.
@@ -318,30 +316,8 @@ function BoardAccordion({ board, items, allBoardItems, ev, pv, ac, scope, spi, c
 
   return (
     <>
-      {showReport && (
-        <ProjectReportModal
-          board={board}
-          items={itemsMedibles(items)}
-          ev={ev}
-          pv={pv}
-          ac={ac}
-          scope={scope}
-          spi={spi}
-          cpi={cpi}
-          metrics={buildProjectMetrics({
-            board,
-            items: itemsMedibles(allBoardItems),
-            baselines: ctx?.projItemBaselines,
-            delays: ctx?.delayAttributions,
-            reproceso: ctx?.reprocesoAttributions,
-            atrasoDetalles: ctx?.atrasoDetalles,
-            npsRecords: ctx?.npsRecords,
-            devTeamRoster: ctx?.devTeamRoster,
-            alcance: ctx?.boardAlcance[board.id]?.alcance ?? "",
-          })}
-          onClose={() => setShowReport(false)}
-        />
-      )}
+      {/* El informe se arma en ReporteProyecto (lib/reporteProyecto.ts): el mismo que abre el tablero del proyecto. */}
+      {showReport && <ReporteProyecto boardId={board.id} onClose={() => setShowReport(false)} />}
       {showModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center"
@@ -514,7 +490,7 @@ function BoardAccordion({ board, items, allBoardItems, ev, pv, ac, scope, spi, c
           {refreshingThis ? "…" : refreshErr ? "✕ Error" : "↻ Actualizar"}
         </button>
         <button
-          onClick={(e) => { e.stopPropagation(); setShowReport(true); refreshBoard(board.id).catch(() => {}); }}
+          onClick={(e) => { e.stopPropagation(); setShowReport(true); }}
           className="rounded-full border px-2.5 py-0.5 text-[0.7rem] font-semibold transition-colors hover:bg-[var(--bg-hover)]"
           style={{ borderColor: "var(--border)", color: "var(--text-secondary)" }}
         >

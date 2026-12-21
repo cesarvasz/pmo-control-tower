@@ -23,6 +23,11 @@ describe("avisosPush · textos", () => {
     expect(ok.etiqueta).toBe(avisoNuevaFechaPorAprobar(d).etiqueta);
   });
 
+  it("la respuesta abre el tablero del proyecto (o la lista de tableros si no se sabe cuál)", () => {
+    expect(avisoRespuestaNuevaFecha({ ...d, tableroId: "t-1" }, { estado: "aprobada", por: "Luis" }).url).toBe("/tableros?abrir=t-1");
+    expect(avisoRespuestaNuevaFecha(d, { estado: "rechazada", por: "Luis", motivo: "x" }).url).toBe("/tableros");
+  });
+
   it("turno de la reunión: dice a quién cubre si es backup", () => {
     expect(avisoTurnoReunion("2026-12-16", "").cuerpo).toBe("Hoy informas tú en la Reunión Diaria.");
     expect(avisoTurnoReunion("2026-12-16", "David Guzman").cuerpo).toBe("Informas hoy cubriendo a David Guzman.");

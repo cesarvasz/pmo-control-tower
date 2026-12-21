@@ -84,7 +84,7 @@ export function buildTodoNotifications(data: DashboardData, me: MeIdentity, now:
     if (!it.deadline || !isMe(it.pm, me, directorio)) continue;
     add({
       key: `ini-${it.id}`, board: "Iniciativas", name: it.name, status: it.status,
-      date: it.deadline, href: `/iniciativas?pm=${encodeURIComponent(it.pm)}`,
+      date: it.deadline, href: `/portafolio?vista=iniciativas&pm=${encodeURIComponent(it.pm)}`,
     });
   }
 
@@ -92,7 +92,7 @@ export function buildTodoNotifications(data: DashboardData, me: MeIdentity, now:
     if (!it.deadline || it.estado === "CERRADO" || !isMe(it.pm, me, directorio)) continue;
     add({
       key: `req-${it.id}`, board: "PML", name: it.name, status: it.status,
-      date: it.deadline, href: `/req?pm=${encodeURIComponent(it.pm)}`,
+      date: it.deadline, href: `/portafolio?vista=pml&pm=${encodeURIComponent(it.pm)}`,
     });
   }
 
@@ -108,17 +108,19 @@ export function buildTodoNotifications(data: DashboardData, me: MeIdentity, now:
     const pm = it.pm || boardPmById.get(it.boardId) || "";
     if (!isMe(pm, me, directorio)) continue;
     const { name: projectName } = splitBoardName(it.boardName);
+    // Abre el tablero del proyecto (antes /proyectos): /tableros lo busca por el id de su board.
+    const hrefProyecto = `/tableros?proyecto=${encodeURIComponent(it.boardId)}`;
     if (it.deadline && it.status !== "Done") {
       add({
         key: `proj-${it.id}`, board: "Proyectos", name: it.name, context: projectName,
-        status: it.status, date: it.deadline, href: "/proyectos",
+        status: it.status, date: it.deadline, href: hrefProyecto,
       });
     }
     for (const s of it.subitems) {
       if (!s.deadline || s.status === "Done") continue;
       add({
         key: `proj-hito-${s.id}`, board: "Proyectos", name: s.name, context: `${projectName} · ${it.name}`,
-        status: s.status, date: s.deadline, href: "/proyectos",
+        status: s.status, date: s.deadline, href: hrefProyecto,
       });
     }
   }

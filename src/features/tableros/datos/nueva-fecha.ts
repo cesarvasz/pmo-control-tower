@@ -313,7 +313,7 @@ export async function resolverSolicitud(o: {
   // Aviso push a quien la pidió (fase 5 de la app móvil), aparte del de Chat: le llega aunque no le haya hablado al bot.
   despues(async () => {
     const vista = (await vistasDe([resuelta])).get(resuelta.id);
-    if (vista) await avisarA([resuelta.solicitadoPorEmail], avisoRespuestaNuevaFecha(vista, r));
+    if (vista) await avisarA([resuelta.solicitadoPorEmail], avisoRespuestaNuevaFecha({ ...vista, tableroId: resuelta.tableroId }, r));
   });
   return resuelta;
 }

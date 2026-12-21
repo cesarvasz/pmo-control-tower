@@ -12,6 +12,7 @@ import SurveyResultModal from "@/components/SurveyResultModal";
 import EncuestasCkuPanel from "@/components/EncuestasCkuPanel";
 import NpsCommentsReport from "@/components/NpsCommentsReport";
 import NpsDimensionsChart from "@/components/NpsDimensionsChart";
+import EncuestasPorEnviar from "@/components/EncuestasPorEnviar";
 import { EmptyRow, ErrorBox, Loader, SectionHeader, StatCard } from "@/components/ui";
 
 export default function EncuestasPage() {
@@ -20,7 +21,7 @@ export default function EncuestasPage() {
   const [resultToken, setResultToken] = useState<string | null>(null);
   const [onlyAnswered, setOnlyAnswered] = useState(false);
   const [busyToken, setBusyToken] = useState<string | null>(null);
-  const [tab, setTab] = useState<"enviadas" | "comentarios" | "dimensiones">("enviadas");
+  const [tab, setTab] = useState<"enviadas" | "porEnviar" | "comentarios" | "dimensiones">("enviadas");
   const [pmFilter, setPmFilter] = useState(""); // "" = todos los PM
   // Encuestas de PM o de CKU (dos vistas separadas, cada una con su color). Un CKU solo ve las suyas.
   const [vista, setVista] = useState<"pm" | "cku">("pm");
@@ -122,7 +123,7 @@ export default function EncuestasPage() {
       {isAdmin && selector}
       {/* Tabs: Enviadas (gestión de encuestas) · Comentarios (reporte NPS) */}
       <div className="mb-6 flex gap-1 border-b" style={{ borderColor: "var(--border)" }}>
-        {([["enviadas", "Enviadas"], ["comentarios", "Comentarios NPS"], ["dimensiones", "Dimensiones"]] as const).map(([key, label]) => (
+        {([["enviadas", "Enviadas"], ["porEnviar", "Por enviar"], ["comentarios", "Comentarios NPS"], ["dimensiones", "Dimensiones"]] as const).map(([key, label]) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -143,7 +144,7 @@ export default function EncuestasPage() {
       ) : (
       <>
       {/* Filtro por PM — acota la tabla y las tarjetas de abajo, y recalcula
-          el NPS (ver npsFiltered arriba, vía calcNpsFromRecords). */}
+          el NPS (ver npsFiltered arriba, vía calcNpsFromRecords). También acota «Por enviar». */}
       <div className="mb-5 flex items-center gap-2">
         <label className="text-[0.78rem] font-semibold text-[var(--text-secondary)]">PM:</label>
         <select
@@ -157,6 +158,20 @@ export default function EncuestasPage() {
         </select>
       </div>
 
+      {/* «Por enviar»: los entregables y PML que llevan encuesta (antes solo en /proyectos y /req). */}
+      {tab === "porEnviar" ? (
+        data ? (
+          <EncuestasPorEnviar
+            data={data}
+            surveys={surveys}
+            pmFilter={pmFilter}
+            isAdmin={isAdmin}
+            onSurveysChange={(reqId, list) => setSurveys((prev) => [...list, ...(prev ?? []).filter((s) => s.reqId !== reqId)])}
+            onResult={setResultToken}
+          />
+        ) : <Loader />
+      ) : (
+      <>
       <div className="mb-7 grid grid-cols-4 gap-4 sm:max-w-2xl">
         <StatCard value={total} label="Enviadas" />
         <StatCard value={answered} label="Contestadas" color="#10b981" borderColor="#10b981" active={onlyAnswered} onClick={() => setOnlyAnswered((v) => !v)} />
@@ -252,6 +267,8 @@ export default function EncuestasPage() {
             </tbody>
           </table>
         </div>
+      )}
+      </>
       )}
       </>
       )}

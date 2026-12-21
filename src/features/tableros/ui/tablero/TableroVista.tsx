@@ -54,6 +54,8 @@ import { botonMini, NuevoElemento, TextoEditable } from "./piezas";
 import { VISTAS } from "../vistas";
 import { useMe } from "@/context/PermissionsContext";
 import { conActividad } from "@/lib/actividad";
+import ReporteProyecto from "@/components/ReporteProyecto";
+import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import { tieneAccionTableros } from "../../dominio/acciones";
 import type { CampoDirectorio } from "../../dominio/directorio-campos";
 
@@ -170,7 +172,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | null>(null);
+  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -665,6 +667,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         </div>
         {!enIni && (<>
         <span className="flex-1" />
+        {/* Informe del proyecto (antes solo en /proyectos): EVM, Calidad y Cumplimiento, Dev Timeliness, NPS, Status Card */}
+        {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("informe")}>📊 Informe</Boton>}
         {/* Estructura y administración en un solo botón, solo para un Admin (pedido 2026-12-10) */}
         {u.esAdmin && <MenuAdministrar acciones={accionesAdmin} />}
         </>)}
@@ -944,6 +948,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           onCerrar={() => setModal(null)}
         />
       )}
+      {modal === "informe" && <ReporteProyecto boardId={idBoardDeTablero(tablero)} onClose={() => setModal(null)} />}
       {modal === "iniciativa" && tablero.desdeIniciativa && (
         <IniciativaModal tableroId={tablero.id} iniId={tablero.desdeIniciativa} onCerrar={() => setModal(null)} />
       )}

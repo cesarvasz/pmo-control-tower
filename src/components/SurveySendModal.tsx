@@ -9,9 +9,11 @@ import Modal from "@/components/Modal";
 interface ReqTarget { reqId: string; reqCode: string; reqName: string; pm: string }
 
 export default function SurveySendModal({
-  target, existing, directorio, isAdmin, onClose, onChange, onResult,
+  target, existing, directorio, isAdmin, onClose, onChange, onResult, titulo = "Encuestas del PML",
 }: {
   target: ReqTarget;
+  /** Encabezado del modal (un PML o un entregable de proyecto). */
+  titulo?: string;
   existing: SurveyDoc[];
   directorio: DirectorioEntry[];
   isAdmin: boolean;
@@ -28,7 +30,7 @@ export default function SurveySendModal({
 
   const update = (next: SurveyDoc[]) => { setList(next); onChange(next); };
 
-  // Correos que ya tienen un link en este REQ → no se ofrecen de nuevo en el desplegable.
+  // Correos que ya tienen un link en este PML o entregable → no se ofrecen de nuevo en el desplegable.
   const usedEmails = new Set(list.map((s) => s.assignedEmail.toLowerCase()));
   const options = directorio.filter((d) => !usedEmails.has(d.email.toLowerCase()));
 
@@ -84,7 +86,7 @@ export default function SurveySendModal({
         {/* Header */}
         <div className="flex items-start justify-between border-b px-6 py-4" style={{ borderColor: "var(--border)" }}>
           <div>
-            <div className="text-[0.68rem] uppercase tracking-widest text-[var(--text-muted)]">Encuestas del PML</div>
+            <div className="text-[0.68rem] uppercase tracking-widest text-[var(--text-muted)]">{titulo}</div>
             <div className="mt-0.5 text-[1rem] font-bold text-[var(--text-primary)]">{target.reqCode || target.reqName}</div>
             <div className="text-[0.75rem] text-[var(--text-muted)]">{target.reqName} · PM: {target.pm || "—"}</div>
           </div>

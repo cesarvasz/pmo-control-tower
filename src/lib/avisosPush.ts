@@ -26,6 +26,8 @@ export interface DatosAvisoFecha {
   elemento: string;
   fecha: string;
   solicitante: string;
+  /** El tablero del proyecto: la respuesta lo abre al tocarla. */
+  tableroId?: string;
 }
 
 export function avisoNuevaFechaPorAprobar(d: DatosAvisoFecha): AvisoPush {
@@ -40,17 +42,18 @@ export function avisoNuevaFechaPorAprobar(d: DatosAvisoFecha): AvisoPush {
 export type RespuestaFecha = { estado: "aprobada"; por: string } | { estado: "rechazada"; por: string; motivo: string };
 
 export function avisoRespuestaNuevaFecha(d: DatosAvisoFecha, r: RespuestaFecha): AvisoPush {
+  const url = d.tableroId ? `/tableros?abrir=${d.tableroId}` : "/tableros";
   return r.estado === "aprobada"
     ? {
       titulo: "Nueva fecha aprobada",
       cuerpo: `${r.por} aprobó ${d.fecha} para ${d.proyecto} · ${d.elemento}.`,
-      url: "/proyectos",
+      url,
       etiqueta: `nueva-fecha-${d.solicitudId}`,
     }
     : {
       titulo: "Nueva fecha rechazada",
       cuerpo: `${r.por} rechazó ${d.fecha} para ${d.proyecto} · ${d.elemento}. Motivo: ${r.motivo}`,
-      url: "/proyectos",
+      url,
       etiqueta: `nueva-fecha-${d.solicitudId}`,
     };
 }

@@ -57,6 +57,8 @@ describe("buildTodoNotifications", () => {
     expect(b.atras.map((n) => n.name)).toEqual(["Vencido hace 2d"]);
     expect(b.hoy.map((n) => n.name)).toEqual(["Vence hoy"]);
     expect(b.adelante.map((n) => n.name)).toEqual(["Vence en 3d"]);
+    // Cada actividad de proyecto abre el tablero de su proyecto.
+    expect(b.hoy[0].href).toBe("/tableros?proyecto=b1");
   });
 
   it("nunca muestra items/hitos Done, en ninguna pestaña", () => {
@@ -154,7 +156,7 @@ describe("buildTodoNotifications", () => {
     expect(b.hoy).toHaveLength(1);
     expect(b.hoy[0].board).toBe("Iniciativas");
     expect(b.hoy[0].status).toBe("Meeting 1");
-    expect(b.hoy[0].href).toBe(`/iniciativas?pm=${encodeURIComponent("Ana Pérez")}`);
+    expect(b.hoy[0].href).toBe(`/portafolio?vista=iniciativas&pm=${encodeURIComponent("Ana Pérez")}`);
   });
 
   it("PML: un requerimiento Cerrado nunca se muestra", () => {

@@ -5,9 +5,13 @@
 // lib/portafolio.ts (pura, con pruebas); la salud de cada proyecto es la del Control Tower
 // (buildBoardMaps) y, sin filtros, el EVM es exactamente el «EVM · PMO» de allá. Lo que está en
 // On Hold no cuenta (`data` ya viene sin eso); solo se muestra cuántos hay.
+//
+// Pestañas (?vista=): «Resumen» (este dashboard), «PML» (components/portafolio/DetallePml.tsx) e «Iniciativas»
+// (components/portafolio/ResumenIniciativas.tsx), que antes eran /req y /iniciativas. ?pm= preselecciona un PM en esas dos.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
@@ -26,6 +30,8 @@ import {
   type Gravedad, type TipoPortafolio,
 } from "@/lib/portafolio";
 import MultiSelect, { type MSOption } from "@/components/MultiSelect";
+import DetallePml from "@/components/portafolio/DetallePml";
+import ResumenIniciativas from "@/components/portafolio/ResumenIniciativas";
 import { ErrorBox, FilterReset, Loader } from "@/components/ui";
 import type { DashboardData, WeeklySnapshotDoc } from "@/types";
 import type { EnOnHold } from "@/lib/onHold";
@@ -41,7 +47,47 @@ const SIN_DATOS_COLOR = "var(--text-muted)";
 const etiquetaClase = (c: string) => (c === "Sin clasificar" ? c : `Clase ${c}`);
 const TOOLTIP_STYLE = { background: "var(--bg-surface)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 12, color: "var(--text-primary)" };
 
+type VistaPortafolio = "resumen" | "pml" | "iniciativas";
+const VISTAS_PORTAFOLIO: [VistaPortafolio, string][] = [["resumen", "Resumen"], ["pml", "PML"], ["iniciativas", "Iniciativas"]];
+
 export default function PortafolioPage() {
+  return (
+    <Suspense fallback={<Loader />}>
+      <PortafolioConVistas />
+    </Suspense>
+  );
+}
+
+function PortafolioConVistas() {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const v = sp.get("vista");
+  const vista: VistaPortafolio = v === "pml" || v === "iniciativas" ? v : "resumen";
+  const pm = sp.get("pm") ?? undefined;
+  const elegir = (x: VistaPortafolio) => router.replace(x === "resumen" ? pathname : `${pathname}?vista=${x}`, { scroll: false });
+
+  return (
+    <div>
+      <div className="mb-5 flex gap-1 border-b" style={{ borderColor: "var(--border)" }} role="tablist" aria-label="Vista del portafolio">
+        {VISTAS_PORTAFOLIO.map(([clave, label]) => (
+          <button
+            key={clave} role="tab" aria-selected={vista === clave} onClick={() => elegir(clave)}
+            className="rounded-t-lg px-4 py-2 text-[0.85rem] font-semibold transition-colors"
+            style={vista === clave ? { color: "var(--accent)", borderBottom: "2px solid var(--accent)" } : { color: "var(--text-muted)" }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {vista === "pml" ? <DetallePml key={pm ?? ""} pmInicial={pm} />
+        : vista === "iniciativas" ? <ResumenIniciativas key={pm ?? ""} pmInicial={pm} />
+        : <ResumenPortafolio />}
+    </div>
+  );
+}
+
+function ResumenPortafolio() {
   const { data, dataTodo, enPausa, loading, error } = useData();
   if (loading && !data) return <Loader />;
   if (error) return <ErrorBox msg={error} />;

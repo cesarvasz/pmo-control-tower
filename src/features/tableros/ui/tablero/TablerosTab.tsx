@@ -17,6 +17,7 @@ import {
 import type { TableroResumen } from "../../datos/tableros";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import TableroVista from "./TableroVista";
+import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import type { PlantillaResumen } from "../../datos/plantillas";
 
 const URL_API = "/api/tableros/tableros";
@@ -25,10 +26,15 @@ const fmtFecha = (iso: string) => new Date(iso).toLocaleDateString("es-GT", { da
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** El tablero que pide la URL (?abrir=<id>), si hay uno válido. En el servidor no hay URL: null (la pestaña se pinta después de cargar la sesión, en el cliente). */
-function idDeEnlace(): string | null {
+/** Un parámetro de la URL. En el servidor no hay URL: null (la pestaña se pinta después de cargar la sesión, en el cliente). */
+function paramDeEnlace(nombre: string): string | null {
   if (typeof window === "undefined") return null;
-  const id = new URLSearchParams(window.location.search).get("abrir");
+  return new URLSearchParams(window.location.search).get(nombre) || null;
+}
+
+/** El tablero que pide la URL (?abrir=<id>), si hay uno válido. */
+function idDeEnlace(): string | null {
+  const id = paramDeEnlace("abrir");
   return id && UUID_RE.test(id) ? id : null;
 }
 
@@ -39,6 +45,9 @@ export default function TablerosTab() {
   const { data, error, recargar } = useCarga<{ tableros: TableroResumen[] }>(URL_API);
   // Un enlace /tableros?abrir=<id> (p. ej. desde «Datos faltantes» de Aprobadas) abre ese tablero directo.
   const [abierto, setAbierto] = useState<string | null>(() => idDeEnlace());
+  // /tableros?proyecto=<board del dashboard> (la campanita) abre el tablero de ese proyecto: el id de Monday si vino de allá, o el del
+  // tablero (ver idBoardDeTablero). Se resuelve cuando llega la lista.
+  const [proyectoPedido, setProyectoPedido] = useState<string | null>(() => paramDeEnlace("proyecto"));
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState("");
   const [codigo, setCodigo] = useState("");
@@ -48,7 +57,8 @@ export default function TablerosTab() {
   // Filtros: de qué depende (clic en la leyenda roja / verde) y PM del proyecto. PM, CKU y Sponsor salen del dashboard (lo mismo que
   // muestra Control Tower): así no hay una segunda regla de quién es quién.
   const [dependencia, setDependencia] = useState<FiltroDependencia>("todos");
-  const [pm, setPm] = useState("");
+  // /tableros?pm=<nombre> (la tarjeta del PM en Control Tower) entra con ese PM elegido.
+  const [pm, setPm] = useState(() => paramDeEnlace("pm") ?? "");
   const [verArchivados, setVerArchivados] = useState(false);
   const [archivando, setArchivando] = useState<string | null>(null);
   const [falloArchivo, setFalloArchivo] = useState<string | null>(null);
@@ -58,7 +68,9 @@ export default function TablerosTab() {
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear && nuevoAbierto ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
 
-  if (abierto) return <TableroVista id={abierto} onVolver={() => { setAbierto(null); void recargar(); }} />;
+  const pedido = !abierto && proyectoPedido && data ? data.tableros.find((t) => idBoardDeTablero(t) === proyectoPedido)?.id ?? null : null;
+  const vista = abierto ?? pedido;
+  if (vista) return <TableroVista id={vista} onVolver={() => { setAbierto(null); setProyectoPedido(null); void recargar(); }} />;
   if (!data) return error ? <ErrorBox msg={error} /> : <Loader />;
 
   async function crear() {
