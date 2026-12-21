@@ -881,3 +881,13 @@ Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa 
 - **PM-004 Migracion MOPA 🙍‍♂️** (tablero `efe745cd-a307-487a-8058-f43724d7f7f1`, board Monday `18415117947`, 129 elementos): cortado
   el 2026-12-21 (~20:15 UTC) después de la corrida #949, con 0 diferencias. PM: Luis Aguilar. Las dos rutas del dashboard dan lo mismo.
   El «1 adjunto sin traer» de sus corridas es un archivo que Monday ya no entrega (salía igual en todas las corridas): no se pierde nada.
+- **PM-001 Tablero JD 📶, PM-002 Activos Fijos 💰, PM-010 AIR & SEA ✈️🚢, PM-016 CEDIS LOURDES SV - P1 💢 y PM-022 Legacy - Prov 💦**
+  (este último sin código propio: el «PM-022» va en el nombre, como en Monday): cortados el 2026-12-21 (~21:15 UTC) después de la
+  corrida #950, con 0 diferencias. PM de los cinco: Daniela Alvarez. Las dos rutas del dashboard dan lo mismo.
+  - PM-016: el «Resp» de «Costo de VOLT (insumo del BC)» es JC Rodas en Monday, que no está en el Directorio; en la app esa celda ya
+    estaba vacía (y así la medían las métricas). Se asigna en la app si hace falta.
+  - **Project ID duplicado:** dos iniciativas tienen «Project ID» = PM-016 (CEDIs LOURDES - SV, de Daniela, y Producto Mar-AER, de Luis).
+    El dashboard usa una («la última encontrada»), pero `tableros_usuario` da «PM del proyecto» a los PM de TODAS las que lo tienen:
+    hoy Luis también puede editar PM-016. Lo mismo pasaría al cortar PM-005, PM-006, PM-008 y PM-009 (también duplicados, con PM
+    distintos). Decisión del usuario (2026-12-21): se dejan como están (solo sirven de histórico); no se corrige el dato ni
+    la regla.
