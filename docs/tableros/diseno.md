@@ -394,7 +394,10 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > esto esté en producción), borrar el código que solo servía a Monday y quitar las variables `MONDAY_*` de Vercel.
 >
 > **Paso 2 (2026-12-22, ~16:03 UTC):** `tableros-sync` apagado en pg_cron con `cron.alter_job(1, active := false)` (desactivado,
-> no borrado). Última corrida: #972. La tarea de Windows «PMO Tableros - sincronizar Monday» ya estaba deshabilitada.
+> no borrado). Última corrida: #972. La tarea de Windows «PMO Tableros - sincronizar Monday» ya estaba deshabilitada. Ese mismo
+> día, con el código del paso 3 en producción, el job se borró (`cron.unschedule('tableros-sync')`; queda solo
+> `limpiar-historial-cron`) y también el secreto `cron_secret` del Vault, que solo usaba ese job. La variable `CRON_SECRET` de
+> Vercel sigue: la usa el cron semanal.
 >
 > **Paso 3 (2026-12-22): se borró el código de Monday.** Rutas `/api/cron/monday-sync`, `/api/cron/tableros-sync`,
 > `/api/tableros/{sincronizar,importar,paridad-dashboard}`, `/api/tableros/tableros/[id]/{comparar,traer-de-monday}`; la copia
