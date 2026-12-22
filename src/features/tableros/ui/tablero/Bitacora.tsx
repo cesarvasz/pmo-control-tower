@@ -200,13 +200,11 @@ function Redactor({ url, elementoId, respuestaA, placeholder, onListo, onCancela
   );
 }
 
-export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin, bloquearDeMonday = false, onCambio }: {
+export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin, onCambio }: {
   tableroId: string;
   elementoId: string;
   puedeComentar: boolean;
   esAdmin: boolean;
-  /** Convivencia con Monday: lo que viene de Monday (actualizaciones y archivos) no se borra aquí. */
-  bloquearDeMonday?: boolean;
   onCambio(): void;
 }) {
   const url = `/api/tableros/tableros/${tableroId}`;
@@ -240,7 +238,7 @@ export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin
 
   function adjuntos(c: Comentario, yo: string) {
     if (!c.archivos.length) return null;
-    const puedeBorrar = (a: AdjuntoComentario) => (a.subidoPor === yo || esAdmin) && !(bloquearDeMonday && a.deMonday);
+    const puedeBorrar = (a: AdjuntoComentario) => a.subidoPor === yo || esAdmin;
     return (
       <ul className="mt-1.5 flex flex-wrap gap-1.5">
         {c.archivos.map((a) => (
@@ -269,7 +267,7 @@ export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin
           <span className="flex-1" />
           {puedeComentar && !esRespuesta && respondiendo !== c.id && <button type="button" className="hover:underline" onClick={() => setRespondiendo(c.id)}>Responder</button>}
           {mio && editando?.id !== c.id && <button type="button" className="hover:underline" onClick={() => setEditando({ id: c.id, texto: c.texto })}>Editar</button>}
-          {(mio || esAdmin) && !(bloquearDeMonday && c.deMonday) && (
+          {(mio || esAdmin) && (
             <button type="button" className="hover:text-[#ef4444] hover:underline"
               onClick={() => { if (confirm(esRespuesta ? "¿Borrar esta respuesta?" : "¿Borrar esta actualización (con sus respuestas y archivos)?")) void op({ op: "comentario.borrar", comentarioId: c.id }); }}>
               Borrar

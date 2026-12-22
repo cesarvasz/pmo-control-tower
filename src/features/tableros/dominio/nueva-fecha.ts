@@ -121,9 +121,9 @@ export const TEXTO_ESTADO: Record<EstadoSolicitud, string> = {
   cancelada: "Cancelada",
 };
 
-/** ¿Esta celda es una New Limit Date que pide aprobación? Solo en proyectos que viven en la app (los de Monday se escriben allá). */
-export function nuevaFechaConAprobacion(t: Pick<Tablero, "categoria" | "sincronizaMonday">, c: Pick<Columna, "rol">): boolean {
-  return t.categoria === "proyecto" && !t.sincronizaMonday && c.rol === "nueva_fecha_limite";
+/** ¿Esta celda es una New Limit Date que pide aprobación? Solo en tableros de proyecto. */
+export function nuevaFechaConAprobacion(t: Pick<Tablero, "categoria">, c: Pick<Columna, "rol">): boolean {
+  return t.categoria === "proyecto" && c.rol === "nueva_fecha_limite";
 }
 
 /** Lo que llena el PM al pedir la fecha. */

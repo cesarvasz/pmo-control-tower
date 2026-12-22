@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esDatoDeMonday } from "./tablero";
 import { armarHilos, assetsDelHtml, tamanoLegible } from "./bitacora";
-
-describe("datos de Monday", () => {
-  it("esDatoDeMonday: solo mientras el tablero se sincroniza, y solo lo que viene de Monday", () => {
-    const sync = { sincronizaMonday: true };
-    expect(esDatoDeMonday(sync, { mondayItemId: "1" })).toBe(true);
-    expect(esDatoDeMonday(sync, { mondayItemId: "1" }, { mondayColumnId: "status" })).toBe(true);
-    expect(esDatoDeMonday(sync, { mondayItemId: "1" }, { mondayColumnId: null })).toBe(false); // columna propia
-    expect(esDatoDeMonday(sync, { mondayItemId: null })).toBe(false); // elemento creado aquí
-    expect(esDatoDeMonday({ sincronizaMonday: false }, { mondayItemId: "1" })).toBe(false); // después del corte
-  });
-});
 
 describe("bitácora · respuestas y adjuntos", () => {
   const com = (id: string, creadoAt: string, respuestaA: string | null = null) => ({

@@ -68,8 +68,6 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
   unwrap(await db.from("tableros").insert({
     id: tableroId, nombre, codigo: limpiarTexto(datos.codigo, 30), categoria: categoriaValida(datos.categoria),
     plantilla_id: datos.plantillaId ?? null, monday_board_id: datos.mondayBoardId ?? null, desde_iniciativa: datos.desdeIniciativa ?? null, fecha_inicio: datos.fechaInicio ?? null, creado_por: me.uid,
-    // Lo importado de Monday se sincroniza con Monday hasta el corte (Fase 7).
-    sincroniza_monday: !!datos.mondayBoardId,
   }));
 
   try {

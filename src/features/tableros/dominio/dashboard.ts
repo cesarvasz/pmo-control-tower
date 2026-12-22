@@ -1,10 +1,8 @@
 // El dashboard COMPLETO leído de Supabase (preparación de la Fase 6). Lógica PURA:
 //   · personasAHrItems: el directorio (`personas`) con la forma del board Directorio RH de Monday,
 //     para que los procesadores de la app (nombres por correo, roster de desarrollo…) no cambien.
-//   · soloLoDeMonday: el filtro de la convivencia (hoy no filtra nada: ningún tablero se sincroniza).
 
 import type { MondayColumnValue, MondayItem } from "@/types";
-import type { TableroCompleto } from "./tablero";
 
 // ── Directorio: personas → items del board Directorio RH ─────────────────────
 
@@ -46,13 +44,4 @@ export function personasAHrItems(personas: PersonaRh[], columnasRh: Record<strin
         id, text: CAMPO_POR_TITULO[c.title.trim().toLowerCase()]?.(p) ?? null, column: { title: c.title },
       })),
     }));
-}
-
-/** Convivencia con Monday: mientras un tablero se sincroniza con Monday, a las páginas de la app (Control Tower,
- *  Players, Portafolio…) solo llega lo que VIENE de Monday. Lo que se crea aquí mientras tanto (p. ej. una
- *  Iniciativa de prueba) no cuenta en ninguna métrica hasta el corte, cuando el tablero deja de sincronizarse
- *  y pasa a ser la fuente. Un tablero que no se sincroniza se lee completo. */
-export function soloLoDeMonday<T extends Pick<TableroCompleto, "tablero" | "elementos">>(t: T): T {
-  if (!t.tablero.sincronizaMonday) return t;
-  return { ...t, elementos: t.elementos.filter((e) => !!e.mondayItemId) };
 }

@@ -16,7 +16,7 @@ import { urlConNombreDeDescarga } from "../dominio/descarga";
 import { evaluar, reglaQueAplica, type ColumnaRef, type ElementoRef, type Operacion } from "../dominio/permisos";
 import {
   COLORES_GRUPO, errorColumna, FASES_VALOR, limpiarTexto, MAX_NOMBRE, MAX_TITULO, normalizarColumnaNueva, siguienteOrden,
-  validarValor, valoresIniciales, vecino, categoriaValida, esDatoDeMonday, textoCelda, MENSAJE_DATO_DE_MONDAY, type Columna, type Elemento, type Tablero,
+  validarValor, valoresIniciales, vecino, categoriaValida, textoCelda, type Columna, type Elemento, type Tablero,
 } from "../dominio/tablero";
 import { seMidePorItem } from "../dominio/tablero";
 import { ACCION_PUENTE, tieneAccionTableros } from "../dominio/acciones";
@@ -84,11 +84,6 @@ function exigir(ctx: Ctx, op: Operacion, donde: { columna?: ColumnaRef; elemento
   if (!r.permitido) throw new ErrorTablero(403, r.motivo);
 }
 
-/** Convivencia con Monday: lo que viene de Monday no se cambia aquí (llega con la sincronización). */
-function noDeMonday(ctx: Ctx, e: Pick<Elemento, "mondayItemId">, c?: Pick<Columna, "mondayColumnId">): void {
-  if (esDatoDeMonday(ctx.tablero, e, c)) throw new ErrorTablero(409, MENSAJE_DATO_DE_MONDAY);
-}
-
 async function grupos(ctx: Ctx) {
   return (unwrap(await db().from("tablero_grupos").select("*").eq("tablero_id", ctx.tablero.id).is("archivado_at", null)) ?? []).map(aGrupo);
 }
@@ -120,7 +115,6 @@ async function historial(ctx: Ctx, elementoId: string | null, campo: string, ant
 async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown): Promise<unknown> {
   if (c.nivel !== (e.parentId ? "sub" : "item")) throw new ErrorTablero(400, "La columna no es de ese nivel");
   exigir(ctx, "editar_valor", { elemento: e, columna: c });
-  noDeMonday(ctx, e, c);
   if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
   // «Days» muestra los días hábiles del CPM del elemento (dominio/calculos.ts): se cambia editando el CPM, no a mano.
   if (c.rol === "dias_plan") throw new ErrorTablero(400, "«Days» se calcula de las fechas CPM: cambia el CPM del elemento");
@@ -306,9 +300,6 @@ const OPERACIONES: OperacionDef[] = [
       const cambios: Partial<Tables<"tableros">> = {};
       if ("categoria" in d) { exigir(ctx, "administrar"); cambios.categoria = categoriaValida(d.categoria); }
       else exigir(ctx, "editar_estructura");
-      if (ctx.tablero.sincronizaMonday && ("nombre" in d || "codigo" in d)) {
-        throw new ErrorTablero(409, "El nombre y el código vienen de Monday: se cambian en Monday y llegan con la sincronización.");
-      }
       if ("nombre" in d) {
         const n = limpiarTexto(d.nombre, MAX_NOMBRE);
         if (!n) throw new ErrorTablero(400, "El tablero necesita un nombre");
@@ -446,10 +437,7 @@ const OPERACIONES: OperacionDef[] = [
       if (lista.length === 1) throw new ErrorTablero(400, "El tablero necesita al menos un grupo");
       const t = ahora();
       // Sus items y los subitems de esos items se archivan con él.
-      const filas = unwrap(await db().from("elementos").select("id, monday_item_id").eq("grupo_id", grupoId).is("archivado_at", null)) ?? [];
-      if (ctx.tablero.sincronizaMonday && filas.some((x) => x.monday_item_id)) {
-        throw new ErrorTablero(409, "Este grupo tiene elementos que vienen de Monday: se archivan en Monday y llegan aquí con la sincronización.");
-      }
+      const filas = unwrap(await db().from("elementos").select("id").eq("grupo_id", grupoId).is("archivado_at", null)) ?? [];
       const items = filas.map((x) => x.id);
       if (items.length) {
         unwrap(await db().from("elementos").update({ archivado_at: t }).in("parent_id", items).is("archivado_at", null));
@@ -605,7 +593,6 @@ const OPERACIONES: OperacionDef[] = [
     async ejecutar(ctx, d) {
       const e = await elemento(ctx, id(d, "elementoId"));
       exigir(ctx, "editar_valor", { elemento: e });
-      noDeMonday(ctx, e);
       const dir = direccion(d);
       const hermanos = unwrap(await (e.parentId
         ? db().from("elementos").select("id, orden, creado_at").eq("parent_id", e.parentId).is("archivado_at", null)
@@ -625,7 +612,6 @@ const OPERACIONES: OperacionDef[] = [
     async ejecutar(ctx, d) {
       const e = await elemento(ctx, id(d, "elementoId"));
       exigir(ctx, "editar_valor", { elemento: e, columna: { id: "nombre", rol: "nombre" } });
-      noDeMonday(ctx, e);
       const nombre = limpiarTexto(d.nombre, MAX_NOMBRE) ?? "";
       if (nombre === e.nombre) return;
       unwrap(await db().from("elementos").update({ nombre, actualizado_at: ahora() }).eq("id", e.id));
@@ -637,7 +623,6 @@ const OPERACIONES: OperacionDef[] = [
     async ejecutar(ctx, d) {
       const e = await elemento(ctx, id(d, "elementoId"));
       exigir(ctx, "editar_valor", { elemento: e });
-      noDeMonday(ctx, e);
       if (e.parentId) throw new ErrorTablero(400, "Los subelementos se mueven con su elemento");
       const grupoId = id(d, "grupoId");
       const lista = await grupos(ctx);
@@ -655,7 +640,6 @@ const OPERACIONES: OperacionDef[] = [
       const e = await elemento(ctx, id(d, "elementoId"));
       exigir(ctx, "editar_valor", { elemento: e });
       soloAdminElimina(ctx, e);
-      noDeMonday(ctx, e);
       await archivarElemento(ctx, e);
     },
   },
@@ -668,7 +652,6 @@ const OPERACIONES: OperacionDef[] = [
       const e = await elemento(ctx, id(d, "elementoId"));
       if (e.parentId) throw new ErrorTablero(400, "Solo se eliminan iniciativas");
       soloAdminElimina(ctx, e);
-      noDeMonday(ctx, e);
       await archivarElemento(ctx, e);
     },
   },
@@ -696,7 +679,6 @@ const OPERACIONES: OperacionDef[] = [
       if (!nuevaFechaConAprobacion(ctx.tablero, c)) throw new ErrorTablero(400, "Esa columna no pide aprobación");
       if (c.nivel !== (e.parentId ? "sub" : "item")) throw new ErrorTablero(400, "La columna no es de ese nivel");
       exigir(ctx, "editar_valor", { elemento: e, columna: c });
-      noDeMonday(ctx, e, c);
       const { datos, errores } = leerSolicitud(d, e.valores[c.id]);
       if (!datos) throw new ErrorTablero(400, errores.join(" · "));
       const quien = { email: ctx.me.email, nombre: ctx.me.displayName || ctx.me.email, uid: ctx.me.uid };
@@ -739,7 +721,6 @@ const OPERACIONES: OperacionDef[] = [
       const colNueva = cols.find((c) => c.nivel === nivel && c.rol === "nueva_fecha_limite");
       if (!colResp) throw new ErrorTablero(400, "El tablero no tiene una columna Responsable (de personas) en este nivel");
       exigir(ctx, "editar_valor", { elemento: e, columna: colResp });
-      noDeMonday(ctx, e);
       if (colNueva && fechaValida(e.valores[colNueva.id])) {
         throw new ErrorTablero(409, "Este elemento tiene una New Limit Date: su responsable del atraso lo definió la aprobación del Sponsor");
       }
@@ -765,7 +746,6 @@ const OPERACIONES: OperacionDef[] = [
       const col = (await columnas(ctx)).find((c) => c.nivel === (e.parentId ? "sub" : "item") && c.rol === "responsable" && c.tipo === "persona");
       if (!col) throw new ErrorTablero(400, "El tablero no tiene una columna Responsable (de personas) en este nivel");
       exigir(ctx, "editar_valor", { elemento: e, columna: col });
-      noDeMonday(ctx, e, col);
       const rol = d.rol === null || d.rol === undefined || d.rol === "" ? null : d.rol;
       if (rol !== null && !esRolProyecto(rol)) throw new ErrorTablero(400, "Ese rol no existe");
       let asignados: number | null = null;
@@ -857,7 +837,6 @@ const OPERACIONES: OperacionDef[] = [
       // Primero se revisan los permisos de todas las columnas (nada se escribe a medias por un permiso).
       for (const c of [k.status, ...(colFecha ? [colFecha] : []), ...(extra?.col ? [extra.col] : [])]) {
         exigir(ctx, "editar_valor", { elemento: e, columna: c });
-        noDeMonday(ctx, e, c);
       }
       // En la etapa heredada «Meeting 2» la reunión ya se hizo: se conserva su fecha Meet 2 (solo se anota si no tenía).
       const yaTeniaFecha = !!colFecha && accion === "Meeting 2" && claveNombre(statusActual ?? "") === claveNombre(ETAPA_MEETING2_HECHA)
@@ -1013,7 +992,6 @@ const OPERACIONES: OperacionDef[] = [
     clave: "comentario.borrar",
     async ejecutar(ctx, d) {
       const c = await comentario(ctx, id(d, "comentarioId"));
-      if (ctx.tablero.sincronizaMonday && c.monday_update_id) throw new ErrorTablero(409, MENSAJE_DATO_DE_MONDAY);
       if (!esMio(ctx, c.autor_id) && !ctx.acceso.usuario.esAdmin) throw new ErrorTablero(403, "Solo quien lo escribió (o un Admin) puede borrarlo");
       // Sus respuestas y los archivos de todos se van con él.
       const respuestas = (unwrap(await db().from("elemento_comentarios").select("id").eq("respuesta_a", c.id).is("borrado_at", null)) ?? []).map((x) => x.id);
@@ -1036,7 +1014,6 @@ const OPERACIONES: OperacionDef[] = [
         const cm = await comentario(ctx, id(d, "comentarioId"));
         if (cm.elemento_id !== e.id) throw new ErrorTablero(400, "Ese comentario es de otro elemento");
         exigir(ctx, "editar_valor", { elemento: e });
-        if (ctx.tablero.sincronizaMonday && cm.monday_update_id) throw new ErrorTablero(409, MENSAJE_DATO_DE_MONDAY);
         if (!esMio(ctx, cm.autor_id)) throw new ErrorTablero(403, "Solo quien escribió el comentario puede adjuntarle archivos");
         const ya = unwrap(await db().from("elemento_archivos").select("id").eq("comentario_id", cm.id).is("borrado_at", null)) ?? [];
         if (ya.length >= MAX_ADJUNTOS_COMENTARIO) throw new ErrorTablero(400, `Máximo ${MAX_ADJUNTOS_COMENTARIO} archivos por comentario`);
@@ -1045,7 +1022,6 @@ const OPERACIONES: OperacionDef[] = [
         const c = await columna(ctx, id(d, "columnaId"));
         if (c.tipo !== "archivo" || c.nivel !== (e.parentId ? "sub" : "item")) throw new ErrorTablero(400, "Esa columna no es de archivos");
         exigir(ctx, "editar_valor", { elemento: e, columna: c });
-        noDeMonday(ctx, e, c);
         columnaId = c.id;
       }
       const nombre = limpiarTexto(d.nombre, 255);
@@ -1078,7 +1054,6 @@ const OPERACIONES: OperacionDef[] = [
     clave: "archivo.borrar",
     async ejecutar(ctx, d) {
       const a = await archivoFila(ctx, id(d, "archivoId"));
-      if (ctx.tablero.sincronizaMonday && a.monday_asset_id) throw new ErrorTablero(409, MENSAJE_DATO_DE_MONDAY);
       const e = await elemento(ctx, a.elemento_id);
       exigir(ctx, "editar_valor", { elemento: e, columna: a.columna_id ? await columna(ctx, a.columna_id) : undefined });
       if (a.comentario_id && !esMio(ctx, a.subido_por) && !ctx.acceso.usuario.esAdmin) {

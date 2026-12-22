@@ -10,7 +10,7 @@ import { categoriaTablero, rolesFaltantes, textoRolRequerido } from "../../domin
 import { rolColumna } from "../../dominio/roles";
 import { cambioElPrincipal } from "../../dominio/responsables";
 import { puede, reglaQueAplica, type ReglaPermiso, type UsuarioTableros } from "../../dominio/permisos";
-import { columnasDe, esDatoDeMonday, seMidePorItem, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
+import { columnasDe, seMidePorItem, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import { Celda, type EntornoCelda, type PersonaCorta } from "../celdas";
 import type { ArchivoCelda } from "../celdas/comun";
@@ -314,8 +314,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const puedeAdmin = puede(u, "administrar", tablero, R);
   const puedeCrear = puede(u, "editar_valor", tablero, R);
   const soloLoMio = !u.esAdmin && !!reglaQueAplica(u, tablero, R)?.soloLoMio;
-  /** «Actualizar a la plantilla»: el tablero nació de una plantilla (y no se sincroniza con Monday, de donde viene su estructura). */
-  const puedeActualizarPlantilla = !!tablero.plantillaId && puedeEstructura && !tablero.sincronizaMonday;
+  /** «Actualizar a la plantilla»: el tablero nació de una plantilla. */
+  const puedeActualizarPlantilla = !!tablero.plantillaId && puedeEstructura;
   const colsItem = sinAlertas(columnasDe(columnas, "item"));
   const colsSub = sinAlertas(columnasDe(columnas, "sub"));
   const faltan = rolesFaltantes(tablero.categoria, columnas);
@@ -323,7 +323,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const formulario = altaConFormulario(tablero.categoria);
   /** ¿Esta celda se puede editar? Las mismas reglas en la tabla y en el detalle. */
   const editableCelda = (e: Elemento, c: Columna) =>
-    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !(c.rol === "plan" && !puedeEditarCpm(data.cpmBloqueado, u.esAdmin)) && !esDatoDeMonday(tablero, e, c) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
+    (c.tipo === "archivo" || esEditable(c.tipo)) && !calc?.derivadas.has(`${e.id}:${c.id}`) && !(c.rol === "plan" && !puedeEditarCpm(data.cpmBloqueado, u.esAdmin)) && puede(u, "editar_valor", tablero, R, { columna: c, elemento: e });
 
   /** Medición por item: el responsable del atraso de un elemento (solo en los proyectos de la app creados desde una iniciativa). */
   const atrasoDe = (e: Elemento): AtrasoDelElemento | null => {
@@ -342,9 +342,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     };
   };
 
-  /** ¿Se puede eliminar (archivar) este elemento? Los de Monday se eliminan en Monday; las iniciativas, solo un Admin. */
+  /** ¿Se puede eliminar (archivar) este elemento? Las iniciativas, solo un Admin. */
   const puedeEliminar = (e: Elemento) =>
-    puede(u, "editar_valor", tablero, R, { elemento: e }) && !esDatoDeMonday(tablero, e) && !(esIni && !e.parentId && !u.esAdmin);
+    puede(u, "editar_valor", tablero, R, { elemento: e }) && !(esIni && !e.parentId && !u.esAdmin);
   /** Los elementos marcados que siguen en el tablero. */
   const marcados = elementos.filter((e) => !e.parentId && seleccion.has(e.id));
   /** Los subelementos marcados (de cualquier elemento): comparten columnas, así que un cambio en uno se aplica a todos. */
@@ -421,8 +421,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     });
   }
 
-  /** ¿Se puede reordenar este elemento entre sus hermanos? (Los de Monday se ordenan en Monday.) */
-  const puedeReordenar = (e: Elemento) => puede(u, "editar_valor", tablero, R, { elemento: e }) && !esDatoDeMonday(tablero, e);
+  /** ¿Se puede reordenar este elemento entre sus hermanos? */
+  const puedeReordenar = (e: Elemento) => puede(u, "editar_valor", tablero, R, { elemento: e });
   /** Pasos de un entregable de desarrollo: solo en tableros creados desde una plantilla. */
   const conEntregables = !!tablero.plantillaId && puedeCrear && !formulario;
 
@@ -486,9 +486,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             {c.titulo}
           </button>
         ) : <span className="truncate" title={c.titulo}>{c.titulo}</span>}
-        {tablero.sincronizaMonday && c.mondayColumnId && (
-          <span className="rounded px-1 text-[0.6rem] font-bold text-[var(--text-muted)]" style={{ border: "1px solid var(--border)" }} title="Viene de Monday: sus valores se cambian en Monday y llegan con la sincronización">M</span>
-        )}
         {puedeEstructura && (
           <span className="ml-auto hidden gap-0.5 group-hover:flex">
             <button type="button" className={botonMini} disabled={i === 0} onClick={() => hacer({ op: "columna.mover", columnaId: c.id, direccion: -1 })} aria-label="Mover a la izquierda">◂</button>
@@ -500,7 +497,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   }
 
   function nombreElemento(e: Elemento) {
-    const editable = puede(u, "editar_valor", tablero, R, { elemento: e, columna: NOMBRE }) && !esDatoDeMonday(tablero, e);
+    const editable = puede(u, "editar_valor", tablero, R, { elemento: e, columna: NOMBRE });
     const mensajes = data!.comentarios[e.id] ?? 0;
     return (
       <div className="flex items-center gap-1">
@@ -637,14 +634,14 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           {!enIni && tablero.codigo && (
             <>
               <TextoEditable
-                valor={tablero.codigo} editable={puedeEstructura && !tablero.sincronizaMonday} max={30} className="text-lg font-bold text-[var(--text-primary)]"
+                valor={tablero.codigo} editable={puedeEstructura} max={30} className="text-lg font-bold text-[var(--text-primary)]"
                 onGuardar={(codigo) => hacer({ op: "tablero.editar", codigo })}
               />
               <span className="text-[var(--text-muted)]" aria-hidden>·</span>
             </>
           )}
           <TextoEditable
-            valor={tablero.nombre} editable={puedeEstructura && !tablero.sincronizaMonday} className="text-lg font-bold text-[var(--text-primary)]"
+            valor={tablero.nombre} editable={puedeEstructura} className="text-lg font-bold text-[var(--text-primary)]"
             onGuardar={(nombre) => { if (nombre) hacer({ op: "tablero.editar", nombre }); }}
           />
         </div>
@@ -663,12 +660,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <Nota>
           Para medirse como <strong>{categoriaTablero(tablero.categoria)?.etiqueta}</strong> le faltan columnas con rol:{" "}
           {faltan.map(textoRolRequerido).join(", ")}.
-        </Nota>
-      )}
-      {!enIni && tablero.sincronizaMonday && (
-        <Nota>
-          Este tablero se sincroniza con Monday. Los datos que vienen de allá (columnas marcadas <strong>M</strong>, nombres, grupos de los elementos
-          y archivado) se cambian en Monday y llegan con la sincronización. Aquí puedes modelar: columnas propias, títulos, roles, tipos, fórmulas y grupos.
         </Nota>
       )}
       {!enIni && soloLoMio && <Nota>Solo ves los elementos donde eres responsable (y su contexto).</Nota>}
@@ -871,8 +862,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             const e = elementos.find((x) => x.id === id);
             return e ? {
               nombre: e.nombre, valorDe: (c) => valorDeCelda(calc, e, c), editable: (c) => editableCelda(e, c),
-              nombreEditable: puede(u, "editar_valor", tablero, R, { elemento: e, columna: NOMBRE }) && !esDatoDeMonday(tablero, e),
-              deMonday: esDatoDeMonday(tablero, e),
+              nombreEditable: puede(u, "editar_valor", tablero, R, { elemento: e, columna: NOMBRE }),
               puedeCambiarPlanFuturo: (() => { const pf = columnasNuevaIni(columnas).planFuturo; return !!pf && editableCelda(e, pf); })(),
               puedeAgendar: AGENDAR_REUNIONES_ACTIVO &&!!me?.permissions.actions.schedule_meetings && puedeAgendarIniciativa(u, (() => { const pm = columnasNuevaIni(columnas).pm; return pm ? e.valores[pm.id] : null; })()),
               puedeCompletar: (accion) => {
@@ -949,7 +939,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             elemento={[rutaDe(e), e.nombre].filter(Boolean).join(" › ")} valor={fechaValida(e.valores[c.id])}
             fechaLimite={colLimite ? fechaValida(valorDeCelda(calc, e, colLimite)) : null}
             solicitudes={solicitudesDeCelda(data.solicitudesFecha ?? [], e.id, c.id).historial} nombresRol={data.nombresRolAtraso ?? SIN_NOMBRES_ROL}
-            puedeSolicitar={puede(u, "editar_valor", tablero, R, { columna: c, elemento: e }) && !esDatoDeMonday(tablero, e, c)}
+            puedeSolicitar={puede(u, "editar_valor", tablero, R, { columna: c, elemento: e })}
             onSolicitar={(d) => accion({ op: "nueva_fecha.solicitar", elementoId: e.id, columnaId: c.id, ...d })}
             onCancelar={(solicitudId) => accion({ op: "nueva_fecha.cancelar", solicitudId })}
             onResolver={(solicitudId, decision, motivo) => accion({ op: "nueva_fecha.resolver", solicitudId, decision, motivo })}
@@ -962,7 +952,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           nombre={elementoDetalle.nombre} ruta={rutaDe(elementoDetalle)} elementoId={elementoDetalle.id}
           columnas={sinAlertas(columnasDe(columnas, elementoDetalle.parentId ? "sub" : "item", true))}
           valorDe={(c) => valorDeCelda(calc, elementoDetalle, c)} personas={personas} entorno={entorno}
-          deMonday={(c) => esDatoDeMonday(tablero, elementoDetalle, c)}
           alertas={calc.alertas.get(elementoDetalle.id) ?? []} faltanCosto={calc.faltanCosto.get(elementoDetalle.id) ?? []}
           cronograma={conCostos ? calc.cronogramas.get(elementoDetalle.id) ?? null : null}
           subelementos={elementoDetalle.parentId ? 0 : subsPorPadre.get(elementoDetalle.id)?.length ?? 0}
@@ -985,7 +974,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <ElementoPanel
           tableroId={tablero.id} elemento={elementoPanel} columnas={columnas} personas={personas}
           puedeEditar={puede(u, "editar_valor", tablero, R, { elemento: elementoPanel })} esAdmin={u.esAdmin}
-          deMonday={esDatoDeMonday(tablero, elementoPanel)}
           onCambio={() => { void recargar(); }}
           onCerrar={() => setPanel(null)}
         />

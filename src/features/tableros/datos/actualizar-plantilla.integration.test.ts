@@ -151,7 +151,6 @@ describe.skipIf(!ACTIVO)("Tableros · actualizar a la plantilla (integración)",
   it("no aplica a un tablero que no nació de una plantilla ni a una cuenta sin usuario", async () => {
     const t = (await leerTablero(tableroId, acceso))!.tablero;
     await expect(revisarActualizacion({ ...t, plantillaId: null })).rejects.toThrow(/no se creó desde una plantilla/);
-    await expect(revisarActualizacion({ ...t, sincronizaMonday: true })).rejects.toThrow(/Monday/);
     await expect(aplicarActualizacion(t, { uid: null })).rejects.toThrow(/cuenta de la app/);
   });
 });

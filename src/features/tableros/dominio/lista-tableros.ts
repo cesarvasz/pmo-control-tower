@@ -2,7 +2,7 @@
 
 import { contieneTexto } from "./personas";
 
-type TableroDeLista = { nombre: string; codigo: string | null; sincronizaMonday?: boolean };
+type TableroDeLista = { nombre: string; codigo: string | null };
 
 /** El número del tablero: el primero que aparece en su código («PM-010» → 10) o, sin código, en su nombre («PM-022 Legacy» → 22). */
 export function numeroDeTablero(t: Pick<TableroDeLista, "nombre" | "codigo">): number | null {

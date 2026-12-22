@@ -12,11 +12,11 @@ import { planIdsElementos, prefijoIdProyecto } from "../dominio/id-elemento";
 const objeto = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
 /** Crea las columnas «ID» que falten y numera lo que aún no tenga número (sin historial: no es un cambio de datos, es su
- *  número). Solo proyectos con código que no se sincronizan con Monday; los demás no se tocan. Devuelve cuántos numeró. */
+ *  número). Solo tableros de proyecto; los demás no se tocan. Devuelve cuántos numeró. */
 export async function asegurarIdsElementos(tableroId: string): Promise<number> {
   const db = getSupabaseAdmin();
-  const t = unwrap(await db.from("tableros").select("codigo, nombre, categoria, sincroniza_monday").eq("id", tableroId).is("archivado_at", null).maybeSingle());
-  if (!t || t.categoria !== "proyecto" || t.sincroniza_monday) return 0;
+  const t = unwrap(await db.from("tableros").select("codigo, nombre, categoria").eq("id", tableroId).is("archivado_at", null).maybeSingle());
+  if (!t || t.categoria !== "proyecto") return 0;
   const prefijo = prefijoIdProyecto(t.codigo, t.nombre);
   if (!prefijo) return 0;
 

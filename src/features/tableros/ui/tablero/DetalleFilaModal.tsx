@@ -106,7 +106,7 @@ function ResponsableAtraso({ a }: { a: AtrasoDelElemento }) {
 }
 
 export default function DetalleFilaModal({
-  nombre, ruta, elementoId, columnas, valorDe, personas, entorno, deMonday, alertas, faltanCosto, cronograma, subelementos, atraso, onEditar, onCerrar,
+  nombre, ruta, elementoId, columnas, valorDe, personas, entorno, alertas, faltanCosto, cronograma, subelementos, atraso, onEditar, onCerrar,
 }: {
   nombre: string;
   ruta: string;
@@ -116,7 +116,6 @@ export default function DetalleFilaModal({
   valorDe(c: Columna): unknown;
   personas: PersonaCorta[];
   entorno: EntornoCelda;
-  deMonday(c: Columna): boolean;
   alertas: string[];
   faltanCosto: string[];
   /** Su costo por cronograma (null = el tablero no lleva costo por CPM). */
@@ -153,7 +152,7 @@ export default function DetalleFilaModal({
         {atraso && <ResponsableAtraso a={atraso} />}
         <DetalleCampos
           columnas={columnas} elementoId={elementoId} valorDe={valorDe} personas={personas} entorno={entorno}
-          editable={() => false} deMonday={deMonday} onCambiar={() => {}}
+          editable={() => false} onCambiar={() => {}}
         />
       </div>
 

@@ -8,15 +8,14 @@ const RAZON = "El proveedor entregó tarde el ambiente de pruebas.";
 const ERROR_ROL = "Elige el responsable del atraso (PM, CKU, Sponsor o Desarrollador)";
 
 describe("nuevaFechaConAprobacion", () => {
-  it("solo la New Limit Date de un proyecto que vive en la app", () => {
-    const app = { categoria: "proyecto", sincronizaMonday: false };
+  it("solo la New Limit Date de un proyecto", () => {
+    const app = { categoria: "proyecto" };
     expect(nuevaFechaConAprobacion(app, { rol: "nueva_fecha_limite" })).toBe(true);
     expect(nuevaFechaConAprobacion({ categoria: "proyecto" }, { rol: "nueva_fecha_limite" })).toBe(true);
     expect(nuevaFechaConAprobacion(app, { rol: "fecha_limite" })).toBe(false);
     expect(nuevaFechaConAprobacion(app, { rol: null })).toBe(false);
-    // De Monday: se escribe allá. Otras categorías: sin cambio.
-    expect(nuevaFechaConAprobacion({ categoria: "proyecto", sincronizaMonday: true }, { rol: "nueva_fecha_limite" })).toBe(false);
-    expect(nuevaFechaConAprobacion({ categoria: "iniciativas", sincronizaMonday: false }, { rol: "nueva_fecha_limite" })).toBe(false);
+    // Otras categorías: sin cambio.
+    expect(nuevaFechaConAprobacion({ categoria: "iniciativas" }, { rol: "nueva_fecha_limite" })).toBe(false);
   });
 });
 

@@ -3,16 +3,16 @@ import {
   buscarTableros, estaArchivado, filtrarPorArchivo, filtrarPorPm, numeroDeTablero, ordenarTableros, pmsDeLaLista, pmsDeTablero, rolesDeTablero,
 } from "./lista-tableros";
 
-const t = (codigo: string | null, nombre: string, sincronizaMonday = false) => ({ codigo, nombre, sincronizaMonday });
+const t = (codigo: string | null, nombre: string) => ({ codigo, nombre });
 
 describe("lista de tableros", () => {
   const lista = [
     t("PM-2707", "Tablas Maestras - Proveedor | Gacela"),
-    t("PM-010", "AIR & SEA ✈️🚢", true),
+    t("PM-010", "AIR & SEA ✈️🚢"),
     t(null, "Tablero libre"),
-    t("PM-002", "Activos Fijos 💰", true),
-    t(null, "PM-022 Legacy - Prov 💦", true),
-    t("PM-021", "Tablero OPL CNC", true),
+    t("PM-002", "Activos Fijos 💰"),
+    t(null, "PM-022 Legacy - Prov 💦"),
+    t("PM-021", "Tablero OPL CNC"),
     t(null, "Otro libre"),
   ];
 
@@ -43,11 +43,11 @@ describe("lista de tableros", () => {
 });
 
 describe("filtros de la lista de tableros", () => {
-  const b = (id: string, mondayBoardId: string | null, sincronizaMonday: boolean) => ({ id, mondayBoardId, sincronizaMonday, nombre: id, codigo: id });
-  const pm023 = b("t-023", "18442220184", false);   // traído de Monday y cortado
-  const pm010 = b("t-010", "18400000010", true);    // aún en Monday
-  const pm2707 = b("t-2707", null, false);          // nacido en la app
-  const pml = b("t-pml", "18300000000", true);      // sin PM
+  const b = (id: string, mondayBoardId: string | null) => ({ id, mondayBoardId, nombre: id, codigo: id });
+  const pm023 = b("t-023", "18442220184");   // traído de Monday
+  const pm010 = b("t-010", "18400000010");   // traído de Monday
+  const pm2707 = b("t-2707", null);          // nacido en la app
+  const pml = b("t-pml", "18300000000");     // sin PM
   const lista = [pm023, pm010, pm2707, pml];
   const pmPorBoard = new Map([
     ["18442220184", { pm: "Daniela Alvarez", cku: "", sponsor: "" }],

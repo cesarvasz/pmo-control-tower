@@ -18,7 +18,7 @@ import { usuarioTableros } from "./puerta";
 export function aTablero(r: Tables<"tableros">): Tablero {
   return {
     id: r.id, nombre: r.nombre, codigo: r.codigo, categoria: r.categoria, descripcion: r.descripcion,
-    plantillaId: r.plantilla_id, mondayBoardId: r.monday_board_id, sincronizaMonday: r.sincroniza_monday, desdeIniciativa: r.desde_iniciativa, fechaInicio: r.fecha_inicio, ocultoAt: r.oculto_at, actualizadoAt: r.actualizado_at,
+    plantillaId: r.plantilla_id, mondayBoardId: r.monday_board_id, desdeIniciativa: r.desde_iniciativa, fechaInicio: r.fecha_inicio, ocultoAt: r.oculto_at, actualizadoAt: r.actualizado_at,
   };
 }
 

@@ -101,11 +101,11 @@ export default function IniciativaModal({ tableroId, iniId, onCerrar }: { tabler
             {pestana === "datos" && (
               <DetalleCampos
                 columnas={columnasDe(data.columnas, "item", true)} elementoId={e.id} valorDe={(c) => valorDeCelda(calc, e, c)}
-                personas={data.personas} entorno={entorno} editable={() => false} deMonday={() => false} onCambiar={() => {}}
+                personas={data.personas} entorno={entorno} editable={() => false} onCambiar={() => {}}
               />
             )}
             {pestana === "bitacora" && (
-              <Bitacora tableroId={data.tableroId} elementoId={e.id} puedeComentar={false} esAdmin={false} bloquearDeMonday onCambio={() => {}} />
+              <Bitacora tableroId={data.tableroId} elementoId={e.id} puedeComentar={false} esAdmin={false} onCambio={() => {}} />
             )}
             {pestana === "historial" && (
               <Historial tableroId={data.tableroId} elementoId={e.id} columnas={data.columnas} personas={data.personas} nombreElemento={nombreLigado} sinTope />

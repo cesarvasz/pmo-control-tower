@@ -7,7 +7,7 @@ import type { DashboardRaw, MondayItem, ProjBoardRaw } from "@/types";
 import type { Tables } from "@/types/supabase";
 import { nombreBoard, tableroAMondayItems, type OpcionesMedicion, type PersonaMetricas } from "../dominio/metricas";
 import { rolesDelProyecto } from "./roles-proyecto";
-import { personasAHrItems, soloLoDeMonday } from "../dominio/dashboard";
+import { personasAHrItems } from "../dominio/dashboard";
 import { seMidePorItem, type TableroCompleto } from "../dominio/tablero";
 import { abrirLoteTableros, listarPersonasCorto, type Acceso, type LoteTableros } from "./tableros";
 
@@ -49,15 +49,13 @@ export const hrItemsDesdeTableros = leerHrItems;
 
 /** Un tablero completo con la forma de Monday (MondayItem[]), con sus ligados y archivos para fórmulas y espejos.
  *  Sale del lote (abrirLoteTableros): todos los tableros del armado se leen juntos, y cada uno una sola vez aunque varios
- *  proyectos se liguen a él (Iniciativas, PML). Nadie modifica lo leído (soloLoDeMonday y tableroAMondayItems devuelven
+ *  proyectos se liguen a él (Iniciativas, PML). Nadie modifica lo leído (tableroAMondayItems devuelve
  *  objetos nuevos), así que compartirlo es seguro. */
 async function itemsDeTablero(
   id: string, mapaPersonas: Map<string, PersonaMetricas>, paraLaApp: boolean, lote: LoteTableros,
 ): Promise<{ t: TableroCompleto; items: MondayItem[] } | null> {
-  const completo = await lote.tablero(id);
-  if (!completo) return null;
-  // Durante la convivencia solo cuenta lo que viene de Monday (ver soloLoDeMonday); tras el corte, todo.
-  const t = paraLaApp ? soloLoDeMonday(completo) : completo;
+  const t = await lote.tablero(id);
+  if (!t) return null;
   const [extras, medicion] = await Promise.all([lote.extras(t), medicionDeProyecto(t, mapaPersonas)]);
   return { t, items: tableroAMondayItems(t, mapaPersonas, { ligados: extras.ligados, archivos: extras.archivos.map((a) => ({ ...a })) }, medicion) };
 }

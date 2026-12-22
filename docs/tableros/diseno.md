@@ -405,8 +405,15 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > `tableros:sincronizar`. Las variables `MONDAY_*` ya no se leen: el tablero de Iniciativas y el de PML se eligen por categoría y el
 > Directorio se edita siempre en la app. **Se quedan:** las tablas `monday_*` y `tablero_sincronizaciones` como archivo (la app
 > todavía lee de `monday_boards` el orden de los proyectos y los títulos de columna del Directorio), las columnas
-> `monday_board_id`/`monday_item_id` (llave de bases, atribuciones, On Hold, Clase y NPS) y `tableros.sincroniza_monday` (false en
-> todos) con las condiciones que la revisan, que ya nunca se cumplen.
+> `monday_board_id`/`monday_item_id` (llave de bases, atribuciones, On Hold, Clase y NPS) y la columna `tableros.sincroniza_monday`
+> (false en todos).
+>
+> **Sin `sincroniza_monday` (2026-12-22).** Se quitaron todas las condiciones que la revisaban: `esDatoDeMonday` y los bloqueos de
+> «este dato viene de Monday» (operaciones, tablero, bitácora, iniciativas), la marca **M** de las columnas, el aviso «Este tablero se
+> sincroniza con Monday», `soloLoDeMonday` (filtro de la convivencia) y las de Actualizar a la plantilla, IDs de elemento y New Limit
+> Date. `tableros_usuario` ya no filtra por ella (migración `20261222120000_tableros_usuario_sin_sincroniza_monday.sql`; mismo
+> resultado para los 10 usuarios). La app ya no la lee ni la escribe; la columna sigue en la base (se puede borrar con una migración
+> cuando este código esté en producción).
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,

@@ -20,7 +20,6 @@ export interface RevisionPlantilla {
 
 async function leerPlantilla(tablero: Tablero): Promise<{ plantilla: RevisionPlantilla["plantilla"]; definicion: DefinicionTablero }> {
   if (!tablero.plantillaId) throw new ErrorTablero(409, "Este tablero no se creó desde una plantilla.");
-  if (tablero.sincronizaMonday) throw new ErrorTablero(409, "Este tablero se sincroniza con Monday: su estructura viene de allá.");
   const p = unwrap(await getSupabaseAdmin().from("plantillas").select("id, nombre, version, definicion").eq("id", tablero.plantillaId).is("archivada_at", null).maybeSingle());
   if (!p) throw new ErrorTablero(404, "La plantilla de la que nació este tablero ya no existe (se archivó).");
   return { plantilla: { id: p.id, nombre: p.nombre, version: p.version }, definicion: conColumnasPorDefecto(validarDefinicion(p.definicion)) };

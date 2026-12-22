@@ -75,12 +75,10 @@ export default function NuevaIniciativa({
   /** La iniciativa ya creada, con lo que calculó la app y qué se puede editar (null mientras no esté en los datos). */
   creada(id: string): {
     nombre: string; valorDe(c: Columna): unknown;
-    /** ¿Puede editar esta columna? (permisos y, si vino de Monday, solo lo que no viene de Monday). */
+    /** ¿Puede editar esta columna? (permisos). */
     editable(c: Columna): boolean;
     nombreEditable: boolean;
-    /** La iniciativa vino de Monday (sus datos de Monday se cambian allá). */
-    deMonday: boolean;
-    /** ¿Puede completar esta acción? (permiso sobre Status y la fecha Meet 1 / Meet 2, y que no vengan de Monday). */
+    /** ¿Puede completar esta acción? (permiso sobre Status y la fecha Meet 1 / Meet 2). */
     puedeCompletar(accion: AccionCompletable): boolean;
     /** ¿Puede agendar su reunión en Google Calendar? (tiene la acción y es el PM de la iniciativa, o es Admin). */
     puedeAgendar: boolean;
@@ -182,13 +180,12 @@ export default function NuevaIniciativa({
    *  `caja`: dentro de la tarjeta, como un input compacto; si no, en la rejilla de arriba (valor con subrayado punteado si se puede editar). */
   function campoCreada(c: Columna, campo: string, caja = false) {
     const puedeEditar = !!hecha?.editable(c);
-    const deMonday = !!hecha?.deMonday && !puedeEditar && editable(c);
     return (
       <div
         key={c.id} className={caja ? "flex min-w-0 flex-col gap-1 rounded-lg border px-3 py-2.5 transition-colors hover:border-[var(--text-muted)]" : "flex min-w-0 flex-col gap-0.5"}
         style={caja ? { borderColor: "var(--border-subtle)", background: "var(--bg-base)" } : undefined}
       >
-        <span className={etiqueta}>{campo}{deMonday && <span title="Viene de Monday: se cambia en Monday" className="ml-1 normal-case">🔒</span>}</span>
+        <span className={etiqueta}>{campo}</span>
         <div
           className={caja ? `${celdaTexto} ${celdaRejilla} rounded-md` : `${celdaTexto} ${celdaRejilla} rounded-sm transition-colors ${puedeEditar ? "hover:bg-[var(--bg-hover)]" : ""}`}
           style={!caja && puedeEditar ? { borderBottom: "1px dashed var(--border)" } : undefined}
@@ -406,7 +403,7 @@ export default function NuevaIniciativa({
               )}
               {porCompletar && !hecha.puedeCompletar(porCompletar) && (
                 <NotaSuave>
-                  {hecha.deMonday ? `Viene de Monday: «${porCompletar}» se completa en Monday hasta el corte.` : "No tienes permiso para completar esta acción."}
+                  No tienes permiso para completar esta acción.
                 </NotaSuave>
               )}
               {siguiente?.clave === "sin-beneficio" && (
@@ -526,8 +523,8 @@ export default function NuevaIniciativa({
             <>
               {esAdmin && (
                 <button
-                  type="button" onClick={() => void eliminar()} disabled={eliminando || !hecha || hecha.deMonday}
-                  title={hecha?.deMonday ? "Viene de Monday: se elimina en Monday hasta el corte" : "Eliminar la iniciativa (solo Admin)"}
+                  type="button" onClick={() => void eliminar()} disabled={eliminando || !hecha}
+                  title="Eliminar la iniciativa (solo Admin)"
                   className={`mr-auto rounded-md px-2.5 py-1.5 text-[0.8rem] font-semibold transition-colors enabled:hover:bg-[color-mix(in_srgb,var(--bad)_10%,transparent)] disabled:cursor-not-allowed disabled:opacity-40 ${foco}`}
                   style={{ color: "var(--bad)" }}
                 >

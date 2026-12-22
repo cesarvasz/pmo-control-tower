@@ -86,15 +86,13 @@ export function Historial({ tableroId, elementoId, columnas, personas, nombreEle
   );
 }
 
-export default function ElementoPanel({ tableroId, elemento, columnas, personas, puedeEditar, esAdmin, deMonday = false, onCambio, onCerrar }: {
+export default function ElementoPanel({ tableroId, elemento, columnas, personas, puedeEditar, esAdmin, onCambio, onCerrar }: {
   tableroId: string;
   elemento: Elemento;
   columnas: Columna[];
   personas: PersonaCorta[];
   puedeEditar: boolean;
   esAdmin: boolean;
-  /** Viene de Monday (convivencia): lo que trae de allá no se borra aquí. */
-  deMonday?: boolean;
   /** Algo cambió en la bitácora (para refrescar el contador). */
   onCambio(): void;
   onCerrar(): void;
@@ -115,7 +113,7 @@ export default function ElementoPanel({ tableroId, elemento, columnas, personas,
           ))}
         </div>
         {pestana === "bitacora"
-          ? <Bitacora tableroId={tableroId} elementoId={elemento.id} puedeComentar={puedeEditar} esAdmin={esAdmin} bloquearDeMonday={deMonday} onCambio={onCambio} />
+          ? <Bitacora tableroId={tableroId} elementoId={elemento.id} puedeComentar={puedeEditar} esAdmin={esAdmin} onCambio={onCambio} />
           : <Historial tableroId={tableroId} elementoId={elemento.id} columnas={columnas} personas={personas} />}
       </div>
     </Modal>

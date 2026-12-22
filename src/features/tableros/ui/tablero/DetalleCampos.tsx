@@ -8,7 +8,7 @@ import { Celda, type EntornoCelda, type PersonaCorta } from "../celdas";
 import { esCalculado } from "../../dominio/tipos-columna";
 import type { Columna } from "../../dominio/tablero";
 
-export default function DetalleCampos({ columnas, elementoId, valorDe, personas, entorno, editable, deMonday, onCambiar }: {
+export default function DetalleCampos({ columnas, elementoId, valorDe, personas, entorno, editable, onCambiar }: {
   /** Las columnas del elemento (su nivel), ocultas incluidas, en orden. */
   columnas: Columna[];
   elementoId: string;
@@ -16,8 +16,6 @@ export default function DetalleCampos({ columnas, elementoId, valorDe, personas,
   personas: PersonaCorta[];
   entorno: EntornoCelda;
   editable(c: Columna): boolean;
-  /** ¿El valor de esta columna viene de Monday (se cambia allá)? */
-  deMonday(c: Columna): boolean;
   onCambiar(c: Columna, v: unknown): void;
 }) {
   if (columnas.length === 0) return <p className="text-[0.82rem] text-[var(--text-muted)]">Este tablero todavía no tiene columnas.</p>;
@@ -28,7 +26,6 @@ export default function DetalleCampos({ columnas, elementoId, valorDe, personas,
           <dt className="flex items-center gap-1.5 text-[0.72rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
             <span className="truncate">{c.titulo}</span>
             {c.oculta && <span className="rounded px-1 text-[0.6rem] font-bold normal-case text-[var(--text-muted)]" style={{ border: "1px solid var(--border)" }} title="No sale en la fila de la tabla">oculta</span>}
-            {deMonday(c) && <span className="rounded px-1 text-[0.6rem] font-bold normal-case text-[var(--text-muted)]" style={{ border: "1px solid var(--border)" }} title="Viene de Monday: se cambia en Monday">M</span>}
             {esCalculado(c.tipo) && c.tipo !== "archivo" && <span className="rounded px-1 text-[0.6rem] font-bold normal-case text-[var(--text-muted)]" style={{ border: "1px solid var(--border)" }} title="La app lo calcula">calculado</span>}
           </dt>
           <dd className="min-h-[34px] rounded-lg border" style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>

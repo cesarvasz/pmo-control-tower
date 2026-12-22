@@ -257,7 +257,7 @@ describe.skipIf(!ACTIVO)("Iniciativas · completar la Meeting 1 y la Meeting 2 (
     expect((await lee(b))[colStatus.id]).toBe(idDe('PM "B"'));
     expect((await lee(b))[colProjectId.id]).toBe(cl1.proyecto!.codigo); // enlazada: así las métricas la unen con su proyecto
     const proyecto = (await leerTablero(proyectoId, acceso))!;
-    expect(proyecto.tablero).toMatchObject({ categoria: "proyecto", codigo: cl1.proyecto!.codigo, nombre: "Iniciativa B", mondayBoardId: null, desdeIniciativa: iniB, sincronizaMonday: false });
+    expect(proyecto.tablero).toMatchObject({ categoria: "proyecto", codigo: cl1.proyecto!.codigo, nombre: "Iniciativa B", mondayBoardId: null, desdeIniciativa: iniB });
     expect(proyecto.elementos.map((e) => e.nombre)).toEqual(["Entregable de la plantilla"]); // la estructura y elementos de la plantilla
     const { data: clasif } = await db().from("clasificacion").select("clase").eq("id", proyectoId).single();
     expect(clasif?.clase).toBe("B");
