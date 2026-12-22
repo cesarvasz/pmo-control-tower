@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tableroADefinicion, validarDefinicion } from "./definicion";
-import { tableroAMondayItems, tableroAProjItems, textoStatusParaMetricas, tituloParaMetricas } from "./metricas";
+import { tableroABoardItems, tableroAProjItems, textoStatusParaMetricas, tituloParaMetricas } from "./metricas";
 import type { Columna, Elemento, TableroCompleto } from "./tablero";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
@@ -33,7 +33,7 @@ describe("adaptador de métricas", () => {
     expect(tituloParaMetricas({ rol: "plan", nivel: "sub", titulo: "x" })).toBe("Timeline");
     expect(textoStatusParaMetricas("Listo", "hecho")).toBe("Done");
     expect(textoStatusParaMetricas("Stuck Interno", "atascado")).toBe("Stuck Interno");
-    const [item] = tableroAMondayItems(tablero, personas);
+    const [item] = tableroABoardItems(tablero, personas);
     const por = (t: string) => item.column_values.find((c) => c.column?.title === t);
     expect(item.id).toBe("900"); // conserva el id de Monday
     expect(por("Status")?.text).toBe("Done");

@@ -53,7 +53,7 @@
 // Solo los hitos que YA tienen ese step entran; la vista filtra por fase. El nombre
 // y el Developer "oficiales" del hito se toman de ese step.
 
-import type { MondayItem, ProjBoard, ProjItem, ProjSubitem } from "@/types";
+import type { BoardItem, ProjBoard, ProjItem, ProjSubitem } from "@/types";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -129,7 +129,7 @@ const DEV_TEAM_GROUPS = ["equipo desarrollo interno", "equipo desarrollo externo
 /** Roster (nombres normalizados) del Equipo de Desarrollo Interno + Externo,
  *  leído de los grupos homónimos del board "Directorio RH". Se usa para filtrar
  *  los hitos de la plantilla nueva por el Responsible de su step de iteraciones. */
-export function buildDevTeamRoster(hrItems: MondayItem[]): Set<string> {
+export function buildDevTeamRoster(hrItems: BoardItem[]): Set<string> {
   const roster = new Set<string>();
   for (const it of hrItems) {
     if (DEV_TEAM_GROUPS.includes(norm(it.group?.title || ""))) roster.add(norm(it.name));

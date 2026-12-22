@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { claseDeAprobacion, esAprobadaSinClase, esNoAprobada, esRegresada, esStatusAprobada, nextOrLatest, iniItemStatus, INI_ACTIVE_STS, iniProcess, porDefinirStatus, porDefinirDias, calcIniPMHealth, esperaReminderInfo, buildReminderMap } from "./ini";
 import { today, addBusinessDays } from "./business";
 import { buildNameResolver } from "./proj";
-import type { IniItem, CalMap, MondayColumnValue, MondayItem } from "@/types";
+import type { IniItem, CalMap, BoardColumnValue, BoardItem } from "@/types";
 
 const daysFromToday = (n: number): Date => {
   const d = today();
@@ -187,8 +187,8 @@ const INI_COL_ID = {
   benefit: "numeric_mm3ajaxp",
   creRaw: "pulse_log_mm3a84me",
 };
-const col = (id: string, text: string): MondayColumnValue => ({ id, text });
-const mkIni = (name: string, cols: MondayColumnValue[]): MondayItem => ({
+const col = (id: string, text: string): BoardColumnValue => ({ id, text });
+const mkIni = (name: string, cols: BoardColumnValue[]): BoardItem => ({
   id: name, name, group: { title: "Grupo" }, column_values: cols,
 });
 
@@ -287,11 +287,11 @@ describe("iniProcess", () => {
 
   describe("Sponsor (lookup del board; llega como email)", () => {
     const SPONSOR_COL = "lookup_mm3bdj38";
-    const conSponsor = (name: string, email: string): MondayItem => ({
+    const conSponsor = (name: string, email: string): BoardItem => ({
       id: name, name, group: { title: "Grupo" },
       column_values: [col(INI_COL_ID.status, 'PM "A"'), { id: SPONSOR_COL, text: "", display_value: email }],
     });
-    const directorio: MondayItem[] = [{
+    const directorio: BoardItem[] = [{
       id: "1", name: "Gabriela Pineda", group: { title: "RH" },
       column_values: [col("email_mkz5qg4v", "gpineda@c807.com")],
     }];

@@ -25,12 +25,12 @@ describe("swapPmCku — para un CKU penaliza 'CKU' en vez de 'PM'", () => {
 import { buildCkuScope, ckuDeEmail, ckuNameForEmail, cuentaEnPlayers, PLAYER_CKUS } from "@/lib/players";
 import { esRolCku } from "@/lib/permissions";
 import { calcNpsFromRecords } from "@/lib/nps";
-import type { MondayItem, NpsRecord } from "@/types";
+import type { BoardItem, NpsRecord } from "@/types";
 
 const hr = (name: string, email: string, role: string) =>
   ({ id: name, name, group: { title: "x" }, column_values: [
     { id: "email_mkz5qg4v", text: email }, { id: "dropdown_mkz53tjj", text: role },
-  ] } as unknown as MondayItem);
+  ] } as unknown as BoardItem);
 
 describe("ckuNameForEmail", () => {
   const items = [hr("Javier Juarez", "JJ@x.com", "CKU"), hr("Ana PM", "ana@x.com", "PM"), hr("Multi", "m@x.com", "DEV, CKU")];

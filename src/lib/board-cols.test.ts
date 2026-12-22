@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { colNumByTitle } from "./monday-cols";
-import type { MondayColumnValue } from "@/types";
+import { colNumByTitle } from "./board-cols";
+import type { BoardColumnValue } from "@/types";
 
-const cv = (title: string, o: Partial<MondayColumnValue>): MondayColumnValue =>
+const cv = (title: string, o: Partial<BoardColumnValue>): BoardColumnValue =>
   ({ id: title, text: null, column: { title }, ...o });
 
 describe("colNumByTitle", () => {

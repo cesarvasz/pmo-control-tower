@@ -9,9 +9,9 @@ if (ACTIVO && existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 describe.skipIf(!ACTIVO)("Tableros · el dashboard completo leído de Supabase (integración)", { timeout: 180_000 }, async () => {
   it("el refresh de un board da el mismo proyecto que la lectura completa", async () => {
-    const { fuenteMondayDesdeTableros, proyectoDesdeTableros } = await import("./fuente-dashboard");
+    const { fuenteDesdeTableros, proyectoDesdeTableros } = await import("./fuente-dashboard");
     const { buildIniLookup, projEnrichBoards, projProcess } = await import("@/lib/proj");
-    const fuente = await fuenteMondayDesdeTableros();
+    const fuente = await fuenteDesdeTableros();
     const raw = fuente.projRaw[0];
     const uno = await proyectoDesdeTableros(raw.id);
     expect(uno.projRaw).toEqual(raw);

@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { reqProcess, REQ_COLS, REQ_GROUP_LABEL, REQ_ACTIVE_GRUPOS } from "./req";
-import type { MondayItem } from "@/types";
+import type { BoardItem } from "@/types";
 
 // Construye un item de REQ con las columnas por id (REQ_COLS).
-const mkReq = (group: string, cols: Record<string, string>): MondayItem => ({
+const mkReq = (group: string, cols: Record<string, string>): BoardItem => ({
   id: "x", name: "REQ X", group: { title: group },
   column_values: Object.entries(cols).map(([id, text]) => ({ id, text })),
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildDevTeamRoster, buildDevTimelines, classifyDev } from "./devTimeline";
-import type { MondayItem, ProjBoard, ProjItem, ProjSubitem } from "@/types";
+import type { BoardItem, ProjBoard, ProjItem, ProjSubitem } from "@/types";
 
 const board = (o: Partial<ProjBoard>): ProjBoard => o as ProjBoard;
 const sub = (o: Partial<ProjSubitem>): ProjSubitem => o as ProjSubitem;
@@ -255,8 +255,8 @@ describe("buildDevTimelines (plantilla nueva: item = hito, subitem = step, una f
 });
 
 describe("buildDevTeamRoster", () => {
-  const hrItem = (name: string, groupTitle: string): MondayItem =>
-    ({ id: name, name, group: { title: groupTitle }, column_values: [] }) as MondayItem;
+  const hrItem = (name: string, groupTitle: string): BoardItem =>
+    ({ id: name, name, group: { title: groupTitle }, column_values: [] }) as BoardItem;
 
   it("junta los nombres (normalizados) de Equipo Desarrollo Interno + Externo", () => {
     const roster = buildDevTeamRoster([

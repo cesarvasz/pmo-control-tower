@@ -4,12 +4,12 @@
 // reproceso) si alguna columna lo necesita.
 
 import { buildCalMap, buildReminderMap, iniProcess } from "@/lib/ini";
-import { fetchReminderLog, fetchWebApp } from "@/lib/monday";
+import { fetchReminderLog, fetchWebApp } from "@/lib/fuentes";
 import { getAttributions } from "@/lib/store";
 import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import type { CalMap, ReminderRecord } from "@/types";
 import type { DelayMap } from "@/lib/delay";
-import { tableroAMondayItems, type PersonaMetricas } from "../dominio/metricas";
+import { tableroABoardItems, type PersonaMetricas } from "../dominio/metricas";
 import {
   camposApp, NECESITA_ATRASOS, NECESITA_CALENDARIO, NECESITA_CIERRES, NECESITA_RECORDATORIOS, NECESITA_REPROCESOS, valoresIniciativa, type ValorApp,
 } from "../dominio/calculadas-iniciativas";
@@ -78,7 +78,7 @@ export async function valoresApp(t: TableroCompleto, personas: Map<string, Perso
     quiere(NECESITA_CIERRES) ? leerCierres(t.tablero.id) : undefined,
   ]);
 
-  const porId = new Map(tableroAMondayItems(t, personas).map((i) => [i.id, i]));
+  const porId = new Map(tableroABoardItems(t, personas).map((i) => [i.id, i]));
   const out: Record<string, Record<string, ValorApp>> = {};
   for (const e of t.elementos) {
     if (e.parentId) continue;

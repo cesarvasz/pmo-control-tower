@@ -2,7 +2,7 @@
 
 Expone en un solo `doGet` el **calendario de reuniones de iniciativas** y la **hoja de
 respuestas del formulario**. Lo consume la app en `CALENDAR_WEBAPP_URL`
-(ver [`src/lib/monday.ts`](../src/lib/monday.ts) → `fetchWebApp`).
+(ver [`src/lib/fuentes.ts`](../src/lib/fuentes.ts) → `fetchWebApp`).
 
 - [`calendar-webapp.gs`](./calendar-webapp.gs) — todo el código para pegar en Apps Script.
 
@@ -104,6 +104,6 @@ Usa siempre "Nueva versión" sobre la implementación existente para **conservar
 de `CALENDAR_WEBAPP_URL`; si creas una implementación nueva, la URL cambia y hay que
 actualizar `.env.local`.
 
-La app cachea el resultado 60 s ([`fetchDashboardRaw`](../src/lib/monday.ts)), así que el cambio
+La app cachea el resultado 60 s ([`fetchDashboardRaw`](../src/lib/fuentes.ts)), así que el cambio
 puede tardar hasta un minuto en verse. Si el fetch falla, degrada a `calData: []` sin romper el
 dashboard: **un calendario caído se ve igual que un calendario vacío**.

@@ -437,6 +437,15 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > lo usaba el job `tableros-sync`; se borró la extensión (migración `20261222160000_sin_pg_net.sql`). `pg_cron` se queda para
 > `limpiar-historial-cron`. (3) **Recordatorios «Sin Valor Def»** (`apps-script/sin-valor-def-reminders.gs`): sin la rama que leía
 > Monday; exige `APP_URL` y `APP_SECRET`.
+>
+> **Nombres internos sin Monday (2026-12-22).** `lib/monday.ts` → `lib/fuentes.ts`; `lib/monday-cols.ts` → `lib/board-cols.ts`;
+> los tipos `MondayItem` / `MondaySubitem` / `MondayColumnValue` → `BoardItem` / `BoardSubitem` / `BoardColumnValue`;
+> `tableroAMondayItems` → `tableroABoardItems`; `FuenteMonday` → `FuenteTableros`; `fuenteMondayDesdeTableros` →
+> `fuenteDesdeTableros`. Lo que este documento cuenta con los nombres viejos es historia. **Se quedan con «monday»:** las columnas
+> de la base `monday_board_id`, `monday_item_id`, `monday_column_id`, `monday_group_id`, `monday_asset_id` y `monday_update_id`
+> (y sus espejos en el código: `mondayBoardId`, `mondayItemId`, `mondayColumnId`, `mondayGrupo`), porque guardan los ids reales
+> de Monday y son la llave de bases, atribuciones, On Hold, Clase y NPS; `deMonday` de la bitácora (marca lo que vino de Monday);
+> y `mondayOfWeek` (es el lunes de la semana, no Monday.com).
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,

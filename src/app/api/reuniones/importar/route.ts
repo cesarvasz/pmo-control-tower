@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { requireAction } from "@/lib/users";
 import { apiError } from "@/lib/api-errors";
-import { fetchWebAppCrudo } from "@/lib/monday";
+import { fetchWebAppCrudo } from "@/lib/fuentes";
 import { insertarImportadas, llavesReunionesGuardadas } from "@/lib/reuniones";
 import { planImportacion } from "@/lib/reunionesImportacion";
 

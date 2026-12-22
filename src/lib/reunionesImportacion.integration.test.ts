@@ -1,7 +1,7 @@
 // Ensayo (NO escribe) contra el Apps Script y la base reales:
 //   REUNIONES_IT=1 npx vitest run src/lib/reunionesImportacion.integration.test.ts
 import { describe, expect, it } from "vitest";
-import { fetchWebAppCrudo } from "@/lib/monday";
+import { fetchWebAppCrudo } from "@/lib/fuentes";
 import { llavesReunionesGuardadas } from "@/lib/reuniones";
 import { planImportacion } from "@/lib/reunionesImportacion";
 

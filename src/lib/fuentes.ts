@@ -1,4 +1,4 @@
-// src/lib/monday.ts
+// src/lib/fuentes.ts
 // SOLO SERVIDOR. Las fuentes del dashboard: los tableros de Supabase (lo que antes venía de Monday: Iniciativas, PML,
 // Estrategia, Directorio RH y Proyectos) y los Apps Script de Google (calendario, hoja, recordatorios). Ya no habla con
 // Monday (se dejó el 2026-12-22); el nombre del archivo se quedó para no mover a todos los que lo importan.
@@ -10,7 +10,7 @@ import { unirCalendarios } from "@/lib/reunionesImportacion";
 import type {
   CalMeetingRaw,
   DashboardRaw,
-  MondayItem,
+  BoardItem,
   ProjBoardRaw,
   ReminderEnvio,
   SheetRow,
@@ -93,14 +93,14 @@ export async function fetchReminderLog(opciones: OpcionesFuente = {}): Promise<R
 /** Todo lo que necesita el refresh de UN board de Proyectos: la lista de todos los boards, los items de ese board
  *  (`projRaw` null = no existe ese proyecto), Iniciativas y el Directorio RH. */
 export async function fetchProjBoardConContexto(boardId: string): Promise<{
-  allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: MondayItem[]; hrItems: MondayItem[];
+  allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: BoardItem[]; hrItems: BoardItem[];
 }> {
   const { proyectoDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
   return proyectoDesdeTableros(boardId);
 }
 
 /** El Directorio RH (para saber el Role de quien envía una encuesta): el directorio de la app (`personas`), con la forma del board. */
-export async function fetchHrItems(): Promise<MondayItem[]> {
+export async function fetchHrItems(): Promise<BoardItem[]> {
   const { hrItemsDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
   return hrItemsDesdeTableros();
 }
@@ -129,9 +129,9 @@ const DATOS_DE_LA_APP_VACIOS = {
  *  Apps Script. Iniciativas y PML son obligatorios: si faltan, se lanza (el wrapper con caché sirve la última copia buena).
  *  `fetchedAt` es el momento de la lectura: los tableros siempre están al día. */
 async function fetchDashboardRawUncached(opciones: OpcionesFuente = {}): Promise<DashboardRaw> {
-  const { fuenteMondayDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
+  const { fuenteDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
   const [fuente, webApp, reminderLog] = await Promise.all([
-    fuenteMondayDesdeTableros(), fetchWebApp(opciones), fetchReminderLog(opciones),
+    fuenteDesdeTableros(), fetchWebApp(opciones), fetchReminderLog(opciones),
   ]);
   if (!fuente.iniItems.length) throw new Error("Iniciativas: el tablero está vacío o no existe en Supabase");
   if (!fuente.reqItems.length) throw new Error("REQ: el tablero de PML está vacío o no existe en Supabase");

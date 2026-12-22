@@ -2,34 +2,34 @@
 // Tipos compartidos entre la API route (datos crudos) y el cliente (datos procesados).
 
 // ── Datos CRUDOS que devuelve Monday / la API route ────────────────────
-export interface MondayColumnValue {
+export interface BoardColumnValue {
   id: string;
   text: string | null;
   column?: { title: string; settings_str?: string } | null; // settings_str: labels de columnas Status (JSON)
   display_value?: string | null; // valor de columnas mirror / board_relation
 }
 
-export interface MondaySubitem {
+export interface BoardSubitem {
   id: string;
   name: string;
   email?: string | null; // email único del item para actualizar su bitácora por correo
-  column_values: MondayColumnValue[];
+  column_values: BoardColumnValue[];
   board?: { id: string } | null; // board OCULTO de subitems — lo necesita la mutación de status (distinto del board del item padre)
 }
 
-export interface MondayItem {
+export interface BoardItem {
   id: string;
   name: string;
   email?: string | null; // email único del item para actualizar su bitácora por correo
   group: { title: string };
-  column_values: MondayColumnValue[];
-  subitems?: MondaySubitem[];
+  column_values: BoardColumnValue[];
+  subitems?: BoardSubitem[];
 }
 
 export interface ProjBoardRaw {
   id: string;
   name: string;
-  items_page: { items: MondayItem[] };
+  items_page: { items: BoardItem[] };
 }
 
 export interface CalMeetingRaw {
@@ -344,10 +344,10 @@ export interface WeeklySnapshotDoc {
 
 /** Payload completo que devuelve `GET /api/dashboard`. */
 export interface DashboardRaw {
-  iniItems: MondayItem[];
-  reqItems: MondayItem[];
-  hrItems: MondayItem[]; // Directorio RH (email → nombre del recurso)
-  estrategiaItems: MondayItem[]; // Board "Estrategia 🔝" (U Neg, País por estrategia)
+  iniItems: BoardItem[];
+  reqItems: BoardItem[];
+  hrItems: BoardItem[]; // Directorio RH (email → nombre del recurso)
+  estrategiaItems: BoardItem[]; // Board "Estrategia 🔝" (U Neg, País por estrategia)
   projBoards: { id: string; name: string }[];
   projRaw: ProjBoardRaw[];
   calData: CalMeetingRaw[];

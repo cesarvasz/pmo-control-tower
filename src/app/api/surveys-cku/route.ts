@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/users";
 import { createCkuSurvey, listCkuSurveys } from "@/lib/surveysCku";
 import { actorCku } from "@/lib/surveyCkuAuth";
-import { fetchHrItems } from "@/lib/monday";
+import { fetchHrItems } from "@/lib/fuentes";
 import { PLAYER_CKUS, emailDeCkuPorNombre, nombreCkuCanonico, sameCku } from "@/lib/players";
 import { apiError } from "@/lib/api-errors";
 

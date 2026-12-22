@@ -3,12 +3,12 @@
 // Protegido: exige un access token de Supabase válido y correo del dominio permitido.
 
 import { NextResponse } from "next/server";
-import { fetchDashboardRaw } from "@/lib/monday";
+import { fetchDashboardRaw } from "@/lib/fuentes";
 import { listNpsRecords } from "@/lib/surveys";
 import { decideBaselineUpdates } from "@/lib/projBaselineSync";
 import { requireSession } from "@/lib/users";
 import { getReqBaselines, saveReqBaseline, getProjItemBaselines, saveProjItemBaseline, getAttributions, getMetodologiaCalifs, getAtrasoDetalles, getBoardAlcances, getOnHold, getClases } from "@/lib/store";
-import type { MondayItem, ProjBoardRaw } from "@/types";
+import type { BoardItem, ProjBoardRaw } from "@/types";
 
 // IDs de columnas REQ necesarios para baseline (mismo valor que REQ_COLS en process.ts).
 const BL_COLS = { costRH: "labor_budget_spent", costSft: "numeric_mm3gbavc" };
@@ -18,11 +18,11 @@ function parseNum(v: string | null | undefined): number {
   return isNaN(n) ? 0 : n;
 }
 
-function getCol(item: MondayItem, id: string): string {
+function getCol(item: BoardItem, id: string): string {
   return item.column_values.find((c) => c.id === id)?.text ?? "";
 }
 
-async function syncBaselines(reqItems: MondayItem[], baselines: Awaited<ReturnType<typeof getReqBaselines>>) {
+async function syncBaselines(reqItems: BoardItem[], baselines: Awaited<ReturnType<typeof getReqBaselines>>) {
 
   // Items a guardar/actualizar:
   // - Sin baseline → siempre guardar (costRH + costSft, aunque costSft sea 0).

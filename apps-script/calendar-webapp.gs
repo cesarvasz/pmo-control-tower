@@ -1,6 +1,6 @@
 // ──────────────────────────────────────────────────────────────
 // Web App del calendario: expone calendario + hoja como JSON.
-// Lo consume la app en CALENDAR_WEBAPP_URL (ver src/lib/monday.ts).
+// Lo consume la app en CALENDAR_WEBAPP_URL (ver src/lib/fuentes.ts).
 //
 // El parseo del título ya no usa substring(0, 9): ese corte fijo
 // asumía exactamente "IN-###" + 1 espacio + "M#" = 9 caracteres, así

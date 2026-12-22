@@ -8,7 +8,7 @@ import type { DelayMap } from "@/lib/delay";
 import { RH_EMAIL_COL, RH_ROLE_COL } from "@/lib/dashboardData";
 import { buildAllProjectMetrics, boardHealthFromMetrics, npsStepIds } from "@/lib/projectMetrics";
 import { buildProjectSummary } from "@/lib/projSummary";
-import type { DirectorioEntry, IniItem, MondayItem, NpsRecord, ProjBoard, ProjItem, ProjItemBaseline, ProjSubitem, ReqItem } from "@/types";
+import type { DirectorioEntry, IniItem, BoardItem, NpsRecord, ProjBoard, ProjItem, ProjItemBaseline, ProjSubitem, ReqItem } from "@/types";
 
 /** Portafolio asignado a cada PM (orden fijo en la lista de PMs). */
 export const PM_PORTFOLIO: Record<string, { prefix: string; name: string }> = {
@@ -258,7 +258,7 @@ export const nombreCkuCanonico = (nombre: string): string => PLAYER_CKUS.find((c
 
 /** Correo (en minúsculas) de la persona con ese nombre en el Directorio RH, o "" si no está. Sirve para que el correo del CKU
  *  quede en una encuesta que crea un Admin por él. */
-export function emailDeCkuPorNombre(hrItems: MondayItem[], nombre: string): string {
+export function emailDeCkuPorNombre(hrItems: BoardItem[], nombre: string): string {
   for (const it of hrItems) {
     if (!sameCku(it.name, nombre)) continue;
     const mail = it.column_values.find((c) => c.id === RH_EMAIL_COL)?.text ?? "";
@@ -269,7 +269,7 @@ export function emailDeCkuPorNombre(hrItems: MondayItem[], nombre: string): stri
 
 /** Nombre del CKU dueño de este correo según el Directorio RH (Role incluye "CKU"), o
  *  null si la persona no es CKU. Es lo que marca una encuesta como "enviada por un CKU". */
-export function ckuNameForEmail(hrItems: MondayItem[], email: string): string | null {
+export function ckuNameForEmail(hrItems: BoardItem[], email: string): string | null {
   const want = email.trim().toLowerCase();
   if (!want) return null;
   for (const it of hrItems) {

@@ -10,9 +10,9 @@ import {
   parseYMD,
   today,
 } from "@/lib/business";
-import { colText, colDisplay, colByTitleAny } from "@/lib/monday-cols";
+import { colText, colDisplay, colByTitleAny } from "@/lib/board-cols";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
-import type { CalMap, CalMeetingRaw, IniItem, MondayItem, ReminderEnvio, ReminderRecord } from "@/types";
+import type { CalMap, CalMeetingRaw, IniItem, BoardItem, ReminderEnvio, ReminderRecord } from "@/types";
 
 // ─────────────────────────────────────────────────────────────────────
 // INICIATIVAS
@@ -68,7 +68,7 @@ const INI_COL = {
 
 /** `resolveName` convierte el email del Sponsor en nombre (Directorio RH, ver buildNameResolver);
  *  sin él se deja el valor tal como viene de Monday. */
-export function iniProcess(items: MondayItem[], resolveName: (v: string) => string = (v) => v): IniItem[] {
+export function iniProcess(items: BoardItem[], resolveName: (v: string) => string = (v) => v): IniItem[] {
   const t = today();
   const processed = items
     .map((item): IniItem | null => {

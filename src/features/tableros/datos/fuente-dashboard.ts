@@ -1,11 +1,11 @@
 // SOLO SERVIDOR. La parte del dashboard que antes venía de Monday (Estrategia, Iniciativas, PML, Proyectos y el Directorio RH),
-// leída de los tableros de la app y del directorio (`personas`), con la forma de los boards de Monday (MondayItem) para que los
-// procesadores de la app no cambien. La usa lib/monday.ts (fetchDashboardRaw, fetchProjBoardConContexto, fetchHrItems).
+// leída de los tableros de la app y del directorio (`personas`), con la forma de los boards de Monday (BoardItem) para que los
+// procesadores de la app no cambien. La usa lib/fuentes.ts (fetchDashboardRaw, fetchProjBoardConContexto, fetchHrItems).
 
 import { getSupabaseAdmin, leerFilas, selectAll } from "@/lib/supabase-admin";
-import type { DashboardRaw, MondayItem, ProjBoardRaw } from "@/types";
+import type { DashboardRaw, BoardItem, ProjBoardRaw } from "@/types";
 import type { Tables } from "@/types/supabase";
-import { nombreBoard, tableroAMondayItems, type OpcionesMedicion, type PersonaMetricas } from "../dominio/metricas";
+import { nombreBoard, tableroABoardItems, type OpcionesMedicion, type PersonaMetricas } from "../dominio/metricas";
 import { rolesDelProyecto } from "./roles-proyecto";
 import { personasAHrItems } from "../dominio/dashboard";
 import { seMidePorItem, type TableroCompleto } from "../dominio/tablero";
@@ -14,7 +14,7 @@ import { abrirLoteTableros, listarPersonasCorto, type Acceso, type LoteTableros 
 const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] };
 
 /** La parte de DashboardRaw que hoy sale de Monday. */
-export type FuenteMonday = Pick<DashboardRaw, "iniItems" | "reqItems" | "hrItems" | "estrategiaItems" | "projBoards" | "projRaw">;
+export type FuenteTableros = Pick<DashboardRaw, "iniItems" | "reqItems" | "hrItems" | "estrategiaItems" | "projBoards" | "projRaw">;
 
 // ── Desde los tableros de la app ─────────────────────────────────────────────
 
@@ -25,7 +25,7 @@ export interface OpcionesFuente {
 }
 
 /** El directorio (`personas`) con la forma del board Directorio RH. */
-async function leerHrItems(): Promise<MondayItem[]> {
+async function leerHrItems(): Promise<BoardItem[]> {
   const db = getSupabaseAdmin();
   const personas = await selectAll<Tables<"personas">>((d, h) => db.from("personas").select("*").order("id").range(d, h));
   return personasAHrItems(personas.map((p) => ({
@@ -37,17 +37,17 @@ async function leerHrItems(): Promise<MondayItem[]> {
 /** Fase 6: el Directorio RH leído del directorio de la app (p. ej. para las encuestas). */
 export const hrItemsDesdeTableros = leerHrItems;
 
-/** Un tablero completo con la forma de Monday (MondayItem[]), con sus ligados y archivos para fórmulas y espejos.
+/** Un tablero completo con la forma de Monday (BoardItem[]), con sus ligados y archivos para fórmulas y espejos.
  *  Sale del lote (abrirLoteTableros): todos los tableros del armado se leen juntos, y cada uno una sola vez aunque varios
- *  proyectos se liguen a él (Iniciativas, PML). Nadie modifica lo leído (tableroAMondayItems devuelve
+ *  proyectos se liguen a él (Iniciativas, PML). Nadie modifica lo leído (tableroABoardItems devuelve
  *  objetos nuevos), así que compartirlo es seguro. */
 async function itemsDeTablero(
   id: string, mapaPersonas: Map<string, PersonaMetricas>, lote: LoteTableros,
-): Promise<{ t: TableroCompleto; items: MondayItem[] } | null> {
+): Promise<{ t: TableroCompleto; items: BoardItem[] } | null> {
   const t = await lote.tablero(id);
   if (!t) return null;
   const [extras, medicion] = await Promise.all([lote.extras(t), medicionDeProyecto(t, mapaPersonas)]);
-  return { t, items: tableroAMondayItems(t, mapaPersonas, { ligados: extras.ligados, archivos: extras.archivos.map((a) => ({ ...a })) }, medicion) };
+  return { t, items: tableroABoardItems(t, mapaPersonas, { ligados: extras.ligados, archivos: extras.archivos.map((a) => ({ ...a })) }, medicion) };
 }
 
 /**
@@ -67,7 +67,7 @@ async function medicionDeProyecto(t: TableroCompleto, mapaPersonas: Map<string, 
  * origen. Ocultarlo de la lista de /tableros (oculto_at) no lo saca. Regla del 2026-12-22: antes, mientras convivía con Monday,
  * solo contaban los que tenían board de Monday y los proyectos nacidos de una Iniciativa.
  */
-export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteMonday> {
+export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteTableros> {
   const { soloProyecto } = opciones;
   const db = getSupabaseAdmin();
   const [filas, personasCorto, hrItems] = await Promise.all([
@@ -93,7 +93,7 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   // Cada tablero completo, con lo que necesitan sus fórmulas y espejos (tableros ligados y archivos).
   const lote = await abrirLoteTableros(aLeer.map((f) => f.id), ACCESO_SISTEMA);
   const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, lote))))
-    .filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
+    .filter((x): x is { t: TableroCompleto; items: BoardItem[] } => !!x);
 
   const de = (categoria: string) => completos.filter((c) => c.t.tablero.categoria === categoria);
   const proyectos = de("proyecto");
@@ -111,17 +111,17 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   };
 }
 
-// ── Lo que lee la app (lib/monday.ts): solo los tableros ─────────────────────
+// ── Lo que lee la app (lib/fuentes.ts): solo los tableros ─────────────────────
 
 /** La parte del dashboard que antes venía de Monday (Iniciativas, PML, Estrategia, Directorio y Proyectos), leída de los tableros. */
-export function fuenteMondayDesdeTableros(): Promise<FuenteMonday> {
+export function fuenteDesdeTableros(): Promise<FuenteTableros> {
   return leerFuenteTableros();
 }
 
 /** Un solo proyecto (el refresh de un board): sus items, la lista de todos los boards, Iniciativas
  *  y el directorio — lo mismo que /api/dashboard/board/[boardId] pide a Monday. */
 export async function proyectoDesdeTableros(boardId: string): Promise<{
-  allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: MondayItem[]; hrItems: MondayItem[];
+  allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: BoardItem[]; hrItems: BoardItem[];
 }> {
   const f = await leerFuenteTableros({ soloProyecto: boardId });
   return { allBoardsMeta: f.projBoards, projRaw: f.projRaw[0] ?? null, iniItems: f.iniItems, hrItems: f.hrItems };

@@ -3,14 +3,14 @@
 // lookups Iniciativa ↔ Proyecto. Funciones puras sobre items de Monday.
 
 import { parseYMD, today } from "@/lib/business";
-import { colText, colDisplay, colByTitle, colByTitleAny, colNumByTitle } from "@/lib/monday-cols";
+import { colText, colDisplay, colByTitle, colByTitleAny, colNumByTitle } from "@/lib/board-cols";
 import { calcVem, healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import { claseDeAprobacion } from "@/lib/ini";
 import type {
   EstrategiaInfo,
-  MondayColumnValue,
+  BoardColumnValue,
   MedicionInfo,
-  MondayItem,
+  BoardItem,
   ProjBoard,
   ProjItem,
   ProjItemBaseline,
@@ -36,7 +36,7 @@ export const PROJ_COL = {
 };
 
 /** Lee la columna «Medición» (la escribe el adaptador de tableros): su sola presencia marca al item como medido por item. */
-export function leerMedicion(cv: MondayColumnValue[]): MedicionInfo | undefined {
+export function leerMedicion(cv: BoardColumnValue[]): MedicionInfo | undefined {
   const texto = colByTitle(cv, PROJ_COL.medicion);
   if (!texto) return undefined;
   try {
@@ -58,14 +58,14 @@ export function leerMedicion(cv: MondayColumnValue[]): MedicionInfo | undefined 
 const FORMULA_FALLBACK_COL = { effort: "Effort Spent", itemTimeline: "CPM", subTimeline: "Timeline" };
 const EFFORT_COST_RATE = 9;
 
-export function resolveCost(cv: MondayColumnValue[]): number {
+export function resolveCost(cv: BoardColumnValue[]): number {
   const direct = colNumByTitle(cv, PROJ_COL.cost);
   if (Number.isFinite(direct)) return direct;
   const effort = colNumByTitle(cv, FORMULA_FALLBACK_COL.effort);
   return Number.isFinite(effort) ? effort * EFFORT_COST_RATE : 0;
 }
 
-function resolveDeadline(cv: MondayColumnValue[], timelineTitle: string): Date | null {
+function resolveDeadline(cv: BoardColumnValue[], timelineTitle: string): Date | null {
   const direct = parseYMD(colByTitle(cv, PROJ_COL.deadline));
   if (direct) return direct;
   const end = colByTitle(cv, timelineTitle).split(" - ")[1]?.trim();
@@ -76,7 +76,7 @@ function resolveDeadline(cv: MondayColumnValue[], timelineTitle: string): Date |
  *  no en subitems) con fallback al INICIO del mismo rango Timeline/CPM que usa
  *  resolveDeadline para su fin. Si el subitem tampoco tiene columna Timeline
  *  (plantilla vieja), no hay forma de saber su inicio real — queda null. */
-function resolveStartDate(cv: MondayColumnValue[], timelineTitle: string): Date | null {
+function resolveStartDate(cv: BoardColumnValue[], timelineTitle: string): Date | null {
   const direct = parseYMD(colByTitle(cv, PROJ_COL.startDate));
   if (direct) return direct;
   const start = colByTitle(cv, timelineTitle).split(" - ")[0]?.trim();
@@ -88,7 +88,7 @@ function resolveStartDate(cv: MondayColumnValue[], timelineTitle: string): Date 
  *  "Start Date" replanificado a futuro mientras el CPM real ya arrancó antes).
  *  Solo existe a nivel item (no hay CPM en subitems). Usado por Desarrollo
  *  Timelines para el punto "Inicio" de la plantilla nueva (ver devTimeline.ts). */
-function resolveCpmStart(cv: MondayColumnValue[]): Date | null {
+function resolveCpmStart(cv: BoardColumnValue[]): Date | null {
   const start = colByTitle(cv, FORMULA_FALLBACK_COL.itemTimeline).split(" - ")[0]?.trim();
   return start ? parseYMD(start) : null;
 }
@@ -113,7 +113,7 @@ export function calcProjEntrega(status: string, actual: Date | null, limit: Date
  *  dropdown editable (StatusSelect). Las labels vienen del settings_str de la
  *  columna (JSON `{labels:{"0":"Working on it",...}}`); vacío si Monday no lo
  *  expone (columna no-status, o falta el fragmento en la query). */
-function statusMeta(cv: MondayColumnValue[]): { colId: string; options: string[] } {
+function statusMeta(cv: BoardColumnValue[]): { colId: string; options: string[] } {
   const col = cv.find((c) => (c.column?.title ?? "") === PROJ_COL.status);
   const colId = col?.id ?? "";
   const raw = col?.column?.settings_str;
@@ -167,7 +167,7 @@ export function itemsMedibles(items: ProjItem[]): ProjItem[] {
       : p));
 }
 
-export function projProcess(boardName: string, boardId: string, items: MondayItem[]): ProjItem[] {
+export function projProcess(boardName: string, boardId: string, items: BoardItem[]): ProjItem[] {
   return items
     .filter((item) => !isOutOfScope(colByTitle(item.column_values || [], PROJ_COL.status)))
     .map((item): ProjItem => {
@@ -326,7 +326,7 @@ export const esPlantillaLite = (items: { grupo: string }[]): boolean =>
 // Columna Email del board Directorio RH (el nombre del item es el nombre del recurso).
 const RH_EMAIL_COL = "email_mkz5qg4v";
 /** Construye el mapa email → nombre del recurso desde los items del Directorio RH. */
-function buildEmailNameMap(hrItems: MondayItem[]): Map<string, string> {
+function buildEmailNameMap(hrItems: BoardItem[]): Map<string, string> {
   const map = new Map<string, string>();
   for (const it of hrItems) {
     const email = colText(it.column_values, RH_EMAIL_COL).trim().toLowerCase();
@@ -336,7 +336,7 @@ function buildEmailNameMap(hrItems: MondayItem[]): Map<string, string> {
 }
 
 /** Convierte un email en el nombre del recurso (Directorio RH); si no hay match deja el valor tal cual. */
-export function buildNameResolver(hrItems: MondayItem[]): (v: string) => string {
+export function buildNameResolver(hrItems: BoardItem[]): (v: string) => string {
   const emailToName = buildEmailNameMap(hrItems);
   return (v) => emailToName.get(v.trim().toLowerCase()) ?? v;
 }
@@ -378,7 +378,7 @@ const stripIniCode = (name: string) => name.replace(/^\s*PMO-?\d+\s*\|?\s*/i, ""
 
 /** Mapa nombre-normalizado de Iniciativa → Benefit Type. Registra el nombre completo y el nombre
  *  sin el código PMO, para que los REQ (que no traen el código) también hagan match. Solo valores no vacíos. */
-export function buildBenefitTypeMap(iniItems: MondayItem[]): Map<string, string> {
+export function buildBenefitTypeMap(iniItems: BoardItem[]): Map<string, string> {
   const map = new Map<string, string>();
   for (const it of iniItems) {
     const bt = colText(it.column_values, INI_LOOKUP_COL.benefitType).trim();
@@ -417,8 +417,8 @@ export interface IniLookup {
  *  "Project ID" (dato mal cargado en Monday), gana la última — se avisa por consola
  *  para que se corrija en Monday, no en el código. */
 export function buildIniLookup(
-  iniItems: MondayItem[],
-  hrItems: MondayItem[] = [],
+  iniItems: BoardItem[],
+  hrItems: BoardItem[] = [],
 ): IniLookup {
   const resolveName = buildNameResolver(hrItems);
   const byId = new Map<string, IniLookupVal>();
@@ -449,7 +449,7 @@ export const EST_COLS = { uNeg: "text_mkx5ehzc", pais: "text_mkx5fa5a", sponsor:
 
 /** Mapa nombre-normalizado de Estrategia → { U Neg, País, Sponsor } desde "Estrategia 🔝".
  *  El Sponsor viene como email → se resuelve a nombre con el Directorio RH (fallback al valor). */
-export function buildEstrategiaMap(estItems: MondayItem[], hrItems: MondayItem[] = []): Map<string, EstrategiaInfo> {
+export function buildEstrategiaMap(estItems: BoardItem[], hrItems: BoardItem[] = []): Map<string, EstrategiaInfo> {
   const resolveName = buildNameResolver(hrItems);
   const map = new Map<string, EstrategiaInfo>();
   for (const it of estItems) {

@@ -1,4 +1,4 @@
-// ADAPTADOR de métricas: tablero de la app → la MISMA forma que hoy entrega Monday (MondayItem[]),
+// ADAPTADOR de métricas: tablero de la app → la MISMA forma que hoy entrega Monday (BoardItem[]),
 // para pasarla por el mismo projProcess que usan Control Tower, Players, Portafolio, EVM y los
 // reportes. Así las métricas no se reescriben: un proyecto mide igual esté en Monday o en la app.
 //
@@ -7,7 +7,7 @@
 // propio título (así "Start Date", "Resp", "PMS ID"… de los tableros importados siguen igual).
 // Lógica PURA.
 
-import type { MondayColumnValue, MondayItem, ProjItem } from "@/types";
+import type { BoardColumnValue, BoardItem, ProjItem } from "@/types";
 import { projProcess } from "@/lib/proj";
 import { tipoColumna } from "./tipos-columna";
 import { etiquetaStatus, type ConfigStatus } from "./tipos-columna/status";
@@ -62,7 +62,7 @@ export function etiquetaPorTexto(config: ConfigStatus, texto: string): string | 
 export type PersonaMetricas = PersonaCalc;
 
 /** Texto de una celda tal como Monday lo daría en `text` (fechas AAAA-MM-DD, rango "a - b"…). */
-function textoMonday(c: Columna, valor: unknown, personas: Map<string, PersonaMetricas>, ctx: ContextoCalculo): string | null {
+function textoDeCelda(c: Columna, valor: unknown, personas: Map<string, PersonaMetricas>, ctx: ContextoCalculo): string | null {
   const tipo = tipoColumna(c.tipo);
   if (!tipo || valor === undefined || valor === null) return null;
   const config = tipo.config.validar(c.config);
@@ -109,7 +109,7 @@ function settingsStatus(c: Columna): string {
 export interface OpcionesMedicion { ckus: string[] }
 
 /** La columna «Medición» de un elemento: su dueño (rol de su Responsable), el rol al que le cuenta su atraso y los CKU del proyecto. */
-export function columnaMedicion(e: Pick<Elemento, "responsableRol" | "atrasoRol" | "responsables">, personas: Map<string, PersonaMetricas>, m: OpcionesMedicion): MondayColumnValue {
+export function columnaMedicion(e: Pick<Elemento, "responsableRol" | "atrasoRol" | "responsables">, personas: Map<string, PersonaMetricas>, m: OpcionesMedicion): BoardColumnValue {
   const nombres = e.responsables.map((id) => personas.get(id)?.nombre ?? "");
   const dueno = e.responsableRol === "pm" || e.responsableRol === "cku" ? e.responsableRol
     : nombres.some((n) => m.ckus.some((k) => claveNombre(k) === claveNombre(n))) ? "cku" : null;
@@ -117,18 +117,18 @@ export function columnaMedicion(e: Pick<Elemento, "responsableRol" | "atrasoRol"
   return { id: "medicion_app", text: JSON.stringify({ d: dueno, a: atraso, k: m.ckus }), column: { title: "Medición", settings_str: "{}" } };
 }
 
-function valoresMonday(
+function valoresColumnas(
   e: Elemento, cols: Columna[], personas: Map<string, PersonaMetricas>, ctx: ContextoCalculo, calc: Calculados, medicion?: OpcionesMedicion,
-): MondayColumnValue[] {
+): BoardColumnValue[] {
   // Una columna sin rol no puede tapar el título que usa un rol.
   const titulosDeRol = new Set(cols.filter((c) => c.rol).map(tituloParaMetricas));
-  const out: MondayColumnValue[] = [];
+  const out: BoardColumnValue[] = [];
   for (const c of cols) {
     const title = tituloParaMetricas(c);
     if (!c.rol && titulosDeRol.has(title)) continue;
-    const text = textoMonday(c, valorDeCelda(calc, e, c), personas, ctx);
+    const text = textoDeCelda(c, valorDeCelda(calc, e, c), personas, ctx);
     // Lo importado conserva el id de columna de Monday: Iniciativas y PML se procesan leyendo por id.
-    const cv: MondayColumnValue = { id: c.mondayColumnId ?? c.id, text, column: { title, settings_str: c.tipo === "status" ? settingsStatus(c) : "{}" } };
+    const cv: BoardColumnValue = { id: c.mondayColumnId ?? c.id, text, column: { title, settings_str: c.tipo === "status" ? settingsStatus(c) : "{}" } };
     // Como una relación o un espejo de Monday: el valor también va en display_value.
     if (["persona", "relacion", "espejo"].includes(c.tipo)) cv.display_value = text;
     out.push(cv);
@@ -143,9 +143,9 @@ export function nombreBoard(t: { codigo: string | null; nombre: string }): strin
 
 /** Tablero → items con la forma de Monday. Los ids de Monday se conservan en lo importado (las
  *  bases del EVM, las atribuciones de atraso, etc. están guardadas por ese id). */
-export function tableroAMondayItems(
+export function tableroABoardItems(
   t: TableroCompleto, personas: Map<string, PersonaMetricas>, extra: Omit<ContextoCalculo, "personas"> = {}, medicion?: OpcionesMedicion,
-): MondayItem[] {
+): BoardItem[] {
   const ctx: ContextoCalculo = { ...extra, personas };
   const calc = calcularTablero(t, ctx);
   const cols = (nivel: Nivel) => t.columnas.filter((c) => c.nivel === nivel).sort(porOrden);
@@ -164,13 +164,13 @@ export function tableroAMondayItems(
     name: e.nombre,
     email: null,
     group: { title: titulo.get(e.grupoId ?? "") ?? "" },
-    column_values: valoresMonday(e, colsItem, personas, ctx, calc, medicion),
+    column_values: valoresColumnas(e, colsItem, personas, ctx, calc, medicion),
     subitems: subs.filter((s) => s.parentId === e.id).map((s) => ({
       id: s.mondayItemId ?? s.id,
       name: s.nombre,
       email: null,
       board: { id: boardId },
-      column_values: valoresMonday(s, colsSub, personas, ctx, calc, medicion),
+      column_values: valoresColumnas(s, colsSub, personas, ctx, calc, medicion),
     })),
   }));
 }
@@ -179,5 +179,5 @@ export function tableroAMondayItems(
 export function tableroAProjItems(
   t: TableroCompleto, personas: Map<string, PersonaMetricas>, extra: Omit<ContextoCalculo, "personas"> = {}, medicion?: OpcionesMedicion,
 ): ProjItem[] {
-  return projProcess(nombreBoard(t.tablero), t.tablero.mondayBoardId ?? t.tablero.id, tableroAMondayItems(t, personas, extra, medicion));
+  return projProcess(nombreBoard(t.tablero), t.tablero.mondayBoardId ?? t.tablero.id, tableroABoardItems(t, personas, extra, medicion));
 }

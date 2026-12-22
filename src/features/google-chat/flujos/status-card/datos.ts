@@ -3,7 +3,7 @@
 // (fetchDashboardRaw, con su caché de 60 s) + lo guardado en Supabase + buildDashboardData + On Hold fuera.
 // Solo lee: no sincroniza baselines (eso lo sigue haciendo /api/dashboard cuando alguien abre la app).
 
-import { fetchDashboardRaw } from "@/lib/monday";
+import { fetchDashboardRaw } from "@/lib/fuentes";
 import { getAtrasoDetalles, getBoardAlcances, getOnHold, getProjItemBaselines } from "@/lib/store";
 import { buildDashboardData } from "@/lib/dashboardData";
 import { aplicarOnHold } from "@/lib/onHold";

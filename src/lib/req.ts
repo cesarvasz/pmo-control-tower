@@ -3,11 +3,11 @@
 // y veredicto de entrega a tiempo. Funciones puras sobre items de Monday.
 
 import { addBusinessDays, businessDays, parseYMD, today } from "@/lib/business";
-import { colText, colDisplay } from "@/lib/monday-cols";
+import { colText, colDisplay } from "@/lib/board-cols";
 import { calcVem } from "@/lib/health";
 import { lookupBenefitType } from "@/lib/proj";
 import type {
-  MondayItem,
+  BoardItem,
   ReqBaseline,
   ReqItem,
   ReqOnTime,
@@ -118,7 +118,7 @@ function computeReqOnTime(d: {
   return { verdict, deliveryPhase: evaluable ? delivery.name : null, slipDays: delivery.slipDays, phases };
 }
 
-export function reqProcess(items: MondayItem[], baselines: Record<string, ReqBaseline> = {}, benefitTypeMap: Map<string, string> = new Map()): ReqItem[] {
+export function reqProcess(items: BoardItem[], baselines: Record<string, ReqBaseline> = {}, benefitTypeMap: Map<string, string> = new Map()): ReqItem[] {
   const t = today();
 
   return items.map((item): ReqItem => {

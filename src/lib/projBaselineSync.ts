@@ -8,11 +8,11 @@
 
 import { resolveCost } from "@/lib/proj";
 import { getProjItemBaselinesFor, saveProjItemBaseline } from "@/lib/store";
-import type { MondayItem, ProjItemBaseline } from "@/types";
+import type { BoardItem, ProjItemBaseline } from "@/types";
 
 /** Decide qué items necesitan guardar/actualizar su baseline — PURA, sin I/O. */
 export function decideBaselineUpdates(
-  items: MondayItem[],
+  items: BoardItem[],
   existing: Record<string, ProjItemBaseline>,
 ): { id: string; cost: number }[] {
   const toSave: { id: string; cost: number }[] = [];
@@ -29,7 +29,7 @@ export function decideBaselineUpdates(
  *  escribe lo de ESE board (por id, no toda la tabla). Devuelve el
  *  mapa de baselines ya actualizado, listo para el cliente. */
 export async function syncBoardBaselines(
-  boardId: string, items: MondayItem[],
+  boardId: string, items: BoardItem[],
 ): Promise<Record<string, ProjItemBaseline>> {
   const existing = await getProjItemBaselinesFor(items.map((it) => it.id));
   const toSave = decideBaselineUpdates(items, existing);

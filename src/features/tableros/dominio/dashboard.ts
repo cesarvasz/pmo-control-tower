@@ -2,7 +2,7 @@
 //   · personasAHrItems: el directorio (`personas`) con la forma del board Directorio RH de Monday,
 //     para que los procesadores de la app (nombres por correo, roster de desarrollo…) no cambien.
 
-import type { MondayColumnValue, MondayItem } from "@/types";
+import type { BoardColumnValue, BoardItem } from "@/types";
 
 // ── Directorio: personas → items del board Directorio RH ─────────────────────
 
@@ -38,7 +38,7 @@ const CAMPO_POR_TITULO: Record<string, (p: PersonaRh) => string | null> = {
  * El directorio con la forma de los items del board Directorio RH (mismos ids de columna, que
  * salen de `columnasRh`: id → título). Lo que el directorio no guarda (p. ej. «RH ID») va vacío.
  */
-export function personasAHrItems(personas: PersonaRh[], columnasRh: Record<string, { title: string }> = COLUMNAS_RH): MondayItem[] {
+export function personasAHrItems(personas: PersonaRh[], columnasRh: Record<string, { title: string }> = COLUMNAS_RH): BoardItem[] {
   const columnas = Object.entries(columnasRh).filter(([id]) => id !== "name");
   return [...personas]
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
@@ -47,7 +47,7 @@ export function personasAHrItems(personas: PersonaRh[], columnasRh: Record<strin
       name: p.nombre,
       email: null,
       group: { title: p.grupo ?? "" },
-      column_values: columnas.map(([id, c]): MondayColumnValue => ({
+      column_values: columnas.map(([id, c]): BoardColumnValue => ({
         id, text: CAMPO_POR_TITULO[c.title.trim().toLowerCase()]?.(p) ?? null, column: { title: c.title },
       })),
     }));

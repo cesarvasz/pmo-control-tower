@@ -208,7 +208,7 @@ function CalCell({ arr }: { arr: CalMeeting[] }) {
   return <span style={{ color, fontWeight: 600, whiteSpace: "nowrap", fontSize: ".8rem" }}>{isPast ? "✓" : "📅"} {dateStr} {timeStr}</span>;
 }
 
-function mondayDateCell(v: string | undefined) {
+function fechaCelda(v: string | undefined) {
   if (!v) return <span className="text-[var(--text-disabled)]">—</span>;
   const d = new Date(v); d.setHours(0, 0, 0, 0);
   const t = new Date(); t.setHours(0, 0, 0, 0);
@@ -304,11 +304,11 @@ function IniSection({ status, rows, calMap }: { status: string; rows: IniItem[];
                       </td>
                     </>
                   ) : isEspera ? (
-                    <td>{mondayDateCell(r.espera)}</td>
+                    <td>{fechaCelda(r.espera)}</td>
                   ) : (
                     <>
-                      <td>{mondayDateCell(r.meet1)}</td>
-                      <td>{mondayDateCell(r.meet2)}</td>
+                      <td>{fechaCelda(r.meet1)}</td>
+                      <td>{fechaCelda(r.meet2)}</td>
                     </>
                   )}
                   <td><Pill tone={ptone}>{plbl}</Pill></td>
@@ -380,7 +380,7 @@ function PorDefinirSection({ items }: { items: IniItem[] }) {
                   <td className="ini-id">{r.id || "—"}</td>
                   <td className="ini-name">{r.name}</td>
                   <td className="pm-name">{r.pm || <span className="text-[var(--text-disabled)]">—</span>}</td>
-                  <td>{mondayDateCell(r.meet2)}</td>
+                  <td>{fechaCelda(r.meet2)}</td>
                   <td>{porDefinirDiffCell(porDefinirDias(r))}</td>
                   <td><Pill tone={ptone}>{plbl}</Pill></td>
                 </tr>
@@ -399,7 +399,7 @@ function meet2OrMeet1Cell(r: IniItem) {
   if (!v) return <span className="text-[var(--text-disabled)]">—</span>;
   return (
     <span className="inline-flex items-center gap-1.5">
-      {mondayDateCell(v)}
+      {fechaCelda(v)}
       <span className="text-[0.65rem] text-[var(--text-muted)]">{r.meet2 ? "M2" : "M1"}</span>
     </span>
   );
@@ -444,7 +444,7 @@ function EnEsperaSection({ items, reminderMap }: { items: IniItem[]; reminderMap
                   <td className="ini-id">{r.id || "—"}</td>
                   <td className="ini-name">{r.name}</td>
                   <td className="pm-name">{r.pm || <span className="text-[var(--text-disabled)]">—</span>}</td>
-                  <td>{mondayDateCell(r.espera)}</td>
+                  <td>{fechaCelda(r.espera)}</td>
                   <td className="tabular-nums">{info.sinCorreo ? <span className="text-[var(--text-disabled)]">—</span> : <><span style={{ fontWeight: 600 }}>{info.enviados}</span><span className="text-[var(--text-muted)]">/{info.total}</span></>}</td>
                   <td>
                     {!activo || !info.proximo

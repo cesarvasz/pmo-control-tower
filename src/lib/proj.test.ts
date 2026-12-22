@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { calcBoardMetrics, estaFueraDeMedicion, itemsMedibles, calcProjEstado, calcProjEntrega, deriveBoardHealth, projProcess, splitBoardName, projEnrichBoards, buildIniLookup, soloBoardsDeProyecto } from "./proj";
 import { today } from "./business";
-import type { MondayColumnValue, MondayItem, MondaySubitem, ProjItem } from "@/types";
+import type { BoardColumnValue, BoardItem, BoardSubitem, ProjItem } from "@/types";
 
 const daysFromToday = (n: number): Date => {
   const d = today();
@@ -132,8 +132,8 @@ describe("calcProjEntrega", () => {
 });
 
 // ── projProcess (procesador completo; columnas por TÍTULO) ────────────────
-const pcol = (title: string, text: string): MondayColumnValue => ({ id: title, text, column: { title } });
-const mkProj = (name: string, cols: MondayColumnValue[], subitems: MondaySubitem[] = []): MondayItem => ({
+const pcol = (title: string, text: string): BoardColumnValue => ({ id: title, text, column: { title } });
+const mkProj = (name: string, cols: BoardColumnValue[], subitems: BoardSubitem[] = []): BoardItem => ({
   id: name, name, group: { title: "Fase 1" }, column_values: cols, subitems,
 });
 
@@ -354,7 +354,7 @@ describe("projEnrichBoards", () => {
   });
 
   describe("buildIniLookup: clase con la que se aprobó la Iniciativa", () => {
-    const ini = (name: string, projectId: string, status: string): MondayItem => ({
+    const ini = (name: string, projectId: string, status: string): BoardItem => ({
       id: name, name, group: { title: "Aprobadas" },
       column_values: [{ id: "text_mm3ajvj5", text: projectId }, { id: "color_mm3a94fr", text: status }],
     });
@@ -376,7 +376,7 @@ describe("projEnrichBoards", () => {
   });
 
   describe("buildIniLookup: PM de la Iniciativa", () => {
-    const ini = (name: string, projectId: string, pm: string): MondayItem => ({
+    const ini = (name: string, projectId: string, pm: string): BoardItem => ({
       id: name, name, group: { title: "Aprobadas" },
       column_values: [{ id: "text_mm3ajvj5", text: projectId }, { id: "multiple_person_mm3akwgd", text: pm }],
     });

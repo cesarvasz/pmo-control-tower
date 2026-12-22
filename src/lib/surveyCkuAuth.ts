@@ -2,7 +2,7 @@
 // SOLO SERVIDOR. Quién puede crear y ver las encuestas NPS de un CKU: un Admin (manage_roles) las de cualquier CKU, y un
 // CKU solo las suyas (su CKU sale de su correo en el Directorio RH). Lo decide el servidor, no el cliente.
 
-import { fetchHrItems } from "@/lib/monday";
+import { fetchHrItems } from "@/lib/fuentes";
 import { ckuNameForEmail, nombreCkuCanonico } from "@/lib/players";
 import type { AppUser } from "@/lib/permissions";
 

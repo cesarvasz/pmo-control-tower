@@ -11,7 +11,7 @@
 
 import { NextResponse } from "next/server";
 import { rechazoDeCron } from "@/lib/cronAuth";
-import { fetchDashboardRaw } from "@/lib/monday";
+import { fetchDashboardRaw } from "@/lib/fuentes";
 import { listNpsRecords } from "@/lib/surveys";
 import { getReqBaselines, getProjItemBaselines, getAttributions, getMetodologiaCalifs, getAtrasoDetalles, getBoardAlcances, getOnHold, saveWeeklySnapshot } from "@/lib/store";
 import { buildDashboardData } from "@/lib/dashboardData";
