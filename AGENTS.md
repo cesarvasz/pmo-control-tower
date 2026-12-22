@@ -58,7 +58,7 @@ apps-script/      código .gs de los WebApps de Google (se pega a mano en script
 
 ## Patrones a seguir
 
-**Route Handler nuevo** — copia la forma de [src/app/api/proj-status/route.ts](src/app/api/proj-status/route.ts):
+**Route Handler nuevo** — copia la forma de [src/app/api/board-alcance/route.ts](src/app/api/board-alcance/route.ts):
 
 ```ts
 export const dynamic = "force-dynamic";
@@ -99,7 +99,7 @@ Errores de dominio nuevos: lanza `new Error("codigo-kebab")` y agrega el caso en
 - **KPIs principales:** EVM (SPI/CPI), Beneficio $ Confirmado, Calidad de Entregas, Cumplimiento de Entrega, NPS. El cron semanal (`/api/cron/weekly-snapshot`, lunes 8:00 Guatemala = `0 14 * * 1` UTC) los guarda como histórico y debe producir **los mismos números** que las tarjetas de Control Tower: si cambias un cálculo, cámbialo en la función compartida, no en la página.
 - **Fechas:** zona horaria `America/Guatemala` (UTC-6, sin horario de verano). Los días hábiles descuentan asuetos ([src/lib/holidays.ts](src/lib/holidays.ts), [src/lib/business.ts](src/lib/business.ts)).
 - **Roles de negocio:** PM, CKU, PKU, Sponsor. La vista de cada uno se recorta en `players.ts` y `sponsorScope.ts`.
-- **Escribir en Monday** es una acción con efecto real sobre el tablero del equipo (p. ej. `changeProjStatus`); siempre detrás de una acción de permiso.
+- **Escribir en Monday** es una acción con efecto real sobre el tablero del equipo (p. ej. `mondayFetch` con una mutación); siempre detrás de una acción de permiso.
 
 ## Seguridad
 

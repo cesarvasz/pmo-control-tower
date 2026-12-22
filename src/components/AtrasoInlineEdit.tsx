@@ -19,7 +19,7 @@ import type { AtrasoReparto } from "@/types";
 
 const MAX_LEN = 500;
 
-function useSaveAtraso(itemId: string) {
+function useSaveAtraso(boardId: string, itemId: string) {
   const { data, setAtrasoDetalle, refresh } = useData();
   const det = data?.atrasoDetalles[itemId];
   const save = async (reparto: AtrasoReparto[], motivo: string) => {
@@ -28,7 +28,7 @@ function useSaveAtraso(itemId: string) {
       const res = await authedFetch("/api/atraso-detalle", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId, reparto, motivo }),
+        body: JSON.stringify({ boardId, itemId, reparto, motivo }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch {
@@ -105,8 +105,8 @@ function PendingLine({ rem, withDias, onAdd }: {
  *  (sin ambigüedad: un solo responsable, ya cerrado); si queda parcial (el
  *  usuario apenas va armando un desglose entre varios) NO se etiqueta, para no
  *  tragarse el resto y bloquear que se sigan agregando tramos. */
-export function AtrasoRespReparto({ itemId, totalDias }: { itemId: string; totalDias: number }) {
-  const { det, save } = useSaveAtraso(itemId);
+export function AtrasoRespReparto({ boardId, itemId, totalDias }: { boardId: string; itemId: string; totalDias: number }) {
+  const { det, save } = useSaveAtraso(boardId, itemId);
   const motivo = det?.motivo ?? "";
 
   const base = savedAtrasoTramos(det, totalDias);
@@ -183,8 +183,8 @@ export function AtrasoRespReparto({ itemId, totalDias }: { itemId: string; total
 /** Celda "Motivo": <textarea> multilínea con la pinta de `.c-motivo` — crece
  *  solo para mostrar todo el texto, respeta saltos de línea (Enter). Ctrl/⌘+Enter
  *  guarda y sale; Esc revierte; también guarda al perder foco. */
-export function AtrasoMotivoInput({ itemId, totalDias }: { itemId: string; totalDias: number }) {
-  const { det, save } = useSaveAtraso(itemId);
+export function AtrasoMotivoInput({ boardId, itemId, totalDias }: { boardId: string; itemId: string; totalDias: number }) {
+  const { det, save } = useSaveAtraso(boardId, itemId);
   const reparto = savedAtrasoTramos(det, totalDias);
   const [motivo, setMotivo] = useState(det?.motivo ?? "");
   const [prev, setPrev] = useState(det?.motivo ?? "");

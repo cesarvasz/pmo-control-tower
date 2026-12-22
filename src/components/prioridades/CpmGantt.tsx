@@ -6,7 +6,7 @@
 // Completada · Atrasada · En curso · A futuro · Sin fecha («Pendiente» —algo de la fase arrancó pero no es lo que la
 // bloquea— cuenta como En curso). El texto original del Status Card queda en el tooltip de la barra.
 
-import Link from "next/link";
+import { EnlaceStatusCard } from "@/components/StatusCardDesdeUrl";
 import type { StatusBand, StatusPhase, StatusPhaseStatus } from "@/lib/statusReportData";
 import s from "./tablero.module.css";
 
@@ -36,7 +36,7 @@ const aFecha = (t?: string) => {
 };
 const ddmmaa = (d: Date) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 
-export default function CpmGantt({ phases, hoy, href }: { phases: StatusPhase[]; hoy: string; href?: string }) {
+export default function CpmGantt({ phases, hoy, boardId }: { phases: StatusPhase[]; hoy: string; boardId?: string }) {
   const filas = phases.filter((p) => p.indent < 2);
   if (!filas.length) return <p className={s.vacio}>Sin cronograma cargado.</p>;
 
@@ -97,7 +97,7 @@ export default function CpmGantt({ phases, hoy, href }: { phases: StatusPhase[];
       <div className={s.ley}>
         <span>Barra oscura = avance real · clara = pendiente</span>
         <span>Línea negra = hoy</span>
-        {href && <Link href={href}>Ver Status Card →</Link>}
+        {boardId && <EnlaceStatusCard boardId={boardId}>Ver Status Card →</EnlaceStatusCard>}
       </div>
     </div>
   );

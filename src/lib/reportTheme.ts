@@ -3,7 +3,7 @@
 // única fuente de verdad del diseño del reporte por proyecto. La consume
 // components/StatusReport.tsx (una réplica exacta del HTML de la skill), que
 // se usa tanto para el PDF descargable como para la vista de detalle en
-// pantalla (app/(app)/resumen-ejecutivo/page.tsx).
+// pantalla (components/StatusCardVentana.tsx).
 //
 // Son colores LITERALES (no variables CSS del tema): un reporte que se
 // imprime / guarda como PDF debe verse igual con tema claro u oscuro. La vista

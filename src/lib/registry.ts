@@ -52,7 +52,6 @@ export const PAGES: PageDef[] = [
   { key: "estrategia", label: "Estrategia", href: "/estrategia", icon: "🎯" },
   // Las personas (ex Directorio RH de Monday): rol, grupo, horas y su liga con el usuario. Verla: esta página; cambiarla: Admin.
   { key: "directorio", label: "Directorio", href: "/directorio", icon: "👥" },
-  { key: "resumen-ejecutivo", label: "Resumen Ejecutivo", href: "/resumen-ejecutivo", icon: "🧭" },
   // Informe de la reunión diaria del PMO (indicadores, necesidades de ayuda, atascos). Verla: esta página;
   // escribir y cerrar la reunión: la acción edit_reunion_diaria.
   { key: "reunion-diaria", label: "Reunión Diaria", href: "/reunion-diaria", icon: "☀" },

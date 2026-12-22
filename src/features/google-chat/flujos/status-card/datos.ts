@@ -1,4 +1,4 @@
-// SOLO SERVIDOR. Flujo «Status Card»: los MISMOS datos que la Status Card de /resumen-ejecutivo y del informe del
+// SOLO SERVIDOR. Flujo «Status Card»: los MISMOS datos que la ventana del Status Card y la pestaña del informe del
 // proyecto (buildStatusReportDataForBoard), armados en el servidor como el cron semanal: Single Fetch
 // (fetchDashboardRaw, con su caché de 60 s) + lo guardado en Supabase + buildDashboardData + On Hold fuera.
 // Solo lee: no sincroniza baselines (eso lo sigue haciendo /api/dashboard cuando alguien abre la app).
@@ -13,9 +13,10 @@ import { ckuDeEmail, sameCku } from "@/lib/players";
 import { splitBoardName } from "@/lib/proj";
 import type { DashboardData, ProjBoard } from "@/types";
 import { AvisoChat, cuentaDe, type UsuarioChat } from "../../nucleo/flujo";
+import { paginaDelStatusCard } from "./acceso";
 
-/** La página de la app que muestra la Status Card: quien la tiene, puede pedirla al bot. */
-export const puedeVerStatusCard = (me: AppUser) => !!me.permissions.pages?.["resumen-ejecutivo"];
+/** Puede pedirla al bot quien la abre en la app desde Portafolio, Prioridades GG o Tableros (ver acceso.ts). */
+export const puedeVerStatusCard = (me: AppUser) => paginaDelStatusCard(me.permissions) !== null;
 
 async function armarDashboard(): Promise<DashboardData> {
   const [raw, projItemBaselines, atrasoDetalles, boardAlcance, onHold] = await Promise.all([
@@ -71,7 +72,7 @@ export class SinDatosAun extends Error {}
 export const ESPERA_DATOS_MS = 4_000;
 
 /** Los proyectos que este usuario puede ver, por código (PM-001, PM-002…). Un CKU solo ve los suyos, igual que en
- *  /resumen-ejecutivo. Los que están en On Hold no salen. */
+ *  Players. Los que están en On Hold no salen. */
 export function proyectosVisibles(data: DashboardData, u: UsuarioChat): ProjBoard[] {
   let boards = data.projBoards;
   if (esRolCku(cuentaDe(u).roleName)) {

@@ -426,7 +426,7 @@ export function buildStatusReportData(input: StatusReportInput): StatusReportDat
 
 // ─────────────────────────────────────────────────────────────────────
 // ATAJO — arma el StatusReportData completo desde los items crudos de un
-// board. MISMA lógica que /resumen-ejecutivo (ProjectDetailView) — extraída
+// board. MISMA lógica que la ventana del Status Card (StatusCardVentana) — extraída
 // acá para que cualquier otra pantalla (ej. el reporte de /proyectos) pueda
 // mostrar el mismo Status Card sin duplicar el cálculo de atrasos/ROI/salud.
 // ─────────────────────────────────────────────────────────────────────

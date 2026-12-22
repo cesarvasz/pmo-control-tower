@@ -424,15 +424,14 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
 
 .viz-seg--only  { border-radius: 2px 4px 4px 2px; }
 
-/* ── Impresión del "Status Ejecutivo" (botón "Imprimir / PDF" en el detalle
-   de proyecto → window.print()) ──
+/* ── Impresión del "Status Ejecutivo" (botón "Imprimir / PDF" de la ventana
+   del Status Card → window.print()) ──
    La hoja .pmo-report YA mide exactamente una A4 horizontal (297×210 mm), así
    que el print es un 1:1 sin escalar: hoja landscape, margen 0, y se deja SOLO
    .status-print-sheet visible (la copia estática 1:1 del reporte que la vista
-   monta fuera de pantalla — sin los <select>/<input> de edición). El resto de
-   la app (sidebar, topbar, breadcrumb, la hoja escalada en pantalla) se oculta
-   con print:hidden en cada sitio. Se activa con la clase print-status-report
-   que ProjectDetailView pone en <html> mientras está montado. */
+   pone en <body> — sin los <select>/<input> de edición). Todo lo demás de la
+   página se oculta. Se activa con la clase print-status-report que la ventana
+   (components/StatusCardVentana.tsx) pone en <html> mientras está abierta. */
 @media print {
   * { print-color-adjust: exact !important; -webkit-print-color-adjust: exact !important; }
 }
@@ -461,6 +460,8 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
     page: status-report;
     box-shadow: none !important;
   }
+  /* La ventana del Status Card (components/StatusCardVentana.tsx) pone su hoja directo en <body>: lo demás no se imprime. */
+  html.print-status-report body:has(> .status-print-portal) > :not(.status-print-portal) { display: none !important; }
 }
 
 /* ── Impresión de la Reunión Diaria (/reunion-diaria): mismo método que el Status

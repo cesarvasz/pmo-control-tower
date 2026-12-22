@@ -1,15 +1,15 @@
 // src/app/api/atraso-detalle/route.ts
 // POST /api/atraso-detalle — guarda (o borra) el reparto de días / motivo de un
-// atraso, para la tabla "Atrasos" del Resumen Ejecutivo.
-// Autorización: cualquier usuario con acceso a la página "resumen-ejecutivo"
-// (a diferencia de /api/attribution, que requiere Admin) — cada PM puede
-// documentar sus propios atrasos.
-// Body: { itemId, reparto: [{dias, resp}], motivo }. reparto vacío + motivo
+// atraso, para la tabla "Atrasos" del Status Card del proyecto.
+// Autorización: quien puede «Editar valores» en el tablero del proyecto (Admin y
+// su PM; ver features/tableros/datos/status-card.ts), y el item tiene que ser de
+// ese proyecto.
+// Body: { boardId, itemId, reparto: [{dias, resp}], motivo }. reparto vacío + motivo
 // vacío → borra el documento.
 
 import { NextResponse } from "next/server";
-import { requirePage } from "@/lib/users";
-import { esRolCku } from "@/lib/permissions";
+import { requireSession } from "@/lib/users";
+import { exigirEditarStatusCard, itemEsDelProyecto } from "@/features/tableros/datos/status-card";
 import { saveAtrasoDetalle, deleteAtrasoDetalle } from "@/lib/store";
 import { isAtrasoResp } from "@/lib/delay";
 import { apiError } from "@/lib/api-errors";
@@ -45,17 +45,21 @@ function parseReparto(v: unknown): AtrasoReparto[] {
 export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    const me = await requirePage(authHeader, "resumen-ejecutivo");
-    // Un CKU ve el Status Card de sus proyectos pero no lo edita: eso lo documenta el PM.
-    if (esRolCku(me.roleName)) throw new Error("forbidden");
+    const me = await requireSession(authHeader);
 
     const body = (await request.json().catch(() => null)) as
-      | { itemId?: unknown; reparto?: unknown; motivo?: unknown }
+      | { boardId?: unknown; itemId?: unknown; reparto?: unknown; motivo?: unknown }
       | null;
 
     const itemId = body?.itemId;
     if (typeof itemId !== "string" || !itemId)
       return NextResponse.json({ error: "itemId requerido" }, { status: 400 });
+    const boardId = body?.boardId;
+    if (typeof boardId !== "string" || !boardId)
+      return NextResponse.json({ error: "boardId requerido" }, { status: 400 });
+    await exigirEditarStatusCard(me, boardId);
+    if (!(await itemEsDelProyecto(itemId, boardId)))
+      return NextResponse.json({ error: "Ese atraso no es de este proyecto" }, { status: 400 });
 
     const reparto = parseReparto(body?.reparto);
     const motivo = typeof body?.motivo === "string" ? body.motivo.trim().slice(0, MAX_LEN) : "";

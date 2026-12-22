@@ -10,7 +10,7 @@
 //  · impresión / "Guardar como PDF" → una copia 1:1 montada fuera de pantalla
 //    (.status-print-sheet); al imprimir, globals.css la deja como única
 //    visible con @page A4 horizontal sin margen (una sola hoja, diseño intacto)
-//  · la vista de detalle en /resumen-ejecutivo → escalada al ancho del panel
+//  · la ventana del Status Card (StatusCardVentana) → escalada al ancho del panel
 //    (transform:scale, ver ProjectDetailView) con Responsable/Motivo editables
 //
 // El CONTENIDO viene del adaptador puro lib/statusReportData.ts (esquema

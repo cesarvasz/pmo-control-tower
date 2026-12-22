@@ -11,6 +11,7 @@ import { erroresDe, leerFormulario } from "../../nucleo/formulario";
 import { firmar } from "../../nucleo/firma";
 import { actualizarDialogo, mensajeConTarjeta } from "../../nucleo/respuestas";
 import { precalentar, proyectosDe, puedeVerStatusCard, SinDatosAun, statusCardDe } from "./datos";
+import { enlaceStatusCard } from "./acceso";
 import { tomarYGuardar } from "./imagen";
 import { VIDA_FOTO_SEG, datoFoto } from "./codigo";
 import {
@@ -74,7 +75,7 @@ export const flujoStatusCard: FlujoChat = {
       `status-card-${boardId}`,
       tarjetaConImagen(datos, {
         url, imagen,
-        enlace: `${origen}/resumen-ejecutivo?board=${encodeURIComponent(boardId)}`,
+        enlace: enlaceStatusCard(origen, usuario.me?.permissions, boardId),
         vence: ymd(new Date(emitido + VIDA_FOTO_SEG * 1000)),
       }),
     );

@@ -116,7 +116,7 @@ function Cpm({ proyectos, data }: { proyectos: ElementoPortafolio[]; data: Dashb
   return (
     <>
       <ChipsProyectos proyectos={proyectos} elegido={e.id} onElegir={setElegido} />
-      <CpmGantt phases={reporte.phases} hoy={reporte.today} href={`/resumen-ejecutivo?board=${e.id}`} />
+      <CpmGantt phases={reporte.phases} hoy={reporte.today} boardId={e.id} />
     </>
   );
 }

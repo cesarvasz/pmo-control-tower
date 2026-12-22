@@ -10,7 +10,7 @@
 // (components/portafolio/ResumenIniciativas.tsx), que antes eran /req y /iniciativas. ?pm= preselecciona un PM en esas dos.
 
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { EnlaceStatusCard } from "@/components/StatusCardDesdeUrl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -388,7 +388,7 @@ function CodigoProyecto({ id, codigo, nombre, tipo = "proyecto" }: { id: string;
   return (
     <div className="flex flex-col" style={{ maxWidth: 220 }}>
       {tipo === "proyecto" ? (
-        <Link href={`/resumen-ejecutivo?board=${id}`} className="text-[0.68rem] font-bold uppercase tracking-wide hover:underline" style={{ color: "var(--accent-light)" }}>{codigo}</Link>
+        <EnlaceStatusCard boardId={id} className="text-[0.68rem] font-bold uppercase tracking-wide hover:underline" style={{ color: "var(--accent-light)" }}>{codigo}</EnlaceStatusCard>
       ) : (
         <span className="text-[0.68rem] font-bold uppercase tracking-wide" style={{ color: COLOR_TIPO.pml }}>{codigo}</span>
       )}

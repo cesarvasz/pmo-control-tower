@@ -1,9 +1,9 @@
 "use client";
 
 // Pestaña "Status Card" de ProjectReportModal — el MISMO Status Ejecutivo PMO
-// que /resumen-ejecutivo (StatusReport + buildStatusReportDataForBoard), acá
-// en modo solo lectura (sin los render props editables de Alcance/Responsable/
-// Motivo — esos se editan desde /resumen-ejecutivo, no se duplica esa UI acá).
+// que la ventana del Status Card (StatusReport + buildStatusReportDataForBoard),
+// acá en modo solo lectura (sin los render props editables de Alcance/Responsable/
+// Motivo — esos se editan en la ventana, botón «Status Card» del tablero).
 
 import { useState } from "react";
 import { useData } from "@/context/DataContext";
@@ -27,8 +27,8 @@ export default function StatusCardTab({ board, items }: { board: ProjBoard; item
   return (
     <div>
       <p className="mb-3 text-[0.78rem] text-[var(--text-muted)]">
-        El mismo Status Card de /resumen-ejecutivo — acá en solo lectura. Para editar Alcance, Responsable
-        o Plan de Acción de un atraso, hazlo desde ahí.
+        El mismo Status Card del botón «🗂 Status Card» del tablero — acá en solo lectura. Para editar Alcance,
+        Responsable o Plan de Acción de un atraso, ábrelo desde ahí.
       </p>
       <StatusReportPantalla data={reportData} actividadesDe={(id) => actividadesComoFases(items.find((p) => p.id === id), now)} />
     </div>

@@ -268,7 +268,7 @@ export interface VpaCalifMes {
   at?: string;
 }
 
-// ── Detalle de un atraso (tabla "Atrasos" del Resumen Ejecutivo) ───────────
+// ── Detalle de un atraso (tabla "Atrasos" del Status Card) ────────────────
 /** Un tramo del reparto de los días de un atraso: cuántos días hábiles del
  *  atraso se atribuyen a un rol. La suma de `dias` de todos los tramos debe
  *  ser ≤ los días de atraso del step. */
@@ -287,8 +287,8 @@ export interface AtrasoReparto {
 // los días de atraso entre roles (mismo catálogo DELAY_RESPONSIBLES que usa
 // ResponsibleSelect para Entrega/atraso — VPA/CKU/PM/Sponsor/Desarrollo/IT/
 // Proveedor/BRM, más "Sin asignar") y un texto explicando el motivo. Editable
-// por cualquier usuario con acceso a la página Resumen Ejecutivo (no requiere
-// ser Admin).
+// en el Status Card por quien puede «Editar valores» en el tablero del proyecto
+// (Admin y su PM; features/tableros/datos/status-card.ts).
 export interface AtrasoDetalle {
   reparto?: AtrasoReparto[]; // reparto de los días de atraso por rol
   responsable?: string;      // LEGACY (rol único, antes del reparto) — solo se lee si no hay `reparto`
@@ -300,7 +300,7 @@ export interface AtrasoDetalle {
 // ── Alcance de un proyecto (Status Card) ───────────────────────────────────
 /** Texto libre de "Alcance" de un board de Proyectos, editable desde el Status
  *  Card (línea nueva bajo PM/Sponsor/CKU/Estrategia). Igual que AtrasoDetalle,
- *  editable por cualquier usuario con acceso a la página Resumen Ejecutivo. */
+ *  la edita quien puede «Editar valores» en el tablero del proyecto. */
 export interface BoardAlcance {
   alcance: string; // texto libre
   by?: string;     // correo de quien lo guardó

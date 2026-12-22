@@ -1,18 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useMe } from "@/context/PermissionsContext";
 import { useData } from "@/context/DataContext";
 import { canSeePage, pageByHref, pageByKey } from "@/lib/registry";
-import { esCuentaEnEspera, esRolCku } from "@/lib/permissions";
+import { esCuentaEnEspera } from "@/lib/permissions";
 import { CambioObligatorio, EnEspera } from "@/components/CuentaPantallas";
 import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AvisoAlSalir, BarraProgreso } from "@/components/Actividad";
 import InstalarApp from "@/components/InstalarApp";
+import StatusCardDesdeUrl from "@/components/StatusCardDesdeUrl";
 import { Loader } from "@/components/ui";
 
 function FullScreen({ children }: { children: ReactNode }) {
@@ -107,9 +108,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     if (!me) return false;
     const page = pageByHref(pathname);
     if (!page) return true; // rutas no registradas → permitidas
-    // Un CKU entra al Status Card de sus proyectos (botón en /players) sin que el rol tenga la página marcada: la
-    // vista solo le muestra sus proyectos y no deja editar (ver resumen-ejecutivo/page.tsx).
-    if (page.key === "resumen-ejecutivo" && esRolCku(me.roleName)) return true;
     return canSeePage(me.permissions, page);
   })();
 
@@ -134,7 +132,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <InstalarApp />
           {allowed && <AlcanceBanner />}
           {allowed ? (
-            <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
+            <ErrorBoundary key={pathname}>
+              {children}
+              {/* ?statusCard=<id>: la ventana del Status Card encima de la página (enlaces de Players, Portafolio, Prioridades y del bot). */}
+              <Suspense fallback={null}><StatusCardDesdeUrl /></Suspense>
+            </ErrorBoundary>
           ) : (
             <div className="flex flex-col items-center gap-3 py-24 text-center">
               <div className="text-4xl opacity-30">🔒</div>

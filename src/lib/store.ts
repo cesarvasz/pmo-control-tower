@@ -157,7 +157,7 @@ export async function setMotivoOnHold(tipo: OnHoldTipo, id: string, motivo: stri
   return (rows?.length ?? 0) > 0;
 }
 
-// ── Detalle de atraso (tabla Atrasos del Resumen Ejecutivo) ───────────────
+// ── Detalle de atraso (tabla Atrasos del Status Card) ─────────────────────
 
 export async function getAtrasoDetalles(): Promise<Record<string, AtrasoDetalle>> {
   const rows = await selectAll((a, b) => db().from("atraso_detalles").select("*").order("item_id").range(a, b));

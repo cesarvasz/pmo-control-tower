@@ -2,7 +2,7 @@
 
 // El Status Card EN PANTALLA: la hoja (1122 px de ancho) se escala al ancho del panel y su alto es el que el contenido
 // pida — con muchas actividades o causas de atraso la hoja crece hacia abajo en vez de achicar el texto (la impresión sí
-// la ajusta a una sola A4: ver `ajustar` en StatusReport). Lo usan /resumen-ejecutivo y la pestaña Status Card.
+// la ajusta a una sola A4: ver `ajustar` en StatusReport). Lo usan la ventana del Status Card y la pestaña Status Card del informe.
 
 import { useLayoutEffect, useRef, useState } from "react";
 import StatusReport, { SHEET_H, SHEET_W, type StatusReportProps } from "@/components/StatusReport";

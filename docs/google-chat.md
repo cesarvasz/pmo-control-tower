@@ -7,7 +7,7 @@ quien no es CKU, Sponsor, PM ni Admin solo le dice «Si necesitas apoyo con el e
 | Comando | ID | Flujo | Quién lo ve |
 |---|---|---|---|
 | `/iniciativa` | 1 | Nueva iniciativa (nombre + descripción → tablero de Iniciativas); recibe archivos en el chat | CKU del Directorio RH o Admin (no pide cuenta en la app) |
-| `/status-card` | 2 | Status Card de un proyecto (elegir de la lista → tarjeta en el chat) | Cuenta en la app con la página Resumen Ejecutivo o Proyectos |
+| `/status-card` | 2 | Status Card de un proyecto (elegir de la lista → tarjeta en el chat) | Cuenta en la app con Portafolio, Prioridades GG o Tableros (`flujos/status-card/acceso.ts`) |
 | — (sin comando) | — | **New Limit Date por aprobar**: el bot le escribe al Sponsor por su cuenta, con «Aprobar» / «Rechazar» | El Sponsor del proyecto (o un Admin) |
 
 ## Estructura (para agregar flujos)
@@ -28,7 +28,7 @@ src/features/google-chat/
 │  └─ menu.ts                        el menú del saludo (puro)
 └─ flujos/
    ├─ iniciativa/   flujo.ts · datos.ts · textos.ts
-   ├─ status-card/  flujo.ts · datos.ts · tarjeta.ts
+   ├─ status-card/  flujo.ts · datos.ts · tarjeta.ts · acceso.ts
    └─ nueva-fecha/  botones.ts (Aprobar / Rechazar) · tarjeta.ts
 ```
 
@@ -69,7 +69,7 @@ lleva más de un día pendiente.
 ## Flujo /status-card
 
 Lista los proyectos que el usuario puede ver (por código; un **CKU solo los suyos** y lo que está en **On Hold** no sale,
-igual que /resumen-ejecutivo). Al elegir uno, deja en el chat una tarjeta con los MISMOS datos de la Status Card de la app
+igual que en Players). Al elegir uno, deja en el chat una tarjeta con los MISMOS datos de la Status Card de la app
 (`buildStatusReportDataForBoard`): salud, avance real/plan y SPI, atraso, cierre plan/estimado, valor/ROI/payback, fases
 VALOR, entregables de Launch (plegable), causas de atraso (hasta 8) con su reparto, datos del proyecto, y botones
 «Abrir en PMO Control Tower» y «Ver otro proyecto». El Gantt no se dibuja en Chat (las fases van como lista).
@@ -97,7 +97,7 @@ Por eso, dentro de la respuesta no va nada lento:
 1. `flujos/status-card/imagen.ts` firma un código de 2 min (`nucleo/firma.ts`, HMAC con llave derivada de
    `SUPABASE_SECRET_KEY`) y abre con Chrome sin ventana (`puppeteer-core`) la página interna
    [`/status-card-imagen/<código>`](../src/app/status-card-imagen/[codigo]/page.tsx): el MISMO componente `StatusReport`
-   de /resumen-ejecutivo, solo, en tema claro. Espera `data-lista="1"` (fuentes + auto-ajuste) y toma la foto a 2×.
+   de la ventana del Status Card, solo, en tema claro. Espera `data-lista="1"` (fuentes + auto-ajuste) y toma la foto a 2×.
 2. El PNG va al bucket **privado** `google-chat` (migración `20261123190000_google_chat_imagenes`) como
    `status-card/<proyecto>/<momento>.png`, y lo entrega
    [`/api/google-chat/foto/<código>`](../src/app/api/google-chat/foto/[codigo]/route.ts). Mientras el código sea

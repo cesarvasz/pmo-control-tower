@@ -6,6 +6,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { EnlaceStatusCard } from "@/components/StatusCardDesdeUrl";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import type { ElementoPortafolio, TipoPortafolio } from "@/lib/portafolio";
 import type { EstadoHito, HitoPrioridad } from "@/lib/prioridades";
@@ -255,7 +256,7 @@ export function Detalle({ proyectos, pml, iniciativasSinProyecto, elementos, fal
             {elementos.map((e) => (
               <tr key={`${e.tipo}:${e.id}`}>
                 <td>
-                  {e.tipo === "proyecto" ? <Link href={`/resumen-ejecutivo?board=${e.id}`}>{e.codigo}</Link> : <strong>PML</strong>} {e.nombre}
+                  {e.tipo === "proyecto" ? <EnlaceStatusCard boardId={e.id}>{e.codigo}</EnlaceStatusCard> : <strong>PML</strong>} {e.nombre}
                 </td>
                 <td>{e.pm || "—"}</td>
                 <td>{e.clase}</td>

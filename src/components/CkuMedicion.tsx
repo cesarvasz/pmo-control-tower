@@ -13,7 +13,7 @@
 // Done) y cada PML CERRADO el de la encuesta NPS (ver CkuEntregableEncuesta). Calidad de Entregas no lleva ninguno de los dos.
 
 import { colorIndicadorCku, tonoIndicadorCku } from "@/lib/kpi";
-import Link from "next/link";
+import { EnlaceStatusCard } from "@/components/StatusCardDesdeUrl";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pill, type Tone } from "@/components/ui";
 import CkuResponsableSelect from "@/components/CkuResponsableSelect";
@@ -274,17 +274,17 @@ function UnidadCumplimiento({ u, cku }: { u: UnidadMedida; cku: string }) {
   );
 }
 
-/** Abre el Status Card del proyecto (/resumen-ejecutivo); el CKU solo lo ve, no lo edita. */
+/** Abre el Status Card del proyecto encima de Players; el CKU solo lo ve, no lo edita (lo edita quien edita su tablero). */
 function BotonStatusCard({ boardId }: { boardId: string }) {
   return (
-    <Link
-      href={`/resumen-ejecutivo?board=${boardId}`}
+    <EnlaceStatusCard
+      boardId={boardId}
       className="rounded-md border px-2 py-0.5 text-[0.65rem] font-semibold text-[var(--accent-light)] hover:bg-[var(--bg-hover)]"
       style={{ borderColor: "var(--border)" }}
       title="Ver el Status Card de este proyecto"
     >
       Status Card
-    </Link>
+    </EnlaceStatusCard>
   );
 }
 

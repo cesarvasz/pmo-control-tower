@@ -1,5 +1,5 @@
 // Hoja de la Status Card SOLA, para que Chrome (sin ventana) le tome la foto que el bot de Google Chat manda al chat.
-// Es el MISMO componente de /resumen-ejecutivo (StatusReport, una hoja A4 horizontal). Sin sesión: se entra solo con un
+// Es el MISMO componente de la ventana del Status Card (StatusReport, una hoja A4 horizontal). Sin sesión: se entra solo con un
 // código firmado de 2 minutos que emite el bot después de revisar permisos (features/google-chat/flujos/status-card).
 
 import type { Metadata } from "next";
