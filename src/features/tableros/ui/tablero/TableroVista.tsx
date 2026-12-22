@@ -96,8 +96,10 @@ const ANCHO_OJO = 36;
  */
 
 const ANCHO_POR_ROL: Record<string, number> = { responsable: 160, horas_dia: 72, dias_plan: 96 };
+// timeline: 168 (118 hasta el 2026-12-22) para que la píldora del CPM se lea completa aun en el caso más largo, un rango que cruza
+// de año con su ✓ («dic 29 '26 - ene 4 '27»).
 const ANCHO_POR_TIPO: Record<string, number> = {
-  status: 96, dropdown: 92, timeline: 118, fecha: 92, formula: 92, persona: 130, numero: 90, checkbox: 70, costo_horas: 96, costo_cpm: 96, horas_plan: 90,
+  status: 96, dropdown: 92, timeline: 168, fecha: 92, formula: 92, persona: 130, numero: 90, checkbox: 70, costo_horas: 96, costo_cpm: 96, horas_plan: 90,
 };
 const ANCHO_PREDETERMINADO = 100;
 const anchoDe = (c: Columna): number => c.ancho ?? (c.rol ? ANCHO_POR_ROL[c.rol] : undefined) ?? ANCHO_POR_TIPO[c.tipo] ?? ANCHO_PREDETERMINADO;
