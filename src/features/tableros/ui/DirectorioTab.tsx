@@ -1,7 +1,7 @@
 "use client";
 
-// Directorio: las personas que se pueden poner en una columna Persona. Antes del corte se importan del Directorio RH de
-// Monday; después del corte (cortado) se dan de alta y se editan aquí. Cada una se liga a su usuario de la app por correo
+// Directorio: las personas que se pueden poner en una columna Persona. Se dan de alta y se editan aquí (antes venían del
+// Directorio RH de Monday). Cada una se liga a su usuario de la app por correo
 // (eso es lo que hace funcionar "solo lo mío"). Además tiene campos PROPIOS que se agregan y llenan aquí (DirectorioCampos.tsx).
 // El Admin además ve y edita el costo por hora por rol (DirectorioCostosRol.tsx).
 // Solo se ve en la página «Directorio» del menú (/directorio); ya no hay pestaña en /tableros.
@@ -11,7 +11,7 @@ import { useMe } from "@/context/PermissionsContext";
 import { EmptyRow, ErrorBox, Loader, Pill, StatCard } from "@/components/ui";
 import { tieneAccionTableros } from "../dominio/acciones";
 import { contieneTexto } from "../dominio/personas";
-import type { PersonaConUsuario, ResultadoImportacion } from "../datos/personas";
+import type { PersonaConUsuario } from "../datos/personas";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "./comun";
 import type { CampoDirectorio } from "../dominio/directorio-campos";
 import { CamposPanel, CeldaCampo } from "./DirectorioCampos";
@@ -22,8 +22,6 @@ interface Respuesta {
   personas: PersonaConUsuario[];
   usuarios: { id: string; email: string; nombre: string }[];
   campos: CampoDirectorio[];
-  /** El Directorio RH ya se cortó de Monday: las personas se editan aquí. */
-  cortado: boolean;
 }
 
 const URL_API = "/api/tableros/personas";
@@ -35,8 +33,6 @@ export default function DirectorioTab() {
   const [busca, setBusca] = useState("");
   const [grupo, setGrupo] = useState("");
   const [soloSinUsuario, setSoloSinUsuario] = useState(false);
-  const [importando, setImportando] = useState(false);
-  const [resultado, setResultado] = useState<ResultadoImportacion | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
   const [nueva, setNueva] = useState(false);
   const [costos, setCostos] = useState(false);
@@ -51,24 +47,11 @@ export default function DirectorioTab() {
     (!busca.trim() || [p.nombre, p.email, p.rol].some((t) => contieneTexto(t, busca)))),
   [personas, busca, grupo, soloSinUsuario]);
 
-  const cortado = !!data?.cortado;
-  /** Después del corte, el Admin edita aquí los campos fijos. */
-  const editaFijos = cortado && puedeAdministrar;
+  /** El Admin edita aquí los campos fijos. */
+  const editaFijos = puedeAdministrar;
   const roles = useMemo(() => [...new Set(personas.map((p) => p.rol).filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b, "es")), [personas]);
   const ligadas = personas.filter((p) => p.appUserId).length;
   const usuariosSinPersona = (data?.usuarios ?? []).filter((u) => !personas.some((p) => p.appUserId === u.id));
-
-  async function importar() {
-    setImportando(true); setFallo(null); setResultado(null);
-    try {
-      setResultado(await enviar<ResultadoImportacion>(URL_API, "POST", { refrescar: true }));
-      await recargar();
-    } catch (e) {
-      setFallo(e instanceof Error ? e.message : "Error");
-    } finally {
-      setImportando(false);
-    }
-  }
 
   async function ligar(personaId: string, appUserId: string | null) {
     setFallo(null);
@@ -89,21 +72,9 @@ export default function DirectorioTab() {
         <div className="flex flex-wrap items-center gap-2">
           {editaFijos && !nueva && <Boton primario onClick={() => setNueva(true)}>+ Nueva persona</Boton>}
           <Boton onClick={() => setCostos(true)}>Costo Hora</Boton>
-          {!cortado && (
-            <Boton primario onClick={importar} disabled={importando}>
-              {importando ? "Importando…" : personas.length ? "↻ Volver a importar del Directorio RH" : "Importar del Directorio RH"}
-            </Boton>
-          )}
         </div>
       )}
 
-      {resultado && (
-        <Nota tono="ok">
-          Leídas {resultado.leidas} · nuevas {resultado.nuevas} · actualizadas {resultado.actualizadas} · desactivadas {resultado.desactivadas} ·
-          ligadas a usuario {resultado.ligadas}.
-          {resultado.aviso && <> <br />{resultado.aviso}</>}
-        </Nota>
-      )}
       {fallo && <Nota tono="mal">{fallo}</Nota>}
       {nueva && (
         <NuevaPersona listaGrupos="dir-grupos" listaRoles="dir-roles" onCancelar={() => setNueva(false)} onCreada={() => { setNueva(false); void recargar(); }} />
@@ -115,7 +86,7 @@ export default function DirectorioTab() {
       {costos && <CostosRolModal personas={personas} onCerrar={() => setCostos(false)} />}
 
       {personas.length === 0 ? (
-        <EmptyRow msg={cortado ? "Todavía no hay personas. Agrega la primera con «+ Nueva persona»." : "Todavía no hay personas. Importa el Directorio RH para empezar."} />
+        <EmptyRow msg="Todavía no hay personas. Agrega la primera con «+ Nueva persona»." />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

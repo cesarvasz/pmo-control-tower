@@ -29,18 +29,7 @@ export function buscarTableros<T extends Pick<TableroDeLista, "nombre" | "codigo
   return lista.filter((t) => contieneTexto(`${t.codigo ?? ""} ${t.nombre}`, q) || (!!qc && compacto(`${t.codigo ?? ""}${t.nombre}`).includes(qc)));
 }
 
-/** ¿Todavía depende de Monday? Sí mientras se sincroniza con su board de Monday; si no (nació en la app o ya se cortó), depende solo de la app. */
-export const dependeDeMonday = (t: Pick<TableroDeLista, "sincronizaMonday">): boolean => !!t.sincronizaMonday;
-
 // ── Filtros de la lista ──────────────────────────────────────────────────────
-
-/** De qué depende: todos, solo los que aún se sincronizan con Monday (línea roja) o solo los 100 % de la app (línea verde). */
-export type FiltroDependencia = "todos" | "monday" | "app";
-
-export function filtrarPorDependencia<T extends Pick<TableroDeLista, "sincronizaMonday">>(lista: T[], filtro: FiltroDependencia): T[] {
-  if (filtro === "todos") return lista;
-  return lista.filter((t) => dependeDeMonday(t) === (filtro === "monday"));
-}
 
 type TableroConBoard = { id: string; mondayBoardId?: string | null };
 

@@ -14,12 +14,11 @@ const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, perso
 /** El acceso con que el servidor actúa por alguien que ya pasó su propia puerta (p. ej. la acción «edit_clasificacion»). */
 export const ACCESO_SISTEMA_INICIATIVAS = ACCESO_SISTEMA;
 
-/** Id del tablero oficial de Iniciativas: el ligado al board de Monday de Iniciativas (si hubiera más, el primero). null = no hay. */
+/** Id del tablero oficial de Iniciativas: el que vino de Monday (si hubiera más, el primero creado). null = no hay. */
 export async function tableroDeIniciativas(): Promise<string | null> {
   const filas = unwrap(await getSupabaseAdmin().from("tableros").select("id, monday_board_id, creado_at")
     .eq("categoria", "iniciativas").is("archivado_at", null).order("creado_at")) ?? [];
-  const ini = process.env.MONDAY_INI_BOARD_ID;
-  return (filas.find((f) => ini && f.monday_board_id === ini) ?? filas.find((f) => f.monday_board_id) ?? filas[0])?.id ?? null;
+  return (filas.find((f) => f.monday_board_id) ?? filas[0])?.id ?? null;
 }
 
 /** Una iniciativa como la necesita el correo de «Sin Valor Def». */

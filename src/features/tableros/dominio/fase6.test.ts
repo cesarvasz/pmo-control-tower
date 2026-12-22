@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDashboardData } from "@/lib/dashboardData";
-import type { DashboardData, DashboardRaw, IniItem, MondayItem } from "@/types";
-import { compararDashboard, completarDatosDeEscritura, personasAHrItems, soloLoDeMonday, type PersonaRh } from "./dashboard";
+import type { DashboardRaw } from "@/types";
+import { personasAHrItems, soloLoDeMonday, type PersonaRh } from "./dashboard";
 import type { Elemento, TableroCompleto } from "./tablero";
 
 const COLUMNAS_RH = {
@@ -52,63 +52,6 @@ function raw(parcial: Partial<DashboardRaw> = {}): DashboardRaw {
     ...parcial,
   };
 }
-
-describe("Fase 6 · seguir escribiendo en Monday con los datos de los tableros", () => {
-  const items: MondayItem[] = [
-    { id: "100", name: "Item", group: { title: "G" }, email: null, column_values: [], subitems: [
-      { id: "101", name: "Hito", email: null, board: { id: "B" }, column_values: [] },
-      { id: "uuid-sub", name: "Hito de la app", email: null, board: { id: "B" }, column_values: [] },
-    ] },
-    { id: "uuid-item", name: "Creado en la app", group: { title: "G" }, email: null, column_values: [] },
-  ];
-  const copia = new Map([
-    ["100", { email: "item-100@c807.monday.com", subBoard: null }],
-    ["101", { email: "item-101@c807.monday.com", subBoard: "SUB" }],
-  ]);
-
-  it("el item y el hito llevan su correo; el hito, el board OCULTO de subitems (no el del proyecto)", () => {
-    const [it0] = completarDatosDeEscritura(items, copia);
-    expect(it0.email).toBe("item-100@c807.monday.com");
-    expect(it0.subitems![0].email).toBe("item-101@c807.monday.com");
-    expect(it0.subitems![0].board).toEqual({ id: "SUB" });
-  });
-
-  it("lo creado en la app no existe en Monday: sin correo y el hito sin board (no se ofrece el selector)", () => {
-    const [it0, it1] = completarDatosDeEscritura(items, copia);
-    expect(it0.subitems![1].board).toBeNull();
-    expect(it1.email).toBeNull();
-    expect(it1.subitems).toBeUndefined();
-  });
-
-  it("no toca los valores (no cambia ninguna métrica)", () => {
-    const [it0] = completarDatosDeEscritura(items, copia);
-    expect(it0.column_values).toBe(items[0].column_values);
-    expect(it0.subitems![0].column_values).toBe(items[0].subitems![0].column_values);
-  });
-});
-
-describe("Fase 6 · comparar el dashboard completo", () => {
-  const base = buildDashboardData(raw());
-
-  it("el mismo dashboard de los dos lados: igual, con los indicadores lado a lado", () => {
-    const r = compararDashboard(base, base);
-    expect(r.igual).toBe(true);
-    expect(r.secciones.map((s) => s.clave)).toEqual(["ini", "req", "proj", "boards", "est", "dir"]);
-    expect(r.kpis.map((k) => k.estado)).toEqual(["igual", "igual", "igual", "igual"]);
-  });
-
-  it("una iniciativa distinta es diferencia; si solo falta una persona del directorio, es aviso", () => {
-    const ini = (sponsor: string) => ({ id: "IN-1", name: "Iniciativa", sponsor } as unknown as IniItem);
-    const a: DashboardData = { ...base, ini: [ini("Rafael Toruño")] };
-    const b: DashboardData = { ...base, ini: [ini("")] };
-    expect(compararDashboard(a, b).secciones[0].total).toBe(1);
-    const r = compararDashboard(a, b, new Set(), (n) => n !== "Rafael Toruño");
-    expect(r.secciones[0].total).toBe(0);
-    expect(r.secciones[0].avisos).toHaveLength(1);
-    expect(r.personasFuera).toEqual(["Rafael Toruño"]);
-    expect(r.igual).toBe(true);
-  });
-});
 
 describe("convivencia: a las páginas solo llega lo que viene de Monday", () => {
   const el = (id: string, mondayItemId: string | null, parentId: string | null = null): Elemento =>

@@ -1,54 +1,20 @@
-// SOLO SERVIDOR. El dashboard de la app leído DIRECTO de Supabase (preparación de la Fase 6).
-//
-//   dashboardRawDesdeTableros() → el mismo DashboardRaw que hoy arma fetchDashboardRaw() con
-//   Monday, pero con los tableros de la app (Estrategia, Iniciativas, PML y los de Proyecto) y el
-//   directorio (`personas`). Es la pieza que, en la Fase 6, reemplaza la lectura de Monday.
-//
-//   compararDashboardCompleto() → arma el DashboardData con la copia de Monday (monday_*) y con
-//   los tableros, y los compara (dominio/dashboard.ts). Las dos fuentes se llenan en la misma
-//   corrida de sincronización, así que se comparan en el mismo momento.
-//
-// Lo que no viene de Monday (bases del EVM, atribuciones, On Hold, Clase, NPS…) es igual para los
-// dos lados y se lee una sola vez. Lo de Apps Script y Sheets (calendario, hoja, recordatorios,
-// ROI) no entra: no depende de la fuente y se deja vacío en los dos.
+// SOLO SERVIDOR. La parte del dashboard que antes venía de Monday (Estrategia, Iniciativas, PML, Proyectos y el Directorio RH),
+// leída de los tableros de la app y del directorio (`personas`), con la forma de los boards de Monday (MondayItem) para que los
+// procesadores de la app no cambien. La usa lib/monday.ts (fetchDashboardRaw, fetchProjBoardConContexto, fetchHrItems).
 
 import { getSupabaseAdmin, leer, leerFilas, selectAll } from "@/lib/supabase-admin";
-import { leerBoardsEspejo, leerProjBoardsEspejo, aProjBoardRaw } from "@/lib/mondayMirrorRead";
-import { buildDashboardData } from "@/lib/dashboardData";
-import { listNpsRecords } from "@/lib/surveys";
-import {
-  getAtrasoDetalles, getAttributions, getBoardAlcances, getClases, getMetodologiaCalifs, getOnHold, getProjItemBaselines, getReqBaselines,
-} from "@/lib/store";
 import type { DashboardRaw, MondayItem, ProjBoardRaw } from "@/types";
 import type { Tables } from "@/types/supabase";
 import { nombreBoard, tableroAMondayItems, type OpcionesMedicion, type PersonaMetricas } from "../dominio/metricas";
 import { rolesDelProyecto } from "./roles-proyecto";
-import {
-  compararDashboard, completarDatosDeEscritura, personasAHrItems, soloLoDeMonday, type DatosDeEscritura, type ResultadoParidadDashboard,
-} from "../dominio/dashboard";
+import { personasAHrItems, soloLoDeMonday } from "../dominio/dashboard";
 import { seMidePorItem, type TableroCompleto } from "../dominio/tablero";
-import { claveNombre } from "../dominio/personas";
 import { abrirLoteTableros, listarPersonasCorto, type Acceso, type LoteTableros } from "./tableros";
 
 const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] };
 
 /** La parte de DashboardRaw que hoy sale de Monday. */
 export type FuenteMonday = Pick<DashboardRaw, "iniItems" | "reqItems" | "hrItems" | "estrategiaItems" | "projBoards" | "projRaw">;
-
-/** Lo que no depende de la fuente (Supabase de la app): igual para Monday y para los tableros. */
-export type Comunes = Omit<DashboardRaw, keyof FuenteMonday>;
-
-export async function leerComunes(): Promise<Comunes> {
-  const [baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases] = await Promise.all([
-    getReqBaselines(), getProjItemBaselines(), listNpsRecords(), getAttributions("delay"), getAttributions("reproceso"),
-    getMetodologiaCalifs(), getAtrasoDetalles(), getBoardAlcances(), getOnHold(), getClases(),
-  ]);
-  return {
-    calData: [], sheetRows: [], reminderLog: [],
-    baselines, projItemBaselines, npsRecords, delayAttributions, reprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases,
-    fetchedAt: new Date().toISOString(),
-  };
-}
 
 // ── Desde los tableros de la app ─────────────────────────────────────────────
 
@@ -61,8 +27,7 @@ export interface OpcionesFuente {
   /** Solo ese proyecto (id de Monday o del tablero), más Iniciativas y el directorio: lo que
    *  necesita el refresh de un board. Estrategia y PML quedan vacíos; `projBoards` lista todos. */
   soloProyecto?: string;
-  /** Para la app (Fase 6): sin los tableros de proyecto nacidos en la app (mientras dure la
-   *  convivencia, la app muestra lo mismo que Monday) y con los datos para escribir en Monday. */
+  /** Para la app: sin los tableros de proyecto nacidos en la app (salvo los creados desde una Iniciativa; ver más abajo). */
   paraLaApp?: boolean;
 }
 
@@ -81,15 +46,6 @@ async function leerHrItems(): Promise<MondayItem[]> {
 
 /** Fase 6: el Directorio RH leído del directorio de la app (p. ej. para las encuestas). */
 export const hrItemsDesdeTableros = leerHrItems;
-
-/** Correo y board oculto de cada item de esos boards, de la copia de Monday (para escribirles). */
-async function datosDeEscritura(mondayBoardIds: string[]): Promise<Map<string, DatosDeEscritura>> {
-  if (!mondayBoardIds.length) return new Map();
-  const db = getSupabaseAdmin();
-  const filas = await selectAll<Pick<Tables<"monday_items">, "id" | "email" | "sub_board_id">>((d, h) =>
-    db.from("monday_items").select("id, email, sub_board_id").in("board_id", mondayBoardIds).is("deleted_at", null).order("id").range(d, h));
-  return new Map(filas.map((f) => [f.id, { email: f.email, subBoard: f.sub_board_id }]));
-}
 
 /** Un tablero completo con la forma de Monday (MondayItem[]), con sus ligados y archivos para fórmulas y espejos.
  *  Sale del lote (abrirLoteTableros): todos los tableros del armado se leen juntos, y cada uno una sola vez aunque varios
@@ -153,13 +109,9 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
 
   const de = (categoria: string) => completos.filter((c) => c.t.tablero.categoria === categoria);
   const proyectos = de("proyecto");
-  let projRaw: ProjBoardRaw[] = proyectos.map(({ t, items }) => ({
+  const projRaw: ProjBoardRaw[] = proyectos.map(({ t, items }) => ({
     id: t.tablero.mondayBoardId ?? t.tablero.id, name: nombreBoard(t.tablero), items_page: { items },
   })).sort(porCarpeta);
-  if (paraLaApp) {
-    const copia = await datosDeEscritura(proyectos.flatMap(({ t }) => (t.tablero.mondayBoardId ? [t.tablero.mondayBoardId] : [])));
-    projRaw = projRaw.map((b) => ({ ...b, items_page: { items: completarDatosDeEscritura(b.items_page.items, copia) } }));
-  }
 
   return {
     iniItems: de("iniciativas").flatMap((c) => c.items),
@@ -170,14 +122,6 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
     projBoards: proyectosMeta,
     soloEnLaApp,
   };
-}
-
-/** El DashboardRaw completo leído de Supabase (tableros + lo propio de la app), sin lo de Apps Script. */
-export async function dashboardRawDesdeTableros(): Promise<DashboardRaw> {
-  const [fuente, comunes] = await Promise.all([leerFuenteTableros({ paraLaApp: true }), leerComunes()]);
-  const { soloEnLaApp: _ignorado, ...resto } = fuente;
-  void _ignorado;
-  return { ...resto, ...comunes };
 }
 
 // ── Lo que lee la app (lib/monday.ts): solo los tableros ─────────────────────
@@ -198,43 +142,3 @@ export async function proyectoDesdeTableros(boardId: string): Promise<{
   return { allBoardsMeta: f.projBoards, projRaw: f.projRaw[0] ?? null, iniItems: f.iniItems, hrItems: f.hrItems };
 }
 
-// ── Desde la copia de Monday (monday_*) ──────────────────────────────────────
-
-export async function leerFuenteCopiaMonday(): Promise<FuenteMonday> {
-  const ini = process.env.MONDAY_INI_BOARD_ID ?? "";
-  const req = process.env.MONDAY_REQ_BOARD_ID ?? "";
-  const rh = process.env.MONDAY_RH_BOARD_ID ?? "";
-  const est = process.env.MONDAY_EST_BOARD_ID || "18291587533";
-  const projBoards = await leerProjBoardsEspejo();
-  const boards = await leerBoardsEspejo([ini, req, rh, est, ...projBoards.map((b) => b.id)].filter(Boolean));
-  const items = (id: string) => boards.find((b) => b.id === id)?.items ?? [];
-  return {
-    iniItems: items(ini), reqItems: items(req), hrItems: items(rh), estrategiaItems: items(est),
-    projBoards,
-    projRaw: projBoards.flatMap((p) => { const b = boards.find((x) => x.id === p.id); return b ? [aProjBoardRaw(b)] : []; }),
-  };
-}
-
-// ── La comparación ───────────────────────────────────────────────────────────
-
-export interface ComparacionDashboard extends ResultadoParidadDashboard {
-  /** Cuándo se copió Monday por última vez (las dos fuentes se llenan en la misma corrida). */
-  copiaDel: string | null;
-  duracionMs: number;
-}
-
-export async function compararDashboardCompleto(): Promise<ComparacionDashboard> {
-  const inicio = Date.now();
-  const [monday, tableros, comunes, personas, copia] = await Promise.all([
-    // Los tableros, tal como los lee la app.
-    leerFuenteCopiaMonday(), leerFuenteTableros({ paraLaApp: true }), leerComunes(), listarPersonasCorto(),
-    getSupabaseAdmin().from("monday_boards").select("synced_at").eq("activo", true).order("synced_at", { ascending: false }).limit(1).maybeSingle(),
-  ]);
-  const { soloEnLaApp, ...deTableros } = tableros;
-  const a = buildDashboardData({ ...monday, ...comunes });
-  const b = buildDashboardData({ ...deTableros, ...comunes });
-  // Igual que «Comparar con Monday» por tablero: por nombre (sin acentos) o por correo.
-  const conocidos = new Set(personas.flatMap((p) => [claveNombre(p.nombre), ...(p.email ? [p.email.trim().toLowerCase()] : [])]));
-  const enDirectorio = (n: string) => conocidos.has(n.includes("@") ? n.trim().toLowerCase() : claveNombre(n));
-  return { ...compararDashboard(a, b, soloEnLaApp, enDirectorio), copiaDel: copia.data?.synced_at ?? null, duracionMs: Date.now() - inicio };
-}

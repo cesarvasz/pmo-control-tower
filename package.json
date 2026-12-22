@@ -9,8 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "tableros:sincronizar": "node scripts/tableros-sincronizar.mjs"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@sparticuz/chromium": "143.0.4",

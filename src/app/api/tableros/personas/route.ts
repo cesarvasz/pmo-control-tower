@@ -1,18 +1,17 @@
 // src/app/api/tableros/personas/route.ts
 // Directorio de personas (página «Directorio»). Verlo: Tableros o la página Directorio; cambiarlo: directorio_administrar.
-//  GET                                → { personas, usuarios, campos, cortado }
-//  POST  { refrescar?: boolean }      → importa el Directorio RH desde la copia de Monday (antes del corte)
-//  POST  { crear: { nombre, email?, grupo?, rol?, tld?, hrsMes?, activo? } } → da de alta una persona (después del corte)
+//  GET                                → { personas, usuarios, campos }
+//  POST  { crear: { nombre, email?, grupo?, rol?, tld?, hrsMes?, activo? } } → da de alta una persona
 //  PATCH { personaId, appUserId|null } → liga o desliga a mano una persona con un usuario
 //  PATCH { personaId, campoId, valor } → guarda el valor de un campo propio (vacío = se borra)
-//  PATCH { personaId, campo, valor }   → cambia un campo fijo: nombre, email, grupo, rol, tld, hrsMes, activo (después del corte)
+//  PATCH { personaId, campo, valor }   → cambia un campo fijo: nombre, email, grupo, rol, tld, hrsMes, activo
 // Los campos propios se definen en /api/tableros/personas/campos.
 
 import { NextResponse } from "next/server";
 import { apiError } from "@/lib/api-errors";
 import { exigirAccion, exigirVerDirectorio } from "@/features/tableros/datos/puerta";
 import {
-  crearPersona, directorioCortado, editarCampoPersona, guardarValorCampo, importarPersonasDesdeMonday, ligarPersona, listarCamposDirectorio,
+  crearPersona, editarCampoPersona, guardarValorCampo, ligarPersona, listarCamposDirectorio,
   listarPersonas, listarUsuariosApp,
 } from "@/features/tableros/datos/personas";
 import { respuestaDeError } from "@/features/tableros/datos/errores";
@@ -25,8 +24,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function GET(request: Request) {
   try {
     await exigirVerDirectorio(request);
-    const [personas, usuarios, campos, cortado] = await Promise.all([listarPersonas(), listarUsuariosApp(), listarCamposDirectorio(), directorioCortado()]);
-    return NextResponse.json({ personas, usuarios, campos, cortado });
+    const [personas, usuarios, campos] = await Promise.all([listarPersonas(), listarUsuariosApp(), listarCamposDirectorio()]);
+    return NextResponse.json({ personas, usuarios, campos });
   } catch (err) {
     return apiError(err);
   }
@@ -35,11 +34,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await exigirAccion(request, "directorio_administrar");
-    const body = (await request.json().catch(() => null)) as { refrescar?: unknown; crear?: unknown } | null;
-    if (body?.crear && typeof body.crear === "object" && !Array.isArray(body.crear)) {
-      return NextResponse.json({ ok: true, id: await crearPersona(body.crear as Record<string, unknown>) });
+    const body = (await request.json().catch(() => null)) as { crear?: unknown } | null;
+    if (!body?.crear || typeof body.crear !== "object" || Array.isArray(body.crear)) {
+      return NextResponse.json({ error: "Falta «crear» con los datos de la persona" }, { status: 400 });
     }
-    return NextResponse.json(await importarPersonasDesdeMonday(body?.refrescar !== false));
+    return NextResponse.json({ ok: true, id: await crearPersona(body.crear as Record<string, unknown>) });
   } catch (err) {
     return respuestaDeError(err);
   }

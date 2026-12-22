@@ -12,7 +12,7 @@ import { ACCION_PUENTE, tieneAccionTableros } from "../../dominio/acciones";
 import { categoriaTablero, CATEGORIA_DEFECTO } from "../../dominio/categorias";
 import { rolColumna } from "../../dominio/roles";
 import {
-  buscarTableros, dependeDeMonday, estaArchivado, filtrarPorArchivo, filtrarPorDependencia, filtrarPorPm, ordenarTableros, pmsDeLaLista, rolesDeTablero, type FiltroDependencia, type RolesDeBoard,
+  buscarTableros, estaArchivado, filtrarPorArchivo, filtrarPorPm, ordenarTableros, pmsDeLaLista, rolesDeTablero, type RolesDeBoard,
 } from "../../dominio/lista-tableros";
 import type { TableroResumen } from "../../datos/tableros";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
@@ -56,7 +56,6 @@ export default function TablerosTab() {
   const [busca, setBusca] = useState("");
   // Filtros: de qué depende (clic en la leyenda roja / verde) y PM del proyecto. PM, CKU y Sponsor salen del dashboard (lo mismo que
   // muestra Control Tower): así no hay una segunda regla de quién es quién.
-  const [dependencia, setDependencia] = useState<FiltroDependencia>("todos");
   // /tableros?pm=<nombre> (la tarjeta del PM en Control Tower) entra con ese PM elegido.
   const [pm, setPm] = useState(() => paramDeEnlace("pm") ?? "");
   const [verArchivados, setVerArchivados] = useState(false);
@@ -116,8 +115,8 @@ export default function TablerosTab() {
   const todos = filtrarPorArchivo(vigentes, verArchivados);
   const opcionesPm = pmsDeLaLista(todos, pmPorBoard);
   const pmElegido = opcionesPm.includes(pm) ? pm : "";
-  const lista = filtrarPorPm(filtrarPorDependencia(buscarTableros(todos, busca), dependencia), pmElegido, pmPorBoard);
-  const filtrando = !!busca.trim() || dependencia !== "todos" || !!pmElegido;
+  const lista = filtrarPorPm(buscarTableros(todos, busca), pmElegido, pmPorBoard);
+  const filtrando = !!busca.trim() || !!pmElegido;
   const pide = categoriaTablero(CATEGORIA_DEFECTO)?.columnasIniciales ?? [];
   const plantilla = plantillas.find((p) => p.id === plantillaId);
 
@@ -185,27 +184,6 @@ export default function TablerosTab() {
               🗄 Archivados ({nArchivados})
             </button>
           )}
-          {/* Leyenda de la línea de la izquierda; cada una filtra (otro clic en la misma la quita) */}
-          <span className="ml-auto flex items-center gap-1 text-[0.72rem]">
-            {([["monday", "var(--bad)", "Depende de Monday"], ["app", "var(--ok)", "100 % en la app"]] as const).map(([valor, color, etiqueta]) => {
-              const activo = dependencia === valor;
-              return (
-                <button
-                  key={valor} type="button" aria-pressed={activo} onClick={() => setDependencia(activo ? "todos" : valor)}
-                  title={activo ? "Mostrar todos" : `Mostrar solo los que: ${etiqueta.toLowerCase()}`}
-                  className="flex items-center gap-1.5 rounded-md border px-2 py-1 transition-colors"
-                  style={{
-                    borderColor: activo ? color : "transparent",
-                    background: activo ? "var(--bg-surface)" : "transparent",
-                    color: activo ? "var(--text-primary)" : "var(--text-muted)",
-                    fontWeight: activo ? 600 : 400,
-                  }}
-                >
-                  <span aria-hidden className="h-3 w-[3px] rounded-full" style={{ background: color }} />{etiqueta}
-                </button>
-              );
-            })}
-          </span>
           </>}
         </div>
       )}
@@ -214,7 +192,6 @@ export default function TablerosTab() {
       {todos.length === 0 ? <EmptyRow msg={verArchivados ? "No hay tableros archivados." : "Todavía no hay tableros."} /> : lista.length === 0 ? <EmptyRow msg="Ningún tablero con esos filtros." /> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {lista.map((t) => {
-            const monday = dependeDeMonday(t);
             const roles = rolesDeTablero(t, pmPorBoard);
             const personas = ([
               ["PM", roles.pms], [roles.ckus.length > 1 ? "CKUs" : "CKU", roles.ckus], ["Sponsor", roles.sponsors],
@@ -224,9 +201,8 @@ export default function TablerosTab() {
               <div key={t.id} className="group relative">
               <button
                 type="button" onClick={() => setAbierto(t.id)}
-                title={monday ? "Todavía depende de Monday (se sincroniza desde su board)" : "Depende 100 % de la app"}
-                className={`w-full rounded-xl border border-l-[3px] p-4 text-left transition-transform hover:-translate-y-0.5 ${archivado ? "opacity-70" : ""} ${esAdmin ? "pr-24" : ""}`}
-                style={{ background: "var(--bg-surface)", borderColor: "var(--border)", borderLeftColor: monday ? "var(--bad)" : "var(--ok)" }}
+                className={`w-full rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5 ${archivado ? "opacity-70" : ""} ${esAdmin ? "pr-24" : ""}`}
+                style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
               >
                 <div className="flex items-baseline gap-2">
                   {t.codigo && <span className="text-[0.75rem] font-semibold text-[var(--accent)]">{t.codigo}</span>}
@@ -250,7 +226,7 @@ export default function TablerosTab() {
                     <span className="opacity-70">Estrategia</span> <span className="text-[var(--text-secondary)]">{roles.estrategia}</span>
                   </div>
                 )}
-                <span className="sr-only">{monday ? "Depende de Monday" : "100 % en la app"}{archivado ? " · archivado de la lista" : ""}</span>
+                {archivado && <span className="sr-only">Archivado de la lista</span>}
               </button>
               {esAdmin && (
                 <button

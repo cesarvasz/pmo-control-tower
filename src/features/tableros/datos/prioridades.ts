@@ -10,12 +10,11 @@ import { leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
 
 const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] };
 
-/** Id del tablero de PML: el ligado al board de Monday de REQ si lo hay; si no, el primero. null = no hay. */
+/** Id del tablero de PML: el que vino de Monday si lo hay; si no, el primero creado. null = no hay. */
 async function tableroDePml(): Promise<string | null> {
   const filas = unwrap(await getSupabaseAdmin().from("tableros").select("id, monday_board_id, creado_at")
     .eq("categoria", "pml").is("archivado_at", null).order("creado_at")) ?? [];
-  const req = process.env.MONDAY_REQ_BOARD_ID;
-  return (filas.find((f) => req && f.monday_board_id === req) ?? filas.find((f) => f.monday_board_id) ?? filas[0])?.id ?? null;
+  return (filas.find((f) => f.monday_board_id) ?? filas[0])?.id ?? null;
 }
 
 /** Año actual en Guatemala (la app trabaja en America/Guatemala). */

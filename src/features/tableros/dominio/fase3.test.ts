@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analizar, ErrorFormula, evaluar, idsATitulos, titulosAIds, type ValorF } from "./formulas";
 import { calcularTablero, errorFormula, valorDeCelda } from "./calculos";
-import { traducirFormula } from "./importar-monday";
 import { errorColumna, type Columna, type Elemento } from "./tablero";
 import { rolesParaTipo } from "./roles";
 import { tableroAProjItems } from "./metricas";
@@ -65,12 +64,6 @@ describe("motor de fórmulas", () => {
     expect(() => titulosAIds("{Nada}", cols)).toThrow(/No hay una columna «Nada»/);
   });
 
-  it("traduce fórmulas de Monday a claves importadas y deduce el formato", () => {
-    const imp = new Set(["numbers45", "timeline9"]);
-    expect(traducirFormula("{numbers45} * 9", "item", imp)).toEqual({ expresion: "{item:numbers45} * 9", formato: "numero" });
-    expect(traducirFormula('FORMAT_DATE({timeline9#End}, "ddd")', "sub", imp)).toEqual({ expresion: 'FORMAT_DATE({sub:timeline9#End}, "ddd")', formato: "fecha" });
-    expect(traducirFormula('IF({x}="a","b","")', "item", imp).expresion).toBe('IF({?x}="a","b","")');
-  });
 });
 
 const col = (id: string, tipo: string, config: unknown = {}, extra: Partial<Columna> = {}): Columna =>
@@ -146,10 +139,9 @@ describe("columnas calculadas", () => {
   });
 });
 
-describe("fase 4: columnas automáticas y comparación", async () => {
+describe("fase 4: columnas automáticas", async () => {
   const { siguienteAutonumero, prefijoDe, autonumero } = await import("./tipos-columna/autonumero");
   const { marcaCreacion, creacion } = await import("./tipos-columna/creacion");
-  const { diferenciasProfundas, diferenciasPorId, separarPersonasFuera } = await import("./paridad");
   const { esEditable } = await import("./tipos-columna");
 
   it("ID automático y fecha de creación (formato del Creation log de Monday)", () => {
@@ -161,22 +153,6 @@ describe("fase 4: columnas automáticas y comparación", async () => {
     expect(creacion.valor.validar("2026-08-10 20:34:26 UTC", {})).toBe("2026-08-10 20:34:26 UTC");
     expect(creacion.valor.validar("ayer", {})).toBeNull();
     expect(["texto", "formula", "autonumero", "creacion", "archivo"].map(esEditable)).toEqual([true, false, false, false, false]);
-  });
-
-  it("comparación genérica: fechas por valor, nombres sin acentos, vacíos iguales", () => {
-    const a = { id: "1", name: "A", fecha: new Date(2026, 0, 2), pm: "César Vásquez", nota: "", n: 1 };
-    expect(diferenciasProfundas("x", a, { ...a, fecha: new Date(2026, 0, 2), pm: "Cesar Vasquez", nota: null })).toEqual([]);
-    expect(diferenciasProfundas("x", a, { ...a, n: 2 })).toEqual(["x.n: Monday 1 ≠ app 2"]);
-    expect(diferenciasPorId([a], [])).toEqual(["1 elementos en Monday vs 0 en la app", "«A»: falta en la app"]);
-  });
-
-  it("las personas fuera del directorio son aviso, no diferencia", () => {
-    const r = separarPersonasFuera(
-      ['«x».resp: Monday "JC Rodas" ≠ app ""', '«x».cost: Monday 9 ≠ app 273', '«y».resp: Monday "Ana López" ≠ app ""'],
-      (n) => n === "Ana López",
-    );
-    expect(r.avisos).toEqual(['«x».resp: Monday "JC Rodas" ≠ app ""']);
-    expect(r.diferencias).toHaveLength(2);
   });
 });
 

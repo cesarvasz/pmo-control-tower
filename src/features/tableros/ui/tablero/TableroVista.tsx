@@ -27,7 +27,6 @@ import MenuAdministrar, { type AccionMenu } from "./MenuAdministrar";
 import { altaConFormulario, columnasDelFormulario, grupoInicialId, valoresDeAlta } from "../../dominio/formulario-alta";
 import { columnasNuevaIni } from "../../dominio/nueva-iniciativa";
 import { AGENDAR_REUNIONES_ACTIVO, puedeAgendarIniciativa } from "../../dominio/reunion-iniciativa";
-import CompararModal from "./CompararModal";
 import GuardarPlantillaModal from "./GuardarPlantillaModal";
 import ActualizarPlantillaModal from "./ActualizarPlantillaModal";
 import ReasignarRolesModal from "./ReasignarRolesModal";
@@ -158,7 +157,7 @@ function Burbuja({ mensajes }: { mensajes: number }) {
   );
 }
 
-/** `pagina`: un tablero como página propia del menú, sin la barra de Tableros (volver, nombre, categoría, comparar con Monday…):
+/** `pagina`: un tablero como página propia del menú, sin la barra de Tableros (volver, nombre, categoría…):
  *  Iniciativas (Gestión de Iniciativas) muestra solo la lista y el pop-up; Estrategia, sus vistas normales. */
 export default function TableroVista({ id, onVolver = () => {}, pagina = false }: { id: string; onVolver?(): void; pagina?: boolean }) {
   const url = `/api/tableros/tableros/${id}`;
@@ -173,7 +172,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"comparar" | "plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | null>(null);
+  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -242,7 +241,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp,
   }) : null), [data]);
   const tablerosLista = useCarga<{ tableros: { id: string; nombre: string }[] }>(editorCol ? "/api/tableros/tableros" : "").data?.tableros ?? [];
-  const [traidos, setTraidos] = useState<string | null>(null);
 
   const subsPorPadre = useMemo(() => {
     const m = new Map<string, Elemento[]>();
@@ -308,17 +306,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     },
     async borrarArchivo(archivoId) { await op({ op: "archivo.borrar", archivoId }).catch(() => {}); },
   };
-
-  async function traerDeMonday() {
-    setFallo(null); setTraidos("Trayendo de Monday…");
-    try {
-      const r = await enviar<{ comentarios: number; comentariosNuevos: number; archivos: number; archivosNuevos: number; errores: string[] }>(`${url}/traer-de-monday`, "POST");
-      setTraidos(`Bitácora: ${r.comentariosNuevos} nuevas de ${r.comentarios} · Archivos: ${r.archivosNuevos} nuevos de ${r.archivos}${r.errores.length ? ` · No se pudieron traer: ${r.errores.join("; ")}` : ""}`);
-      await recargar();
-    } catch (e) {
-      setTraidos(null); setFallo(e instanceof Error ? e.message : "Error");
-    }
-  }
 
   const { tablero, grupos, columnas, elementos, personas, acceso } = data;
   const u = acceso.usuario;
@@ -386,11 +373,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     }] : []),
     ...(puedeEstructura && tablero.desdeIniciativa ? [{
       etiqueta: "Reasignar roles", detalle: "Los elementos con rol (PM, CKU) toman a quien lo tiene hoy en la iniciativa", onClick: () => setModal("roles"),
-    }] : []),
-    ...(puedeAdmin && tablero.mondayBoardId ? [{ etiqueta: "Comparar con Monday", onClick: () => setModal("comparar") }] : []),
-    ...(puedeAdmin && tablero.mondayBoardId && tieneAccionTableros(me?.permissions, "tableros_crear") ? [{
-      etiqueta: "Traer bitácora y archivos", detalle: "Updates y archivos de Monday; solo agrega lo nuevo",
-      onClick: () => void traerDeMonday(), disabled: traidos === "Trayendo de Monday…",
     }] : []),
     ...(puedeAdmin && tieneAccionTableros(me?.permissions, "plantillas_administrar") ? [{
       etiqueta: "Guardar como plantilla", detalle: "Crea una plantilla con la estructura de este tablero", onClick: () => setModal("plantilla"),
@@ -691,7 +673,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       )}
       {!enIni && soloLoMio && <Nota>Solo ves los elementos donde eres responsable (y su contexto).</Nota>}
       {fallo && <Nota tono="mal">{fallo}</Nota>}
-      {!enIni && traidos && <Nota tono="ok">{traidos}</Nota>}
 
       {/* Barra */}
       <div className="flex flex-wrap items-center gap-2">
@@ -992,7 +973,6 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       )}
       {modal === "actualizar" && <ActualizarPlantillaModal url={url} onActualizado={recargar} onCerrar={() => setModal(null)} />}
       {modal === "roles" && <ReasignarRolesModal url={url} personas={personas} onHecho={recargar} onCerrar={() => setModal(null)} />}
-      {modal === "comparar" && <CompararModal tableroId={tablero.id} onCerrar={() => setModal(null)} />}
       {modal === "plantilla" && (
         <GuardarPlantillaModal
           nombreInicial={tablero.nombre}

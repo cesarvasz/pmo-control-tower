@@ -392,6 +392,21 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > de la lectura, ya no el inicio de la última sincronización. Verificado sin la llave de Monday en el proceso: dashboard completo,
 > refresh de PM-013 y directorio, 0 llamadas a Monday; ningún KPI cambia. Pasos siguientes: apagar `tableros-sync` en pg_cron (cuando
 > esto esté en producción), borrar el código que solo servía a Monday y quitar las variables `MONDAY_*` de Vercel.
+>
+> **Paso 2 (2026-12-22, ~16:03 UTC):** `tableros-sync` apagado en pg_cron con `cron.alter_job(1, active := false)` (desactivado,
+> no borrado). Última corrida: #972. La tarea de Windows «PMO Tableros - sincronizar Monday» ya estaba deshabilitada.
+>
+> **Paso 3 (2026-12-22): se borró el código de Monday.** Rutas `/api/cron/monday-sync`, `/api/cron/tableros-sync`,
+> `/api/tableros/{sincronizar,importar,paridad-dashboard}`, `/api/tableros/tableros/[id]/{comparar,traer-de-monday}`; la copia
+> (`lib/mondayMirror*.ts`), la sincronización (`datos/sincronizar.ts`, `dominio/sincronizar*.ts`), la importación
+> (`datos/importar*.ts`, `dominio/importar-monday.ts`), la comparación (`dominio/paridad.ts`, `compararDashboard`), los datos para
+> escribir en Monday (`completarDatosDeEscritura`), la importación del Directorio RH, las pestañas Migración y Plan de /tableros,
+> «Comparar con Monday» y «Traer bitácora y archivos» del tablero, la línea roja/verde de la lista, `mondayFetch` y el script
+> `tableros:sincronizar`. Las variables `MONDAY_*` ya no se leen: el tablero de Iniciativas y el de PML se eligen por categoría y el
+> Directorio se edita siempre en la app. **Se quedan:** las tablas `monday_*` y `tablero_sincronizaciones` como archivo (la app
+> todavía lee de `monday_boards` el orden de los proyectos y los títulos de columna del Directorio), las columnas
+> `monday_board_id`/`monday_item_id` (llave de bases, atribuciones, On Hold, Clase y NPS) y `tableros.sincroniza_monday` (false en
+> todos) con las condiciones que la revisan, que ya nunca se cumplen.
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,

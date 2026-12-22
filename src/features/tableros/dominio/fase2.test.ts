@@ -1,58 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { faseDeGrupo, mondayADefinicion, tipoMonday } from "./importar-monday";
 import { tableroADefinicion, validarDefinicion } from "./definicion";
 import { tableroAMondayItems, tableroAProjItems, textoStatusParaMetricas, tituloParaMetricas } from "./metricas";
-import { diferenciasProjItems } from "./paridad";
 import type { Columna, Elemento, TableroCompleto } from "./tablero";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
-const STATUS = JSON.stringify({ labels: { 0: "Working on it", 1: "Done", 2: "Stuck" } });
-
-describe("importar de Monday", () => {
-  it("deduce el tipo por el id y la fase por el título del grupo", () => {
-    expect(["status", "date1", "date_mkwcn5xj", "numbers45", "numeric_x", "timeline9", "timerange_x", "board_relation_x", "multiple_person_x", "formula5", "lookup_x", "name"].map(tipoMonday))
-      .toEqual(["status", "fecha", "fecha", "numero", "numero", "timeline", "timeline", "relacion", "personas", "formula", "espejo", "nombre"]);
-    expect(["L | Launch", "Launch | Desarrollo", "1 | Valuación", "Revisión", "Cuenta X"].map(faseDeGrupo)).toEqual(["L", "L", "V", "R", null]);
-  });
-
-  it("importa tal cual, asigna roles por título y omite lo que aún no tiene tipo", () => {
-    const r = mondayADefinicion({
-      columnas: {
-        status: { title: "Status", settings_str: STATUS },
-        timeline9: { title: "CPM" },
-        board_relation_a: { title: "Responsible", settings_str: '{"boardIds":[77]}' },
-        multiple_person_b: { title: "Resp" },
-        formula_c: { title: "Cost $" },
-        numbers45: { title: "Effort Spent", settings_str: '{"unit":{"symbol":"custom","custom_unit":" hours","direction":"right"}}' },
-      },
-      columnasSub: { status: { title: "Status", settings_str: STATUS }, date_x: { title: "Actual End" } },
-      filas: [
-        { id: "1", parent_id: null, orden: 0, nombre: "Entregable", grupo: "L | Launch", column_values: [
-          { id: "status", text: "Done" }, { id: "timeline9", text: "2026-01-05 - 2026-02-10" },
-          { id: "board_relation_a", text: null, display_value: "Ana López" }, { id: "multiple_person_b", text: "Ana Lopez, Nadie" },
-          { id: "numbers45", text: "12" },
-        ] },
-        { id: "2", parent_id: "1", orden: 0, nombre: "Actividad", grupo: null, column_values: [{ id: "status", text: "Working on it" }, { id: "date_x", text: "2026-02-01" }] },
-      ],
-      rhBoardId: "77",
-      personaPorNombre: (n) => (n.toLowerCase().replace("ó", "o") === "ana lopez" ? ANA : undefined),
-    });
-    const d = r.definicion;
-    expect(d.grupos).toEqual([{ clave: "g1", titulo: "L | Launch", color: expect.any(String), fase: "L", mondayGrupo: "L | Launch" }]);
-    expect(d.columnas.map((c) => [c.nivel, c.titulo, c.tipo, c.rol])).toEqual([
-      ["item", "Status", "status", "status"], ["item", "Responsible", "persona", "responsable"], ["item", "CPM", "timeline", "plan"],
-      ["item", "Effort Spent", "numero", "esfuerzo_real"], ["item", "Resp", "persona", null],
-      ["sub", "Status", "status", "status"], ["sub", "Actual End", "fecha", "fin_real"],
-    ]);
-    expect(d.columnas.find((c) => c.titulo === "Effort Spent")!.config).toMatchObject({ unidad: "hours", unidadAntes: false });
-    expect(r.omitidas).toEqual([{ nivel: "item", titulo: "Cost $", tipo: "formula" }]);
-    expect(r.personasNoEncontradas).toEqual(["Nadie"]);
-    const item = d.elementos[0];
-    expect(item.valores["item:board_relation_a"]).toEqual([ANA]);
-    expect(item.valores["item:timeline9"]).toEqual({ desde: "2026-01-05", hasta: "2026-02-10" });
-    expect(d.elementos[1]).toMatchObject({ padre: "1", grupo: null, mondayItemId: "2" });
-  });
-});
 
 // Un tablero chico, con columnas propias de la app (títulos y etiquetas en español).
 const col = (id: string, nivel: "item" | "sub", titulo: string, tipo: string, rol: string | null, config: unknown = {}): Columna =>
@@ -102,14 +53,6 @@ describe("adaptador de métricas", () => {
     expect(p.responsible).toBe("Ana López");
     expect(p.subitems[0].status).toBe("Stuck");
     expect(p.subitems[0].tld).toBe("JA");
-  });
-
-  it("la comparación detecta cualquier diferencia", () => {
-    const a = tableroAProjItems(tablero, personas);
-    expect(diferenciasProjItems(a, tableroAProjItems(tablero, personas))).toEqual([]);
-    const otro = { ...tablero, elementos: [el("i1", "g", null, { ...tablero.elementos[0].valores, c: 150 }, "900"), tablero.elementos[1]] };
-    expect(diferenciasProjItems(a, tableroAProjItems(otro, personas))).toEqual(expect.arrayContaining([expect.stringMatching(/cost: Monday 100 ≠ app 150/)]));
-    expect(diferenciasProjItems(a, [])).toEqual(expect.arrayContaining(["1 elementos en Monday vs 0 en la app"]));
   });
 });
 

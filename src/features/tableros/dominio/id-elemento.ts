@@ -7,7 +7,7 @@
 // crea y la llena sola (la sincronización con Monday no la toca porque no viene de Monday):
 //   · lo que ya existe se numera en el orden del tablero (fase → entregable → sus hitos);
 //   · lo nuevo (de Monday o creado en la app) recibe el siguiente número; un número nunca se reutiliza.
-// Lógica PURA; la escritura está en datos/sincronizar.ts.
+// Lógica PURA; la escritura está en datos/ids-elemento.ts.
 
 import { formatoAutonumero, type ConfigAutonumero } from "./tipos-columna/autonumero";
 import type { Nivel } from "./tablero";

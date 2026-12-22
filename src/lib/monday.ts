@@ -1,9 +1,10 @@
 // src/lib/monday.ts
-// SOLO SERVIDOR. Usa MONDAY_API_KEY (sin NEXT_PUBLIC_) → nunca llega al cliente.
+// SOLO SERVIDOR. Las fuentes del dashboard: los tableros de Supabase (lo que antes venía de Monday: Iniciativas, PML,
+// Estrategia, Directorio RH y Proyectos) y los Apps Script de Google (calendario, hoja, recordatorios). Ya no habla con
+// Monday (se dejó el 2026-12-22); el nombre del archivo se quedó para no mover a todos los que lo importan.
 // Este módulo solo debe importarse desde Route Handlers / código de servidor.
 
 import { conCache, HORA, MINUTO } from "@/lib/cacheServidor";
-import { soloBoardsDeProyecto } from "@/lib/proj";
 import { reunionesParaCalendario } from "@/lib/reuniones";
 import { unirCalendarios } from "@/lib/reunionesImportacion";
 import type {
@@ -15,35 +16,10 @@ import type {
   SheetRow,
 } from "@/types";
 
-const MONDAY_URL = "https://api.monday.com/v2";
-
 function env(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`Falta la variable de entorno ${name} en .env.local`);
   return v;
-}
-
-interface MondayResponse<T> {
-  data: T;
-  errors?: { message: string }[];
-}
-
-/** Exportada para la copia de Monday en Supabase (lib/mondayMirrorSync.ts). */
-export async function mondayFetch<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
-  const res = await fetch(MONDAY_URL, {
-    method: "POST",
-    headers: {
-      Authorization: env("MONDAY_API_KEY"),
-      "Content-Type": "application/json",
-      "API-Version": "2024-01",
-    },
-    body: JSON.stringify(variables ? { query, variables } : { query }),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`Monday HTTP ${res.status}`);
-  const json = (await res.json()) as MondayResponse<T>;
-  if (json.errors) throw new Error(json.errors[0].message);
-  return json.data;
 }
 
 /** Los Apps Script de Google tardan de 4 a 5 s en responder y estaban en el camino de cada carga del tablero (y de Gestión de
@@ -106,17 +82,6 @@ export async function fetchReminderLog(opciones: OpcionesFuente = {}): Promise<R
     console.warn("Reminder log fetch failed:", e);
     return [];
   }
-}
-
-// ── Descubrir los boards de Proyectos en Monday ──────────────────────────
-// Solo lo usa la copia de Monday (lib/mondayMirrorSync.ts) mientras siga corriendo; la app ya no lee de Monday.
-
-/** Los boards de la carpeta de Proyectos de Monday (id + nombre, sin items). */
-export async function discoverProjBoards(): Promise<{ id: string; name: string }[]> {
-  const data = await mondayFetch<{
-    folders: { children: { id: string; name: string }[] }[];
-  }>(`{ folders(ids:[${env("MONDAY_PROJ_FOLDER_ID")}]) { children { id name } } }`);
-  return soloBoardsDeProyecto(data.folders?.[0]?.children ?? []);
 }
 
 // ── Lectura de la app: solo los tableros ─────────────────────────────────

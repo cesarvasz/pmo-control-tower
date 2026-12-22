@@ -1,6 +1,6 @@
 // SOLO SERVIDOR. El «ID» propio de cada entregable y actividad de un proyecto (PM-024-001; reglas en dominio/id-elemento.ts)
-// en los proyectos que NO vienen de Monday (creados desde una plantilla, p. ej. al clasificar una iniciativa aprobada). Los de
-// Monday los numera la sincronización (datos/sincronizar.ts). Aquí: al crear el tablero y cuando «Actualizar a la plantilla»
+// en los proyectos que NO vienen de Monday (creados desde una plantilla, p. ej. al clasificar una iniciativa aprobada). Los traídos
+// de Monday ya vienen numerados (los numeraba la sincronización, ya quitada). Aquí: al crear el tablero y cuando «Actualizar a la plantilla»
 // le agrega elementos. Lo que se crea a mano en la app ya recibe su número solo (columna «ID automático», datos/operaciones.ts).
 // Con ese ID se arma, entre otras cosas, la dirección de correo de su bitácora (datos/correo-bitacora.ts).
 

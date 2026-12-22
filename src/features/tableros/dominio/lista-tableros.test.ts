@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  buscarTableros, dependeDeMonday, estaArchivado, filtrarPorArchivo, filtrarPorDependencia, filtrarPorPm, numeroDeTablero, ordenarTableros, pmsDeLaLista, pmsDeTablero, rolesDeTablero,
+  buscarTableros, estaArchivado, filtrarPorArchivo, filtrarPorPm, numeroDeTablero, ordenarTableros, pmsDeLaLista, pmsDeTablero, rolesDeTablero,
 } from "./lista-tableros";
 
 const t = (codigo: string | null, nombre: string, sincronizaMonday = false) => ({ codigo, nombre, sincronizaMonday });
@@ -40,10 +40,6 @@ describe("lista de tableros", () => {
     expect(n("nada que ver")).toEqual([]);
   });
 
-  it("depende de Monday mientras se sincroniza", () => {
-    expect(dependeDeMonday(t("PM-010", "x", true))).toBe(true);
-    expect(dependeDeMonday(t("PM-2707", "x", false))).toBe(false);
-  });
 });
 
 describe("filtros de la lista de tableros", () => {
@@ -58,12 +54,6 @@ describe("filtros de la lista de tableros", () => {
     ["18400000010", { pm: "Luis Aguilar, Daniela Alvarez", cku: "Hugo Perez", sponsor: "Gustavo Anderson" }],
     ["t-2707", { pm: "David Guzmán", cku: "Giovani Morales, Marisol Hernández", sponsor: "Alvaro Cabria", estrategia: "Finanzas 360" }],
   ]);
-
-  it("por dependencia: rojos (Monday), verdes (app) o todos", () => {
-    expect(filtrarPorDependencia(lista, "monday")).toEqual([pm010, pml]);
-    expect(filtrarPorDependencia(lista, "app")).toEqual([pm023, pm2707]);
-    expect(filtrarPorDependencia(lista, "todos")).toEqual(lista);
-  });
 
   it("el PM se busca por el board de Monday o, si nació en la app, por su id; varios PM se separan", () => {
     expect(pmsDeTablero(pm023, pmPorBoard)).toEqual(["Daniela Alvarez"]);
