@@ -39,7 +39,6 @@ services:
       TZ: ${TZ:-America/Guatemala}
 
       # ── Secretos: solo servidor, nunca llegan al cliente ──────────────
-      MONDAY_API_KEY: ${MONDAY_API_KEY:?falta en .env}
       # Secret key de Supabase (rol service_role): única llave que lee/escribe las tablas.
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?falta en .env}
       # Protege /api/cron/*. Aquí NODE_ENV es production: vacía, esas rutas rechazan toda llamada (ver lib/cronAuth.ts).
@@ -51,13 +50,6 @@ services:
       CALENDAR_WEBAPP_URL: ${CALENDAR_WEBAPP_URL:-}
       REMINDERS_WEBAPP_URL: ${REMINDERS_WEBAPP_URL:-}
       ROI_WEBAPP_URL: ${ROI_WEBAPP_URL:-}
-
-      # ── IDs de Monday (no son secretos) ───────────────────────────────
-      MONDAY_INI_BOARD_ID: ${MONDAY_INI_BOARD_ID:-18412996100}
-      MONDAY_REQ_BOARD_ID: ${MONDAY_REQ_BOARD_ID:-18413204916}
-      MONDAY_PROJ_FOLDER_ID: ${MONDAY_PROJ_FOLDER_ID:-18108861}
-      MONDAY_EST_BOARD_ID: ${MONDAY_EST_BOARD_ID:-18291587533}
-      MONDAY_RH_BOARD_ID: ${MONDAY_RH_BOARD_ID:-}
 
     # Solo accesible desde el propio host: el proxy inverso hace de puerta.
     # Si el proxy corre como servicio de este compose, borra este bloque y
