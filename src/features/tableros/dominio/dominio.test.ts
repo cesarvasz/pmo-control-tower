@@ -11,7 +11,6 @@ import { CATEGORIAS_STATUS } from "./estados";
 import { CATEGORIAS_TABLERO, rolesFaltantes } from "./categorias";
 import { ACCIONES_TABLEROS, tieneAccionTableros } from "./acciones";
 import { evaluar, filtrarVisibles, puede, validarRegla, type ReglaPermiso, type UsuarioTableros } from "./permisos";
-import { ligarPorEmail } from "./personas";
 
 const unicas = (xs: string[]) => new Set(xs).size === xs.length;
 
@@ -216,13 +215,6 @@ describe("permisos", () => {
     expect(tieneAccionTableros({ pages: {}, actions: { manage_roles: true }, groups: {} }, "tableros_crear")).toBe(true);
     expect(tieneAccionTableros({ pages: {}, actions: { tableros_ver: true }, groups: {} }, "tableros_ver")).toBe(true);
     expect(tieneAccionTableros({ pages: {}, actions: {}, groups: {} }, "tableros_ver")).toBe(false);
-  });
-});
-
-describe("personas", () => {
-  it("liga con usuarios por correo sin importar mayúsculas", () => {
-    const m = ligarPorEmail([{ email: "ana@empresa.com" }, { email: null }], [{ id: "u1", email: "ANA@empresa.com" }]);
-    expect([...m]).toEqual([["ana@empresa.com", "u1"]]);
   });
 });
 

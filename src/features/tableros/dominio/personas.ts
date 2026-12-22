@@ -1,5 +1,4 @@
-// Directorio de personas: validación de sus datos y cómo se liga cada una con el usuario que inicia
-// sesión (por correo). Lógica PURA.
+// Directorio de personas: validación de sus datos y búsqueda por nombre. Lógica PURA.
 
 export interface Persona {
   id: string;
@@ -17,21 +16,6 @@ export interface Persona {
 export function normalizarEmail(e: string | null | undefined): string | null {
   const s = (e ?? "").trim().toLowerCase();
   return s.includes("@") ? s : null;
-}
-
-/** persona.email → app_users.id (comparando correos en minúsculas). */
-export function ligarPorEmail(
-  personas: { email: string | null }[],
-  usuarios: { id: string; email: string }[],
-): Map<string, string> {
-  const porEmail = new Map(usuarios.map((u) => [u.email.trim().toLowerCase(), u.id]));
-  const out = new Map<string, string>();
-  for (const p of personas) {
-    const e = normalizarEmail(p.email);
-    const uid = e ? porEmail.get(e) : undefined;
-    if (e && uid) out.set(e, uid);
-  }
-  return out;
 }
 
 /** Normaliza un nombre para buscarlo (sin acentos, mayúsculas ni espacios de más). */
