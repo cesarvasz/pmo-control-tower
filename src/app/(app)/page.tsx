@@ -421,7 +421,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
             <div className="flex flex-col gap-0.5 pt-3 text-[0.72rem] font-semibold text-[var(--text-muted)]">
               <span>Validación <span style={{ color: "var(--info)" }}>{fmtMoney(colValidacionCost)}</span> / <span style={{ color: "var(--ok)" }}>{fmtMoney(colValidacionBenefit)}</span></span>
               <span>Aprobación <span style={{ color: "var(--info)" }}>{fmtMoney(colAprobacionCost)}</span> / <span style={{ color: "var(--ok)" }}>{fmtMoney(colAprobacionBenefit)}</span></span>
-              <span title="Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files — ya no sale de Monday, no tiene costo asociado (es puro ahorro) ni cambia con el toggle Solo HardSaving">
+              <span title="Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files — no tiene costo asociado (es puro ahorro) ni cambia con el toggle Solo HardSaving">
                 Confirmación (ROI){" "}
                 {confirmacionRoi != null ? (
                   <span style={{ color: "var(--ok)" }}>{fmtMoney(confirmacionRoi)}</span>

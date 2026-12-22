@@ -55,7 +55,7 @@ function deriveMainRisk(r: Omit<PortfolioProjectRow, "mainRisk">): RiskFlag {
     return { label: `Sobrecosto: CPI ${r.cpi.toFixed(2)}`, severity: "high" };
   }
   if (r.healthStatus === null) {
-    return { label: "Datos incompletos (faltan fechas o costos en Monday)", severity: "medium" };
+    return { label: "Datos incompletos (faltan fechas o costos en el tablero)", severity: "medium" };
   }
   if (r.avgSlipDays > 0) {
     return { label: `Tendencia histórica de atraso (${r.avgSlipDays}d hábiles en promedio)`, severity: "low" };

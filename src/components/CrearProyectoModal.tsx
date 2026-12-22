@@ -61,7 +61,7 @@ export default function CrearProyectoModal({ titulo, plantilla, clase, onConfirm
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4 text-[0.84rem]">
         <p>
-          La plantilla «{plantilla}» le asigna la <strong>Clase {clase}</strong> y se crea su tablero de proyecto (fuera de Monday).
+          La plantilla «{plantilla}» le asigna la <strong>Clase {clase}</strong> y se crea su tablero de proyecto.
           Las fechas CPM de cada elemento se capturan después en el tablero.
         </p>
         <div>

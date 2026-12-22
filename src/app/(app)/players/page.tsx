@@ -189,7 +189,7 @@ function Players({ data }: { data: DashboardData }) {
       {ckus.length === 0 ? (
         <div className="rounded-xl border p-4 text-[0.85rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>
           Tu usuario tiene el rol CKU, pero su correo{me?.email ? ` (${me.email})` : ""} no está asociado a ningún CKU en el
-          Directorio RH, así que no hay información para mostrarte. Pide a un Admin que lo revise.
+          Directorio, así que no hay información para mostrarte. Pide a un Admin que lo revise.
         </div>
       ) : (<>
       {/* Mes: acota a las actividades de ese mes (cierre del entregable, o su Limit Date si sigue abierto) y recalcula Cumplimiento, Calidad y el Player. */}

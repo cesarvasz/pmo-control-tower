@@ -452,7 +452,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   /** Iniciativas marcadas en la lista (solo un Admin las elimina): una operación «iniciativa.eliminar» por cada una; las que fallan se cuentan. */
   async function eliminarIniciativas(ids: string[]) {
     const lista = elementos.filter((e) => ids.includes(e.id) && puedeEliminar(e));
-    if (!lista.length) { setFallo("Ninguna de las iniciativas marcadas se puede eliminar (las de Monday se eliminan allá)"); return; }
+    if (!lista.length) { setFallo("No tienes permiso para eliminar ninguna de las iniciativas marcadas"); return; }
     setFallo(null); setAvisoLote(null);
     await conActividad("guardado", async () => {
       const r = await Promise.allSettled(lista.map((x) => enviar(url, "POST", { op: "iniciativa.eliminar", elementoId: x.id })));

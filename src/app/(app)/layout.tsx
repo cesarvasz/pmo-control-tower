@@ -37,7 +37,7 @@ function AlcanceBanner() {
     >
       {alcance.nombre
         ? <>Estás viendo solo lo ligado a tu nombre como {alcance.rol}: <strong className="text-[var(--text-primary)]">{alcance.nombre}</strong>.</>
-        : <>Tu usuario tiene el rol {alcance.rol}, pero tu correo no está asociado a nadie en el Directorio RH, así que no hay información para mostrarte. Pide a un Admin que lo revise.</>}
+        : <>Tu usuario tiene el rol {alcance.rol}, pero tu correo no está asociado a nadie en el Directorio, así que no hay información para mostrarte. Pide a un Admin que lo revise.</>}
     </div>
   );
 }

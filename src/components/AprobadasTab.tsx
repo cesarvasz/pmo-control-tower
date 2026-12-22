@@ -146,7 +146,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     <div>
       <p className="mb-4 text-[0.82rem] text-[var(--text-muted)]">
         Iniciativas ya aprobadas. Al aprobarlas en la pestaña Iniciativas no se pide la Clase: aquí un Admin elige una plantilla y la iniciativa toma la Clase de esa plantilla.
-        Si todavía no tiene proyecto, la app lo crea desde la plantilla (fuera de Monday) y se mide como proyecto según su Clase; con «Datos faltantes» ves qué le falta para medirse bien.
+        Si todavía no tiene proyecto, la app lo crea desde la plantilla y se mide como proyecto según su Clase; con «Datos faltantes» ves qué le falta para medirse bien.
         Si no la apruebas, puedes <strong>Regresarla</strong> al PM (la ve y puede volver a aprobarla) o <strong>Rechazarla</strong> (queda «No aprobada»).
         {!puedeClase && " No tienes permiso para asignar la Clase."}
       </p>

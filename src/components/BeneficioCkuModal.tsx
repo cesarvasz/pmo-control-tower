@@ -268,7 +268,7 @@ export default function BeneficioCkuModal({ cku, beneficioCku, etiquetaRoi, conI
         <div className="rounded-xl p-4 text-center" style={{ background: "var(--bg-hover)" }}>
           <div className="text-[0.62rem] uppercase tracking-widest text-[var(--text-muted)]">Beneficio ROI Confirmado</div>
           <div className="mt-1 text-[1.9rem] font-extrabold leading-tight tabular-nums" style={{ color: "var(--ok)" }}>{usd(beneficioCku.benefitConfirmado)}</div>
-          <div className="mt-0.5 text-[0.74rem] text-[var(--text-muted)]">{etiquetaRoi ?? "El ROI no está disponible: se muestra el confirmado de Monday"}</div>
+          <div className="mt-0.5 text-[0.74rem] text-[var(--text-muted)]">{etiquetaRoi ?? "El ROI no está disponible: se muestra el confirmado de los tableros"}</div>
         </div>
         )}
       </div>

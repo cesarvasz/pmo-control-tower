@@ -38,7 +38,7 @@ export default function SurveySendModal({
 
   const add = async () => {
     const entry = directorio.find((d) => d.email === email);
-    if (!entry) { setErr("Selecciona una persona del Directorio RH."); return; }
+    if (!entry) { setErr("Selecciona una persona del Directorio."); return; }
     setSaving(true); setErr("");
     try {
       const res = await authedFetch("/api/surveys", {
@@ -95,7 +95,7 @@ export default function SurveySendModal({
 
         {/* Agregar persona */}
         <div className="border-b px-6 py-4" style={{ borderColor: "var(--border)" }}>
-          <div className="text-[0.68rem] uppercase tracking-wide text-[var(--text-muted)]">Agregar destinatario (Directorio RH)</div>
+          <div className="text-[0.68rem] uppercase tracking-wide text-[var(--text-muted)]">Agregar destinatario (Directorio)</div>
           <div className="mt-2 flex items-center gap-2">
             <select
               value={email}

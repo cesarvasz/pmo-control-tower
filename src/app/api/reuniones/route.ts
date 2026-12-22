@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     const invitados: Invitado[] = [];
     for (const id of b.invitados) {
       const p = typeof id === "string" ? directorio.get(id) : undefined;
-      if (!p) return NextResponse.json({ error: "Solo se puede invitar a personas activas del Directorio RH con correo" }, { status: 400 });
+      if (!p) return NextResponse.json({ error: "Solo se puede invitar a personas activas del Directorio con correo" }, { status: 400 });
       invitados.push({ personaId: p.id, email: p.email!, nombre: p.nombre });
     }
 

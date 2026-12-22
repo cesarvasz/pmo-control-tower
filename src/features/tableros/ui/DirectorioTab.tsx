@@ -121,7 +121,7 @@ export default function DirectorioTab() {
                 <thead>
                   <tr>
                     <th>Nombre</th><th>Grupo</th><th>Rol</th><th>TLD</th><th>Hrs/mes</th><th>Correo</th>
-                    {campos.map((c) => <th key={c.id} title="Campo propio (no viene del Directorio RH)">{c.titulo}</th>)}
+                    {campos.map((c) => <th key={c.id} title="Campo propio (agregado en la app, no es de los fijos)">{c.titulo}</th>)}
                     <th>Usuario de la app</th><th>Estado</th>
                   </tr>
                 </thead>

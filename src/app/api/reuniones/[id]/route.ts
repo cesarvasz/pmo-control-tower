@@ -27,7 +27,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       invitados = [];
       for (const pid of b.invitados) {
         const p = typeof pid === "string" ? directorio.get(pid) : undefined;
-        if (!p) return NextResponse.json({ error: "Solo se puede invitar a personas activas del Directorio RH con correo" }, { status: 400 });
+        if (!p) return NextResponse.json({ error: "Solo se puede invitar a personas activas del Directorio con correo" }, { status: 400 });
         invitados.push({ personaId: p.id, email: p.email!, nombre: p.nombre });
       }
     }

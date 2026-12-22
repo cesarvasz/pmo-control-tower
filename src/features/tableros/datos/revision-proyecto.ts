@@ -15,7 +15,7 @@ import type { ProyectoDeIniciativa } from "./proyecto-iniciativa";
 export async function revisionDeProyecto(tableroId: string): Promise<{ proyecto: ProyectoDeIniciativa; revision: RevisionProyecto }> {
   const fila = unwrap(await getSupabaseAdmin().from("tableros").select("id, codigo, nombre, desde_iniciativa").eq("id", tableroId).is("archivado_at", null).maybeSingle());
   if (!fila) throw new ErrorTablero(404, "El tablero del proyecto ya no existe");
-  if (!fila.desde_iniciativa) throw new ErrorTablero(409, "Este tablero no es un proyecto nacido de una iniciativa: sus datos se revisan en las métricas de Monday.");
+  if (!fila.desde_iniciativa) throw new ErrorTablero(409, "Este tablero no es un proyecto nacido de una iniciativa: la revisión de datos faltantes es solo para esos proyectos.");
   const proyecto: ProyectoDeIniciativa = { id: fila.id, codigo: fila.codigo ?? "", nombre: fila.nombre };
 
   const [t, clases, contexto] = await Promise.all([leerTablero(proyecto.id, ACCESO_SISTEMA_INICIATIVAS), getClases(), proyectoDesdeTableros(proyecto.id)]);

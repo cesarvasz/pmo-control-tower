@@ -146,7 +146,7 @@ export default function PMValueModal({ pm, valueAll, valueHard, initialHard, onC
                 <Row label="Confirmación VPC (subconjunto de Aprobación)" c={value.confirmacionCost} b={value.confirmacionBenefit} />
                 {value.confirmacionRoi && (
                   <div className="text-[0.68rem] text-[var(--text-muted)]">
-                    El beneficio confirmado de este PM viene de {value.confirmacionRoi} (página ROI), no de Monday.
+                    El beneficio confirmado de este PM viene de {value.confirmacionRoi} (página ROI), no de los tableros.
                   </div>
                 )}
                 <div className="h-px" style={{ background: "var(--border)" }} />
@@ -234,7 +234,7 @@ export default function PMValueModal({ pm, valueAll, valueHard, initialHard, onC
                       {value.confirmacionRoi && (
                         <tr>
                           <td colSpan={4} className="px-3 py-1.5 text-[0.68rem] text-[var(--text-muted)]">
-                            Total de Confirmación = {value.confirmacionRoi} (página ROI). La columna por ítem es la de Monday y no suma a ese total.
+                            Total de Confirmación = {value.confirmacionRoi} (página ROI). La columna por ítem es la del tablero y no suma a ese total.
                           </td>
                         </tr>
                       )}

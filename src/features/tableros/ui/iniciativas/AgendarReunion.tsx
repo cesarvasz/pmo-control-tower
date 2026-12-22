@@ -208,7 +208,7 @@ export default function AgendarReunion({ elementoId, accion, personas, reunion, 
         {/* Izquierda: con quién, cuándo y de qué */}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <span className={etiquetaPanel}>Invitados <span className="font-normal text-[var(--text-muted)]">· Directorio RH</span></span>
+            <span className={etiquetaPanel}>Invitados <span className="font-normal text-[var(--text-muted)]">· Directorio</span></span>
             {invitados.length > 0 && (
               <ul className="flex flex-wrap gap-1.5">
                 {invitados.map((id) => {

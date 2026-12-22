@@ -31,7 +31,7 @@ export async function POST(request: Request) {
 
     // Solo personas del Directorio: no se puede usar esta ruta para espiar el calendario de cualquiera
     const directorio = new Set((await listarPersonas()).filter((p) => p.activo && p.email).map((p) => p.email!.trim().toLowerCase()));
-    if (correos.some((c) => !directorio.has(c))) return NextResponse.json({ error: "Solo se puede invitar a personas del Directorio RH" }, { status: 400 });
+    if (correos.some((c) => !directorio.has(c))) return NextResponse.json({ error: "Solo se puede invitar a personas del Directorio" }, { status: 400 });
 
     const token = await accessTokenDe(me.uid);
     // Un día de margen a cada lado: la ventana de Guatemala (UTC-6) cruza el día UTC

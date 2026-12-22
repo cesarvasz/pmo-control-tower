@@ -39,7 +39,7 @@ export function tarjetaIniciativa(v: VistaIniciativa): Tarjeta {
   return tarjetaFormulario({
     titulo: "Nueva iniciativa", campos: v.campos, url: v.url, flujo: v.flujo, parametros, leidos, errores: v.errores,
     enviar: { texto: "Crear iniciativa", accion: ACCION_CREAR },
-    aviso: { etiqueta: "Se crea a tu nombre", texto: v.cku ? `CKU: ${v.cku}` : "CKU: sin asignar (no estás en el Directorio RH)" },
+    aviso: { etiqueta: "Se crea a tu nombre", texto: v.cku ? `CKU: ${v.cku}` : "CKU: sin asignar (no estás en el Directorio)" },
     // Si subió archivos y luego desmarcó la casilla, se siguen viendo: también se pegan al crearla.
     extra: marcoAdjuntare(leidos) || archivos.length ? widgetsArchivos(v, archivos, parametros) : [],
   });

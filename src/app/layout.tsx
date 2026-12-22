@@ -18,7 +18,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "PMO Dashboard",
-  description: "Suite de dashboards PMO · Monday.com",
+  description: "Suite de dashboards del PMO",
   // Nombre al instalarla como app (PWA / APK). El manifest vive en app/manifest.ts y el ícono de iOS en app/apple-icon.png.
   applicationName: "PMO Control Tower",
   appleWebApp: { capable: true, title: "PMO CT", statusBarStyle: "black" },

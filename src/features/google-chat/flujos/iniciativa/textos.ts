@@ -23,7 +23,7 @@ export function textoCreada(o: {
   const guardados = o.archivos?.guardados ?? [];
   return [
     `✅ Se creó la iniciativa *${nombreConId(o.ini)}* (status New, en Nuevas Iniciativas).`,
-    o.cku ? `CKU: ${o.cku}. El PMO le asignará PM y Estrategia.` : "Sin CKU (no estás en el Directorio RH). El PMO le asignará CKU, PM y Estrategia.",
+    o.cku ? `CKU: ${o.cku}. El PMO le asignará PM y Estrategia.` : "Sin CKU (no estás en el Directorio). El PMO le asignará CKU, PM y Estrategia.",
     o.ini.sinDescripcion ? "⚠️ No pude guardar la descripción en la bitácora: agrégala en la app o avísale al PMO." : "La descripción quedó en su bitácora.",
     guardados.length ? `📎 Adjunté ${lista(guardados)} a la descripción.` : null,
     ...(o.archivos?.fallidos ?? []).map((f) => `⚠️ «${f.nombre}» no se adjuntó: ${f.motivo}.${o.adjuntos ? " Mándamelo aquí en el chat o súbelo en la app." : " Súbelo en la app."}`),
