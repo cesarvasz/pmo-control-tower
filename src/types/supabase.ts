@@ -1018,139 +1018,6 @@ export type Database = {
         }
         Relationships: []
       }
-      monday_boards: {
-        Row: {
-          activo: boolean
-          columnas: Json
-          cortado_at: string | null
-          id: string
-          nombre: string
-          orden: number | null
-          padre_board_id: string | null
-          synced_at: string | null
-          tipo: string
-          updated_at: string
-          version: number
-        }
-        Insert: {
-          activo?: boolean
-          columnas?: Json
-          cortado_at?: string | null
-          id: string
-          nombre: string
-          orden?: number | null
-          padre_board_id?: string | null
-          synced_at?: string | null
-          tipo: string
-          updated_at?: string
-          version?: number
-        }
-        Update: {
-          activo?: boolean
-          columnas?: Json
-          cortado_at?: string | null
-          id?: string
-          nombre?: string
-          orden?: number | null
-          padre_board_id?: string | null
-          synced_at?: string | null
-          tipo?: string
-          updated_at?: string
-          version?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "monday_boards_padre_board_id_fkey"
-            columns: ["padre_board_id"]
-            isOneToOne: false
-            referencedRelation: "monday_boards"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      monday_items: {
-        Row: {
-          board_id: string
-          column_values: Json
-          deleted_at: string | null
-          email: string | null
-          grupo: string | null
-          id: string
-          nombre: string
-          orden: number
-          parent_id: string | null
-          sub_board_id: string | null
-          synced_at: string
-        }
-        Insert: {
-          board_id: string
-          column_values?: Json
-          deleted_at?: string | null
-          email?: string | null
-          grupo?: string | null
-          id: string
-          nombre: string
-          orden: number
-          parent_id?: string | null
-          sub_board_id?: string | null
-          synced_at?: string
-        }
-        Update: {
-          board_id?: string
-          column_values?: Json
-          deleted_at?: string | null
-          email?: string | null
-          grupo?: string | null
-          id?: string
-          nombre?: string
-          orden?: number
-          parent_id?: string | null
-          sub_board_id?: string | null
-          synced_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "monday_items_board_id_fkey"
-            columns: ["board_id"]
-            isOneToOne: false
-            referencedRelation: "monday_boards"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      monday_sync_runs: {
-        Row: {
-          detalle: Json
-          error: string | null
-          finished_at: string | null
-          id: number
-          ok: boolean | null
-          origen: string
-          started_at: string
-          tipo: string
-        }
-        Insert: {
-          detalle?: Json
-          error?: string | null
-          finished_at?: string | null
-          id?: never
-          ok?: boolean | null
-          origen: string
-          started_at?: string
-          tipo: string
-        }
-        Update: {
-          detalle?: Json
-          error?: string | null
-          finished_at?: string | null
-          id?: never
-          ok?: boolean | null
-          origen?: string
-          started_at?: string
-          tipo?: string
-        }
-        Relationships: []
-      }
       on_hold: {
         Row: {
           created_at: string
@@ -1922,45 +1789,6 @@ export type Database = {
           },
         ]
       }
-      tablero_sincronizaciones: {
-        Row: {
-          error: string | null
-          estado: string
-          fin: string | null
-          id: number
-          inicio: string
-          latido: string | null
-          origen: string
-          pasos: Json
-          resumen: Json
-          trabajando_hasta: string | null
-        }
-        Insert: {
-          error?: string | null
-          estado?: string
-          fin?: string | null
-          id?: never
-          inicio?: string
-          latido?: string | null
-          origen: string
-          pasos?: Json
-          resumen?: Json
-          trabajando_hasta?: string | null
-        }
-        Update: {
-          error?: string | null
-          estado?: string
-          fin?: string | null
-          id?: never
-          inicio?: string
-          latido?: string | null
-          origen?: string
-          pasos?: Json
-          resumen?: Json
-          trabajando_hasta?: string | null
-        }
-        Relationships: []
-      }
       tablero_solicitudes_fecha: {
         Row: {
           aprobadores: Json
@@ -2195,14 +2023,6 @@ export type Database = {
       guardar_metas_implementacion: {
         Args: { p_by: string; p_metas: Json; p_objetivos: Json }
         Returns: undefined
-      }
-      mirror_desactivar_boards: {
-        Args: { p_tipo: string; p_vigentes: string[] }
-        Returns: number
-      }
-      mirror_guardar_board: {
-        Args: { p_board: Json; p_items: Json }
-        Returns: Json
       }
       pmis_aprobar_presupuesto: {
         Args: { p_autor: string; p_id: string }

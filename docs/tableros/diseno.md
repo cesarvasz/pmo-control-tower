@@ -424,6 +424,11 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > nombre, como antes) y los títulos de columna del Directorio RH (constante `COLUMNAS_RH` en `dominio/dashboard.ts`, con los
 > mismos ids que leen los procesadores). Comparado antes/después: orden de proyectos y directorio idénticos. Desde aquí las
 > tablas `monday_boards`, `monday_items`, `monday_sync_runs` y `tablero_sincronizaciones` no las lee nadie.
+>
+> **Copia de Monday borrada (2026-12-22).** Con ese código en producción se borraron las cuatro tablas y las funciones
+> `mirror_guardar_board` y `mirror_desactivar_boards` (migración `20261222150000_borrar_copia_monday.sql`). La última corrida de
+> la sincronización fue el 2026-12-22 a las 15:37 UTC. Respaldo en JSON, fuera del repo: `PMO CT/respaldos/copia-monday-2026-12-22`
+> (48 boards, 2361 items, 975 corridas, 972 registros de sincronización). Lo que este documento dice sobre esas tablas es historia.
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,
