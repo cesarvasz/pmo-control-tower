@@ -39,7 +39,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ boar
     // para que resolverIniDeBoard aplique correctamente sus excepciones (ej.
     // PM-013 hereda Estrategia/Sponsor/CKU de PM-003, ver proj.ts) aunque acá
     // solo se traigan los items de UNO.
-    // Con FUENTE_DATOS=tableros sale de Supabase (ver lib/fuenteDatos.ts).
+    // Sale de los tableros de Supabase (ver fetchProjBoardConContexto en lib/monday.ts).
     const { allBoardsMeta, projRaw, iniItems, hrItems } = await fetchProjBoardConContexto(boardId);
 
     if (!projRaw || !allBoardsMeta.some((b) => b.id === boardId)) {

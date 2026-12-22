@@ -30,8 +30,6 @@ interface Corrida {
   resumen: { copia?: { ok: boolean; boards: number; errores: string[] }; boards: BoardCorrida[]; enCurso?: string | null };
   pendientes: number; latido: string | null;
 }
-/** De dónde lee la app en este servidor (lib/fuenteDatos.ts · FuenteEfectiva). */
-interface Fuente { configurada: "monday" | "tableros"; fuente: "monday" | "tableros"; actualizadoAl: string | null; motivo?: string }
 
 const ORIGEN: Record<string, string> = { manual: "a mano", programada: "programada en esta PC", nube: "programada en la nube" };
 
@@ -97,7 +95,7 @@ export default function MigracionTab() {
   const puede = tieneAccionTableros(me?.permissions, "tableros_crear");
   const { data, error, recargar } = useCarga<{ boards: BoardImportable[] }>(puede ? URL_API : "");
   // Se consulta cada 5 s mientras corre una sincronización: en silencio, para que la barra de progreso no parpadee.
-  const sync = useCarga<{ corridas: Corrida[]; fuente: Fuente }>(puede ? URL_SYNC : "", { actividad: "silenciosa" });
+  const sync = useCarga<{ corridas: Corrida[] }>(puede ? URL_SYNC : "", { actividad: "silenciosa" });
   const [estado, setEstado] = useState<Record<string, Estado>>({});
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [viendo, setViendo] = useState<string | null>(null);
@@ -206,22 +204,11 @@ export default function MigracionTab() {
           la PC encendida); en producción, <code>pg_cron</code> de Supabase llama cada minuto a <code>/api/cron/tableros-sync</code>, que sigue la
           corrida abierta o abre una nueva cada hora.
         </p>
-        {sync.data?.fuente.configurada === "tableros" && sync.data.fuente.fuente === "monday" ? (
-          <Nota tono="mal">
-            <strong>Respaldo activo: la app está leyendo de Monday</strong> aunque este servidor tiene <code>FUENTE_DATOS=tableros</code>.{" "}
-            {sync.data.fuente.motivo} Vuelve a los tableros sola en cuanto termine una sincronización correcta.
-          </Nota>
-        ) : sync.data?.fuente.configurada === "tableros" ? (
+        {sync.data && (
           <Nota tono="ok">
-            <strong>La app lee de los tableros</strong> en este servidor (<code>FUENTE_DATOS=tableros</code>): Control Tower, Players, Portafolio,
-            Proyectos… muestran lo de la última sincronización. El status que se cambia en /proyectos sigue yendo a Monday y ese board se
-            sincroniza al momento. Si la sincronización se atrasa más de 2 horas, la app vuelve a leer de Monday sola.
+            <strong>La app lee solo de los tableros</strong>: Control Tower, Players, Portafolio, Prioridades… muestran lo que está en la app al
+            momento. Ningún tablero se sincroniza con Monday y ya no hay respaldo que vuelva a leer de Monday.
           </Nota>
-        ) : sync.data && (
-          <p className="mt-1 text-[0.75rem] text-[var(--text-muted)]">
-            La app lee de Monday en este servidor. Para que lea de los tableros: <code>FUENTE_DATOS=tableros</code> en <code>.env.local</code> y
-            reiniciar el servidor.
-          </p>
         )}
         {corridas.length > 1 && (
           <div className="mt-2">

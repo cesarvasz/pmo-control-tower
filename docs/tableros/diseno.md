@@ -384,6 +384,15 @@ traerlo, su bitácora y archivos, su comparación. La cola de pasos que faltan v
 o si leer los tableros falla, lee de Monday y lo deja en el log; vuelve a los tableros sola con la
 siguiente sincronización correcta. La pestaña Migración muestra «Respaldo activo» con el motivo.
 
+> **Quitado el 2026-12-22 (salida de Monday, paso 1).** Con todo cortado (0 tableros sincronizados), el respaldo ya no protegía
+> nada: solo hacía que, sin sincronización por más de 2 h, la app volviera a pedirle a Monday una copia congelada. Ahora la app lee
+> **solo de los tableros** (`fetchDashboardRaw`, `fetchProjBoardConContexto` y `fetchHrItems` en `lib/monday.ts`); se borraron
+> `lib/fuenteDatos.ts` (`FUENTE_DATOS`, `decidirFuente`, `conLosDeLaApp`), `fuenteEfectiva`, `cortadosDesdeTableros` y
+> `proyectosDeIniciativas`. `fetchedAt` («Actualizado:» del Topbar, «datos al» de Portafolio, el corte de Prioridades) es el momento
+> de la lectura, ya no el inicio de la última sincronización. Verificado sin la llave de Monday en el proceso: dashboard completo,
+> refresh de PM-013 y directorio, 0 llamadas a Monday; ningún KPI cambia. Pasos siguientes: apagar `tableros-sync` en pg_cron (cuando
+> esto esté en producción), borrar el código que solo servía a Monday y quitar las variables `MONDAY_*` de Vercel.
+
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,
 0 diferencias con Monday. Dos llamadas a la vez → una «ocupada». Un proceso muerto a medio paso →

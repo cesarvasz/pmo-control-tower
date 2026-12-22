@@ -284,14 +284,12 @@ describe.skipIf(!ACTIVO)("Iniciativas · completar la Meeting 1 y la Meeting 2 (
     expect((await db().from("tableros").select("id").eq("desde_iniciativa", iniE)).data).toEqual([]);
 
     // El proyecto ya cuenta en las métricas aunque no venga de Monday (los demás tableros nacidos en la app, no)
-    const { leerFuenteTableros, proyectosDeIniciativas, proyectoDesdeTableros } = await import("./fuente-dashboard");
+    const { leerFuenteTableros, proyectoDesdeTableros } = await import("./fuente-dashboard");
     const fuente = await leerFuenteTableros({ paraLaApp: true });
     expect(fuente.projBoards.map((x) => x.id)).toContain(proyectoId);
     expect(fuente.projRaw.find((x) => x.id === proyectoId)?.items_page.items).toHaveLength(1);
     expect(fuente.projBoards.map((x) => x.id)).not.toContain(tableroId); // el tablero de prueba de iniciativas no es un proyecto
-    const propios = await proyectosDeIniciativas();
-    expect(propios.projBoards.map((x) => x.id)).toContain(proyectoId);
-    expect(propios.projRaw.find((x) => x.id === proyectoId)?.name).toBe(`${cl1.proyecto!.codigo} | Iniciativa B`);
+    expect(fuente.projRaw.find((x) => x.id === proyectoId)?.name).toBe(`${cl1.proyecto!.codigo} | Iniciativa B`);
 
     // «Datos faltantes»: se revisa lo que ven las métricas (el proyecto procesado y enlazado con su iniciativa)
     const { projProcess, projEnrichBoards, buildIniLookup } = await import("@/lib/proj");

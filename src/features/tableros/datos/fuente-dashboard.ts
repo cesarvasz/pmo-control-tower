@@ -12,7 +12,7 @@
 // dos lados y se lee una sola vez. Lo de Apps Script y Sheets (calendario, hoja, recordatorios,
 // ROI) no entra: no depende de la fuente y se deja vacío en los dos.
 
-import { getSupabaseAdmin, leer, leerFilas, selectAll, unwrap } from "@/lib/supabase-admin";
+import { getSupabaseAdmin, leer, leerFilas, selectAll } from "@/lib/supabase-admin";
 import { leerBoardsEspejo, leerProjBoardsEspejo, aProjBoardRaw } from "@/lib/mondayMirrorRead";
 import { buildDashboardData } from "@/lib/dashboardData";
 import { listNpsRecords } from "@/lib/surveys";
@@ -29,7 +29,6 @@ import {
 import { seMidePorItem, type TableroCompleto } from "../dominio/tablero";
 import { claveNombre } from "../dominio/personas";
 import { abrirLoteTableros, listarPersonasCorto, type Acceso, type LoteTableros } from "./tableros";
-import { directorioCortado } from "./personas";
 
 const ACCESO_SISTEMA: Acceso = { usuario: { rolId: "admin", esAdmin: true, personaId: null }, reglas: [] };
 
@@ -119,56 +118,6 @@ async function medicionDeProyecto(t: TableroCompleto, mapaPersonas: Map<string, 
   return { ckus: (roles?.cku ?? []).map((id) => mapaPersonas.get(id)?.nombre ?? "").filter(Boolean) };
 }
 
-/**
- * Después del CORTE: el Directorio RH (si se cortó) y las Iniciativas, Estrategia y PML cuyos tableros (traídos de Monday) ya NO se sincronizan. Ahí manda la app, y su
- * board de Monday quedó congelado: aunque el resto del dashboard se lea de Monday (FUENTE_DATOS=monday, o el respaldo cuando
- * la sincronización se atrasa), estas deben salir de aquí. Devuelve solo las categorías ya cortadas ({} si ninguna).
- */
-export async function cortadosDesdeTableros(): Promise<Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "reqItems" | "hrItems">>> {
-  const db = getSupabaseAdmin();
-  const [filas, dirCortado] = await Promise.all([
-    leerFilas(db.from("tableros").select("id, categoria").is("archivado_at", null)
-      .not("monday_board_id", "is", null).eq("sincroniza_monday", false).in("categoria", ["iniciativas", "estrategia", "pml"])),
-    directorioCortado(),
-  ]);
-  // El Directorio RH cortado: las personas salen de la app (tabla personas, con la forma del board de Monday).
-  const hr: Partial<Pick<FuenteMonday, "hrItems">> = dirCortado ? { hrItems: await leerHrItems() } : {};
-  if (!filas.length) return hr;
-  const [personas, lote] = await Promise.all([listarPersonasCorto(), abrirLoteTableros(filas.map((f) => f.id), ACCESO_SISTEMA)]);
-  const mapaPersonas = new Map<string, PersonaMetricas>(personas.map((p) => [p.id, p]));
-  const items = async (categoria: string) =>
-    (await Promise.all(filas.filter((f) => f.categoria === categoria).map((f) => itemsDeTablero(f.id, mapaPersonas, true, lote))))
-      .flatMap((x) => x?.items ?? []);
-  const out: Partial<Pick<FuenteMonday, "iniItems" | "estrategiaItems" | "reqItems" | "hrItems">> = { ...hr };
-  if (filas.some((f) => f.categoria === "iniciativas")) out.iniItems = await items("iniciativas");
-  if (filas.some((f) => f.categoria === "estrategia")) out.estrategiaItems = await items("estrategia");
-  if (filas.some((f) => f.categoria === "pml")) out.reqItems = await items("pml");
-  return out;
-}
-
-/**
- * Los proyectos cuya fuente es la app aunque lo demás se lea de Monday (FUENTE_DATOS=monday, o el respaldo cuando la sincronización se
- * atrasa): los que nacieron de una Iniciativa aprobada y viven SOLO en la app (sin board en Monday), y los traídos de Monday que ya se
- * CORTARON (dejaron de sincronizarse: su board de Monday quedó congelado). Igual que Iniciativas y Estrategia tras el corte. Un cortado va
- * con el id de su board de Monday (el mismo con que lo conocen las bases del EVM, las atribuciones, etc.): quien lo suma a lo de Monday
- * debe quitar la copia congelada de allá (`id` repetido). Con la fuente en los tableros ya entran por `leerFuenteTableros`.
- * `soloId`: solo ese (el refresh de un board; id de Monday o del tablero).
- */
-export async function proyectosDeIniciativas(soloId?: string): Promise<{ projBoards: { id: string; name: string }[]; projRaw: ProjBoardRaw[] }> {
-  const filas = unwrap(await getSupabaseAdmin().from("tableros").select("id, nombre, codigo, monday_board_id, desde_iniciativa")
-    .eq("categoria", "proyecto").eq("sincroniza_monday", false).is("archivado_at", null).order("codigo")) ?? [];
-  // Nacidos de una iniciativa (sin board en Monday) o traídos de Monday y cortados. Un tablero libre de categoría Proyecto no cuenta.
-  const propios = filas.filter((f) => f.monday_board_id || f.desde_iniciativa);
-  const idBoard = (f: { id: string; monday_board_id: string | null }) => f.monday_board_id ?? f.id;
-  const aLeer = soloId ? propios.filter((f) => f.id === soloId || f.monday_board_id === soloId) : propios;
-  const projBoards = propios.map((f) => ({ id: idBoard(f), name: nombreBoard(f) }));
-  if (!aLeer.length) return { projBoards, projRaw: [] };
-  const [personas, lote] = await Promise.all([listarPersonasCorto(), abrirLoteTableros(aLeer.map((f) => f.id), ACCESO_SISTEMA)]);
-  const mapaPersonas = new Map<string, PersonaMetricas>(personas.map((p) => [p.id, p]));
-  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, true, lote)))).filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
-  return { projBoards, projRaw: completos.map(({ t, items }) => ({ id: t.tablero.mondayBoardId ?? t.tablero.id, name: nombreBoard(t.tablero), items_page: { items } })) };
-}
-
 export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteTableros> {
   const { soloProyecto, paraLaApp = false } = opciones;
   const db = getSupabaseAdmin();
@@ -231,20 +180,13 @@ export async function dashboardRawDesdeTableros(): Promise<DashboardRaw> {
   return { ...resto, ...comunes };
 }
 
-// ── Fase 6: lo que usa la app con FUENTE_DATOS=tableros ──────────────────────
+// ── Lo que lee la app (lib/monday.ts): solo los tableros ─────────────────────
 
-/** Cuándo empezó la última sincronización que terminó (los datos de Monday son de ese momento). */
-export async function ultimaSincronizacion(): Promise<string | null> {
-  const r = unwrap(await getSupabaseAdmin().from("tablero_sincronizaciones").select("inicio")
-    .in("estado", ["ok", "con_errores"]).order("inicio", { ascending: false }).limit(1).maybeSingle());
-  return r?.inicio ?? null;
-}
-
-/** La parte de Monday del dashboard, leída de los tableros. `actualizadoAl`: la última sincronización. */
-export async function fuenteMondayDesdeTableros(): Promise<{ fuente: FuenteMonday; actualizadoAl: string | null }> {
-  const [{ soloEnLaApp: _ignorado, ...fuente }, actualizadoAl] = await Promise.all([leerFuenteTableros({ paraLaApp: true }), ultimaSincronizacion()]);
+/** La parte del dashboard que antes venía de Monday (Iniciativas, PML, Estrategia, Directorio y Proyectos), leída de los tableros. */
+export async function fuenteMondayDesdeTableros(): Promise<FuenteMonday> {
+  const { soloEnLaApp: _ignorado, ...fuente } = await leerFuenteTableros({ paraLaApp: true });
   void _ignorado;
-  return { fuente, actualizadoAl };
+  return fuente;
 }
 
 /** Un solo proyecto (el refresh de un board): sus items, la lista de todos los boards, Iniciativas
@@ -284,7 +226,7 @@ export interface ComparacionDashboard extends ResultadoParidadDashboard {
 export async function compararDashboardCompleto(): Promise<ComparacionDashboard> {
   const inicio = Date.now();
   const [monday, tableros, comunes, personas, copia] = await Promise.all([
-    // Los tableros, tal como los lee la app con FUENTE_DATOS=tableros.
+    // Los tableros, tal como los lee la app.
     leerFuenteCopiaMonday(), leerFuenteTableros({ paraLaApp: true }), leerComunes(), listarPersonasCorto(),
     getSupabaseAdmin().from("monday_boards").select("synced_at").eq("activo", true).order("synced_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
