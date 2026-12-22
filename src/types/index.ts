@@ -561,14 +561,6 @@ export interface ProjBoard {
   iniClase?: "A" | "B" | "C"; // clase con la que se aprobó su Iniciativa (PM "A"/"B"/"C"); solo la sugiere la pestaña Clasificación
 }
 
-/** Un comentario de la bitácora (Updates) de Monday de un item/hito de Proyectos. */
-export interface ProjUpdate {
-  id: string;
-  textBody: string;
-  createdAt: string; // ISO
-  creatorName: string;
-}
-
 export interface CalMeeting {
   inicio: Date;
   fin: Date;

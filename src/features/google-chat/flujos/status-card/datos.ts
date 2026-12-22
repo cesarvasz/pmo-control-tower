@@ -1,5 +1,5 @@
-// SOLO SERVIDOR. Flujo «Status Card»: los MISMOS datos que la Status Card de /resumen-ejecutivo y del reporte de
-// /proyectos (buildStatusReportDataForBoard), armados en el servidor como el cron semanal: Single Fetch
+// SOLO SERVIDOR. Flujo «Status Card»: los MISMOS datos que la Status Card de /resumen-ejecutivo y del informe del
+// proyecto (buildStatusReportDataForBoard), armados en el servidor como el cron semanal: Single Fetch
 // (fetchDashboardRaw, con su caché de 60 s) + lo guardado en Supabase + buildDashboardData + On Hold fuera.
 // Solo lee: no sincroniza baselines (eso lo sigue haciendo /api/dashboard cuando alguien abre la app).
 
@@ -14,10 +14,8 @@ import { splitBoardName } from "@/lib/proj";
 import type { DashboardData, ProjBoard } from "@/types";
 import { AvisoChat, cuentaDe, type UsuarioChat } from "../../nucleo/flujo";
 
-/** Páginas de la app que muestran la Status Card: quien tiene alguna, puede pedirla al bot. */
-const PAGINAS = ["resumen-ejecutivo", "proyectos"] as const;
-
-export const puedeVerStatusCard = (me: AppUser) => PAGINAS.some((p) => !!me.permissions.pages?.[p]);
+/** La página de la app que muestra la Status Card: quien la tiene, puede pedirla al bot. */
+export const puedeVerStatusCard = (me: AppUser) => !!me.permissions.pages?.["resumen-ejecutivo"];
 
 async function armarDashboard(): Promise<DashboardData> {
   const [raw, projItemBaselines, atrasoDetalles, boardAlcance, onHold] = await Promise.all([

@@ -241,8 +241,7 @@ export function buildDevTimelines(
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// PRESENTACIÓN DEL GANTT — compartida entre la página completa
-// (/desarrollo-timelines) y el mini-Gantt por proyecto (ProjectReportModal →
+// PRESENTACIÓN DEL GANTT — la usa el mini-Gantt por proyecto (ProjectReportModal →
 // pestaña "Desarrollo Timeliness"). Única fuente de la clasificación
 // visual/estado de cada hito — no recalcular esto en cada pantalla.
 // ─────────────────────────────────────────────────────────────────────
@@ -260,7 +259,7 @@ export type BarStatus = "completado" | "enTiempo" | "atrasado" | "futuro";
 
 /** Estado de la BARRA del Gantt (y de "atrasado" para las tarjetas de En Curso):
  *  se lee del status del step "Entrega Desarrollo" (`devStatus`), NO de fechas
- *  comparadas entre sí. Ver detalle de cada caso en desarrollo-timelines/page.tsx. */
+ *  comparadas entre sí. */
 export function barStatus(r: DevTimelineRow, nowMs: number): BarStatus {
   const kind = devStatusKind(r.devStatus);
   if (kind === "done") return "completado";

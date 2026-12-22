@@ -8,8 +8,7 @@ import { randomUUID } from "node:crypto";
 import { enTrozos, getSupabaseAdmin, leerFilas, PG, selectAll, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import type { Json, Tables, TablesUpdate } from "@/types/supabase";
-import { abrirCopia, boardsACopiar, cerrarCopia, copiarBoards, fallarCopia, sincronizarBoard } from "@/lib/mondayMirrorSync";
-import type { TipoBoard } from "@/lib/mondayMirror";
+import { abrirCopia, boardsACopiar, cerrarCopia, copiarBoards, fallarCopia } from "@/lib/mondayMirrorSync";
 import { filaIgual } from "../dominio/paridad";
 import {
   decidirTick, describirPaso, HORAS_MAX_CORRIDA, MAX_INTENTOS_POR_PASO, pasoCritico, pasosDeCopia, pasosDeTableros, type Paso, type PasoEnCola,
@@ -224,23 +223,6 @@ export async function sincronizarTablero(tableroId: string, opciones: { simular?
   unwrap(await db.rpc("tablero_recalcular_responsables", { p_tablero: tableroId }));
   unwrap(await db.from("tableros").update({ actualizado_at: ahora }).eq("id", tableroId));
   return res;
-}
-
-/** Fase 6 (convivencia): tras escribir en Monday a un item (p. ej. su status desde /proyectos),
- *  copia SOLO ese board de Monday y lo trae a su tablero, para que la app lo vea al momento sin
- *  esperar la sincronización de cada hora. Unos segundos (un board). */
-export async function sincronizarProyectoDeItem(itemId: string): Promise<ResultadoTablero> {
-  const db = getSupabaseAdmin();
-  const item = unwrap(await db.from("monday_items").select("board_id").eq("id", itemId).maybeSingle());
-  if (!item) throw new ErrorTablero(404, "Ese item no está en la copia de Monday");
-  const [board, t] = await Promise.all([
-    db.from("monday_boards").select("tipo").eq("id", item.board_id).maybeSingle().then(unwrap),
-    db.from("tableros").select("id").eq("monday_board_id", item.board_id).is("archivado_at", null).eq("sincroniza_monday", true).maybeSingle().then(unwrap),
-  ]);
-  if (!board) throw new ErrorTablero(404, "Ese board no está en la copia de Monday");
-  if (!t) throw new ErrorTablero(404, "Ese board no tiene un tablero que se sincronice con Monday");
-  await sincronizarBoard(item.board_id, board.tipo as TipoBoard);
-  return sincronizarTablero(t.id);
 }
 
 // ── La corrida, por pasos ────────────────────────────────────────────────────

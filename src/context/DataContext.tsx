@@ -14,14 +14,14 @@ import { useAuth } from "@/context/AuthContext";
 import { useMe } from "@/context/PermissionsContext";
 import { authedFetch } from "@/lib/api";
 import { esCuentaEnEspera, esRolSponsor } from "@/lib/permissions";
-import { calcProjEntrega, projProcess } from "@/lib/proj";
+import { projProcess } from "@/lib/proj";
 import { buildDashboardData } from "@/lib/dashboardData";
 import type { ClaseAsignable } from "@/lib/claseProyecto";
 import { aplicarOnHold, conMotivoOnHold, conOnHold, enOnHold, type EnOnHold, type OnHoldTipo } from "@/lib/onHold";
 import { nombreDeEmail, scopeToSponsor } from "@/lib/sponsorScope";
 import { conRespuestaCkuInvalidada, sinEncuestaCku } from "@/lib/surveyCku";
 import type { BoardRefreshResponse } from "@/app/api/dashboard/board/[boardId]/route";
-import type { AtrasoReparto, AttributionKind, DashboardData, DashboardRaw, DelayResponsible, ProjItem } from "@/types";
+import type { AtrasoReparto, AttributionKind, DashboardData, DashboardRaw, DelayResponsible } from "@/types";
 
 interface DataContextValue {
   /** Lo que ven las páginas y miden TODAS las métricas. Para un usuario con rol "Sponsor" ya
@@ -50,12 +50,6 @@ interface DataContextValue {
   refreshBoard: (boardId: string) => Promise<void>;
   /** ids de boards con un refresco en curso — para deshabilitar su botón. */
   refreshingBoards: Set<string>;
-  /** Actualiza localmente (optimista) el status de un item/hito de Proyectos
-   *  tras escribirlo en Monday (recalcula Entrega, que es función pura de
-   *  status+fechas; el resto de las métricas se recalculan solas al re-renderizar
-   *  porque son funciones puras de `data.proj`). La persistencia (mutación a
-   *  Monday) la hace el caller vía POST /api/proj-status. */
-  setProjStatus: (boardId: string, itemId: string, status: string) => void;
   /** Actualiza localmente (optimista) el responsable de una atribución (atraso o
    *  reproceso). responsible null → quita la asignación. La persistencia la hace el caller. */
   setAttribution: (kind: AttributionKind, itemId: string, responsible: DelayResponsible | null) => void;
@@ -170,29 +164,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Actualización optimista del status (item o hito) de Proyectos; evita un refetch completo.
-  const setProjStatus = useCallback((boardId: string, itemId: string, status: string) => {
-    setData((prev) => {
-      if (!prev) return prev;
-      const proj: ProjItem[] = prev.proj.map((p) => {
-        if (p.boardId !== boardId) return p;
-        if (p.id === itemId) {
-          return { ...p, status, entrega: calcProjEntrega(status, p.endDate, p.deadline) };
-        }
-        if (p.subitems.some((s) => s.id === itemId)) {
-          return {
-            ...p,
-            subitems: p.subitems.map((s) =>
-              s.id === itemId ? { ...s, status, entrega: calcProjEntrega(status, s.actualEnd, s.deadline) } : s
-            ),
-          };
-        }
-        return p;
-      });
-      return { ...prev, proj };
-    });
-  }, []);
-
   // Actualización optimista del responsable (atraso o reproceso); evita un refetch completo.
   const setAttribution = useCallback((kind: AttributionKind, itemId: string, responsible: DelayResponsible | null) => {
     const field = ({
@@ -298,10 +269,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // Un solo objeto mientras nada cambie: si el proveedor se vuelve a pintar por otra razón (p. ej. se renovó el perfil), las
   // pantallas que leen useData() no se recalculan de gusto.
   const valor = useMemo<DataContextValue>(() => ({
-    data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution,
+    data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setAttribution,
     setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku,
   }), [
-    data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setProjStatus, setAttribution,
+    data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setAttribution,
     setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku,
   ]);
 

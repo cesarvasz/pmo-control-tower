@@ -143,10 +143,10 @@ function statusMeta(cv: MondayColumnValue[]): { colId: string; options: string[]
 const isOutOfScope = (status: string) => status?.trim().toLowerCase() === "out of scope";
 
 // "No Viable" (el entregable se descartó) y "On Hold" (el entregable está en pausa) son
-// distintos: el item SIGUE en `data.proj` y la app lo muestra con su status (en /proyectos),
+// distintos: el item SIGUE en `data.proj` y la app lo muestra con su status (en su tablero),
 // pero no cuenta en NINGUNA métrica y no se etiqueta On Track/Off Track (se pinta con «—»).
 // Lo de las métricas lo hace `itemsMedibles`, que aplica `aplicarOnHold` (lib/onHold.ts) al
-// armar el `data` de las métricas y las pantallas que miden con `dataTodo` (/proyectos).
+// armar el `data` de las métricas y las pantallas que miden con `dataTodo` (el informe del proyecto).
 // Ojo: este "On Hold" es el STATUS de un item/hito en Monday; NO es el On Hold de un
 // Proyecto o PML completo que se pone desde la app (ver lib/onHold.ts).
 const STATUS_FUERA_DE_MEDICION = new Set(["no viable", "on hold"]);

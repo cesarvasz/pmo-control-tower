@@ -15,9 +15,6 @@ import { IndicadorActividad } from "@/components/Actividad";
 
 const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/": { title: "Control Tower", subtitle: "Resumen de portafolios PMO" },
-  "/iniciativas": { title: "Iniciativas", subtitle: "Board de iniciativas PMO · Monday.com" },
-  "/req": { title: "PML", subtitle: "Requerimientos VALOR Lite · Monday.com" },
-  "/proyectos": { title: "Proyectos", subtitle: "Portafolios de proyectos · Monday.com" },
   "/usuarios": { title: "Usuarios", subtitle: "Gestión de usuarios y asignación de roles" },
   "/roles": { title: "Roles", subtitle: "Roles, permisos y grupos" },
   "/grupos": { title: "Grupos", subtitle: "Organiza las páginas del menú lateral" },

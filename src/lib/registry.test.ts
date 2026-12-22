@@ -22,18 +22,18 @@ describe("canSeePage — páginas públicas", () => {
 });
 
 describe("buildNav", () => {
-  const portafolios: Group = { id: "g1", name: "Portafolios", icon: "📁", pageKeys: ["iniciativas", "desarrollo-timelines"] };
+  const portafolios: Group = { id: "g1", name: "Portafolios", icon: "📁", pageKeys: ["portafolio", "visor"] };
 
   it("un rol con solo Players + ROI y las públicas desmarcadas ve solo esas dos", () => {
     const nav = buildNav(
-      perms({ players: true, roi: true, valor: false, visor: false, "desarrollo-timelines": false }),
+      perms({ players: true, roi: true, valor: false, visor: false }),
       [portafolios],
     );
     expect(nav.map((n) => (n.type === "item" ? n.item.label : n.label))).toEqual(["Players", "ROI"]);
   });
 
   it("una carpeta sin páginas visibles no aparece", () => {
-    const nav = buildNav(perms({ "desarrollo-timelines": false }), [portafolios]);
+    const nav = buildNav(perms({ visor: false }), [portafolios]);
     expect(nav.some((n) => n.type === "group")).toBe(false);
   });
 });

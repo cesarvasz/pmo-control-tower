@@ -332,14 +332,10 @@ Supabase:
   - `fetchProjBoardConContexto` (refresh de un board, `/api/dashboard/board/[id]`) →
     `proyectoDesdeTableros()`: solo ese tablero, Iniciativas y el directorio.
   - `fetchHrItems` (rol de quien responde una encuesta) → el directorio de la app.
-- **Escrituras durante la convivencia:** el status de /proyectos se sigue escribiendo en Monday;
-  luego `reflejarEscrituraEnTableros` copia ese board de Monday y lo trae a su tablero
-  (`sincronizarProyectoDeItem`, ~5 s) para que el refresh que sigue ya lo vea. Si eso falla, el
-  cambio llega con la sincronización de cada hora (no rompe la escritura). Para escribir hacen
-  falta el correo de cada item y el board **oculto** de cada hito: el tablero no los guarda, salen
-  de la copia (`completarDatosDeEscritura`). Un elemento creado en la app no existe en Monday: su
-  status se cambia en /tableros (409). La bitácora de /proyectos sigue leyéndose y escribiéndose
-  en Monday (no afecta métricas; llega a los tableros con la sincronización).
+- **Escrituras durante la convivencia:** ya no hay. El status y la bitácora de los proyectos se
+  escriben en su tablero; la página /proyectos (que escribía en Monday) se quitó el 2026-12-22 con
+  el grupo «Portafolios». Un proyecto que sigue sincronizado con Monday se edita en Monday. `completarDatosDeEscritura` (correo de cada item y board **oculto** de cada
+  hito, sacados de la copia) sigue en el armado del dashboard, pero ya nadie escribe con esos datos.
 - **Lo que no llega a las páginas:** ningún tablero nacido en la app, de ninguna categoría (p. ej.
   «Tablero Prueba con Plantilla», o un segundo tablero de Iniciativas o PML): las páginas leen solo
   los que vienen de Monday, así se puede modelar en tableros nuevos sin que los usuarios lo vean.

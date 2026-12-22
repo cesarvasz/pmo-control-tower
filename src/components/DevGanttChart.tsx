@@ -1,8 +1,7 @@
 "use client";
 
 // Mini-Gantt de Desarrollo Timeliness para UN proyecto — mismo lenguaje visual
-// y las MISMAS reglas de color/estado que la página completa /desarrollo-timelines
-// (ver lib/devTimeline.ts, única fuente de barStatus/BAR_COLOR/monthTicks/etc.),
+// y las MISMAS reglas de color/estado (ver lib/devTimeline.ts, única fuente de barStatus/BAR_COLOR/monthTicks/etc.),
 // pero sin filtros ni tooltip flotante: acá ya viene un solo proyecto, así que
 // se muestra fecha por fecha en una tabla debajo del Gantt.
 

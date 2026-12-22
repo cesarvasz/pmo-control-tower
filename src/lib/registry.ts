@@ -44,7 +44,6 @@ export const PAGES: PageDef[] = [
   { key: "overview",    label: "Control Tower", href: "/",         icon: "control-tower" },
   { key: "valor",       label: "VALOR",         href: "/valor",    icon: "💰", public: true },
   { key: "players",     label: "Players",       href: "/players",  icon: "🏆" },
-  { key: "iniciativas", label: "Iniciativas",   href: "/iniciativas", icon: "◐" },
   // Crear y dar seguimiento a las Iniciativas (lista, alta en pop-up, timeline, agendar). Qué ve y edita cada rol adentro lo
   // deciden las reglas del tablero «Iniciativas» (p. ej. PM: editar, solo las suyas). Ver features/tableros/datos/puerta.ts.
   { key: "gestion-iniciativas", label: "Gestión de Iniciativas", href: "/gestion-iniciativas", icon: "💡" },
@@ -53,8 +52,6 @@ export const PAGES: PageDef[] = [
   { key: "estrategia", label: "Estrategia", href: "/estrategia", icon: "🎯" },
   // Las personas (ex Directorio RH de Monday): rol, grupo, horas y su liga con el usuario. Verla: esta página; cambiarla: Admin.
   { key: "directorio", label: "Directorio", href: "/directorio", icon: "👥" },
-  { key: "req",         label: "PML",           href: "/req",      icon: "◇" },
-  { key: "proyectos",   label: "Proyectos",     href: "/proyectos", icon: "▤" },
   { key: "resumen-ejecutivo", label: "Resumen Ejecutivo", href: "/resumen-ejecutivo", icon: "🧭" },
   // Informe de la reunión diaria del PMO (indicadores, necesidades de ayuda, atascos). Verla: esta página;
   // escribir y cerrar la reunión: la acción edit_reunion_diaria.
@@ -63,7 +60,6 @@ export const PAGES: PageDef[] = [
   // Tablero de la reunión de los lunes con Gerencia General: una pestaña por prioridad del año (tablero Estrategia, con «Año»)
   // con su Sponsor, PM, salud, hitos y CPM de lo que tiene ligado. Verla: esta página.
   { key: "prioridades", label: "Prioridades GG", href: "/prioridades", icon: "🚩" },
-  { key: "desarrollo-timelines", label: "Desarrollo Timeliness", href: "/desarrollo-timelines", icon: "🗓", public: true },
   { key: "visor",       label: "Visor",         href: "/visor",    icon: "🛃", public: true },
   { key: "encuestas",   label: "Encuestas",     href: "/encuestas", icon: "📋" },
   { key: "roi",         label: "ROI",           href: "/roi",       icon: "📈" },
@@ -80,7 +76,6 @@ export const PAGES: PageDef[] = [
 export const ACTIONS: ActionDef[] = [
   { key: "manage_users", label: "Gestionar usuarios", description: "Ver usuarios y asignarles roles." },
   { key: "manage_roles", label: "Gestionar roles",    description: "Crear, editar y eliminar roles, grupos y sus permisos." },
-  { key: "edit_proj_status", label: "Cambiar status en Proyectos", description: "Cambiar el status de items y hitos de Proyectos desde la app (escribe directo en Monday)." },
   { key: "edit_on_hold", label: "Poner Proyectos y PML en On Hold", description: "Pausar un Proyecto o un PML (On Hold) y reactivarlo. Mientras está en On Hold no cuenta en ninguna métrica." },
   { key: "edit_clasificacion", label: "Clasificar Proyectos y PML (Clase A, B o C)", description: "Asignar la Clase A, B o C de cada Proyecto y PML desde la pestaña Clasificación de Calidad & Cumplimiento." },
   { key: "edit_implementacion_metas", label: "Editar cumplimiento de Implementación", description: "Capturar y modificar el cumplimiento por cliente (Vol y CM1) y el % a alcanzar por mes de la pestaña Implementación en ROI." },
