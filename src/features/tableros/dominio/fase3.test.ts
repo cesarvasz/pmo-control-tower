@@ -140,7 +140,7 @@ describe("columnas calculadas", () => {
 });
 
 describe("fase 4: columnas automáticas", async () => {
-  const { siguienteAutonumero, prefijoDe, autonumero } = await import("./tipos-columna/autonumero");
+  const { siguienteAutonumero, prefijoDe } = await import("./tipos-columna/autonumero");
   const { marcaCreacion, creacion } = await import("./tipos-columna/creacion");
   const { esEditable } = await import("./tipos-columna");
 
@@ -148,7 +148,6 @@ describe("fase 4: columnas automáticas", async () => {
     expect(siguienteAutonumero({ prefijo: "IN-" }, ["IN-127", "IN-9", null, "x"])).toBe("IN-128");
     expect(siguienteAutonumero({ prefijo: "" }, [])).toBe("1");
     expect(prefijoDe("PML-031")).toBe("PML-");
-    expect(autonumero.valor.desdeMonday!("IN-5", { prefijo: "IN-" })).toBe("IN-5");
     expect(marcaCreacion(new Date("2026-08-10T20:34:26.123Z"))).toBe("2026-08-10 20:34:26 UTC");
     expect(creacion.valor.validar("2026-08-10 20:34:26 UTC", {})).toBe("2026-08-10 20:34:26 UTC");
     expect(creacion.valor.validar("ayer", {})).toBeNull();

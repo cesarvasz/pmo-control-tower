@@ -22,10 +22,5 @@ export const timeline = definirTipo<Rango, Record<string, never>>({
     validar: validarValor,
     texto: (v) => `${fecha.valor.texto(v.desde, {})} → ${fecha.valor.texto(v.hasta, {})}`,
     comparar: (a, b) => a.desde.localeCompare(b.desde) || a.hasta.localeCompare(b.hasta),
-    // Monday: "2026-01-05 - 2026-02-10"
-    desdeMonday: (t) => {
-      const m = (t ?? "").match(/(\d{4}-\d{2}-\d{2})\s*-\s*(\d{4}-\d{2}-\d{2})/);
-      return m ? validarValor({ desde: m[1], hasta: m[2] }) : null;
-    },
   },
 });

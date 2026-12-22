@@ -1,5 +1,5 @@
 // Tipo "Lista": una o varias opciones de una lista fija. El valor guardado son ids de opción.
-import { definirTipo, esObjeto, listaUnica, parseJson, partirTextoMonday } from "./tipo";
+import { definirTipo, esObjeto, listaUnica } from "./tipo";
 
 export interface OpcionLista { id: string; texto: string }
 export interface ConfigDropdown { opciones: OpcionLista[]; multiple: boolean }
@@ -35,25 +35,10 @@ export const dropdown = definirTipo<string[], ConfigDropdown>({
   config: {
     defecto: { opciones: [], multiple: true },
     validar: validarConfig,
-    // {"labels":[{"id":1,"name":"PM"},…],"label_limit_count":1}
-    desdeMonday: (s) => {
-      const o = parseJson(s);
-      const labels = esObjeto(o) && Array.isArray(o.labels) ? o.labels : [];
-      return validarConfig({
-        opciones: labels.map((l) => (esObjeto(l) ? { id: l.id, texto: l.name } : null)),
-        multiple: !(esObjeto(o) && o.label_limit_count === 1),
-      });
-    },
   },
   valor: {
     validar: validarValor,
     texto: textoValor,
     comparar: (a, b, c) => textoValor(a, c).localeCompare(textoValor(b, c), "es"),
-    desdeMonday: (t, c) => {
-      const ids = partirTextoMonday(t)
-        .map((s) => c.opciones.find((o) => o.texto.toLowerCase() === s.toLowerCase())?.id)
-        .filter((x): x is string => !!x);
-      return validarValor(ids, c);
-    },
   },
 });

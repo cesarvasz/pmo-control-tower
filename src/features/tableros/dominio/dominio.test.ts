@@ -7,11 +7,11 @@ import { numero } from "./tipos-columna/numero";
 import { fecha } from "./tipos-columna/fecha";
 import { persona, personaConRol } from "./tipos-columna/persona";
 import { ROLES_COLUMNA, rolesParaTipo } from "./roles";
-import { CATEGORIAS_STATUS, categoriaDeTextoMonday } from "./estados";
+import { CATEGORIAS_STATUS } from "./estados";
 import { CATEGORIAS_TABLERO, rolesFaltantes } from "./categorias";
 import { ACCIONES_TABLEROS, tieneAccionTableros } from "./acciones";
 import { evaluar, filtrarVisibles, puede, validarRegla, type ReglaPermiso, type UsuarioTableros } from "./permisos";
-import { claveNombre, ligarPorEmail, personaDesdeRh } from "./personas";
+import { ligarPorEmail, personaDesdeRh } from "./personas";
 import type { MondayItem } from "@/types";
 
 const unicas = (xs: string[]) => new Set(xs).size === xs.length;
@@ -54,10 +54,8 @@ describe("tipos de columna", () => {
     expect(fecha.valor.texto("2026-11-10", {})).toBe("10/11/2026");
   });
 
-  it("timeline: ordena el rango e importa el texto de Monday", () => {
+  it("timeline: ordena el rango", () => {
     expect(timeline.valor.validar({ desde: "2026-03-01", hasta: "2026-01-01" }, {})).toEqual({ desde: "2026-01-01", hasta: "2026-03-01" });
-    expect(timeline.valor.desdeMonday!("2026-01-05 - 2026-02-10", {})).toEqual({ desde: "2026-01-05", hasta: "2026-02-10" });
-    expect(timeline.valor.desdeMonday!("", {})).toBeNull();
   });
 
   it("número: acepta texto con comas y muestra la unidad", () => {
@@ -65,49 +63,38 @@ describe("tipos de columna", () => {
     expect(numero.valor.validar("1,234.5", c)).toBe(1234.5);
     expect(numero.valor.validar("abc", c)).toBeNull();
     expect(numero.valor.texto(9, c)).toBe("$9");
-    expect(numero.valor.desdeMonday!("", c)).toBeNull();
   });
 
-  it("status: importa etiquetas de Monday con su categoría y valida por id", () => {
-    const settings = JSON.stringify({
-      labels: { 0: "Working on it", 1: "Done", 2: "Stuck Externo", 5: "", 7: "Out Of Scope" },
-      labels_colors: { 1: { color: "#00c875" } },
-      labels_positions_v2: { 0: 1, 1: 0, 2: 2, 5: 3, 7: 4 },
-    });
-    const c = status.config.desdeMonday!(settings);
+  it("status: normaliza las etiquetas y valida por id", () => {
+    const c = status.config.validar({ etiquetas: [
+      { id: 1, texto: "Done", categoria: "hecho", color: "#00c875" },
+      { id: "0", texto: "Working on it", categoria: "en_curso" },
+      { id: "2", texto: "Stuck Externo", categoria: "atascado" },
+      { id: "5", texto: "" },
+      { id: "7", texto: "Out Of Scope", categoria: "inventada" },
+      { id: "2", texto: "Repetida" },
+    ] });
     expect(c.etiquetas.map((e) => [e.id, e.texto, e.categoria])).toEqual([
-      ["1", "Done", "hecho"], ["0", "Working on it", "en_curso"], ["2", "Stuck Externo", "atascado"], ["7", "Out Of Scope", "fuera"],
+      ["1", "Done", "hecho"], ["0", "Working on it", "en_curso"], ["2", "Stuck Externo", "atascado"], ["7", "Out Of Scope", "sin_iniciar"],
     ]);
     expect(c.etiquetas[0].color).toBe("#00c875");
-    expect(status.valor.desdeMonday!("done", c)).toBe("1");
     expect(status.valor.validar("5", c)).toBeNull();
     expect(status.valor.texto("2", c)).toBe("Stuck Externo");
   });
 
   it("dropdown: respeta selección única y descarta opciones que no existen", () => {
-    const c = dropdown.config.desdeMonday!(JSON.stringify({ labels: [{ id: 1, name: "PM" }, { id: 5, name: "CKU" }], label_limit_count: 1 }));
+    const c = dropdown.config.validar({ opciones: [{ id: 1, texto: "PM" }, { id: 5, texto: "CKU" }], multiple: false });
     expect(c.multiple).toBe(false);
     expect(dropdown.valor.validar(["5", "1", "9"], c)).toEqual(["5"]);
-    expect(dropdown.valor.desdeMonday!("cku", c)).toEqual(["5"]);
     expect(dropdown.valor.validar([], c)).toBeNull();
   });
 
-  it("persona: solo uuids, y desde Monday busca por nombre", () => {
+  it("persona: solo uuids y muestra el nombre", () => {
     const ana = "11111111-1111-4111-8111-111111111111";
     const c = persona.config.defecto;
     expect(persona.valor.validar([ana, "x", ana.toUpperCase()], c)).toEqual([ana]);
-    const ctx = { personaPorNombre: (n: string) => (claveNombre(n) === "ana lopez" ? ana : undefined), nombrePersona: () => "Ana López" };
-    expect(persona.valor.desdeMonday!("Ana López, Nadie", c, ctx)).toEqual([ana]);
+    const ctx = { nombrePersona: () => "Ana López" };
     expect(persona.valor.texto([ana], c, ctx)).toBe("Ana López");
-  });
-
-  it("categorías de status desde texto de Monday", () => {
-    expect(categoriaDeTextoMonday("Done")).toBe("hecho");
-    expect(categoriaDeTextoMonday("Stuck Interno")).toBe("atascado");
-    expect(categoriaDeTextoMonday("On Hold")).toBe("pausa");
-    expect(categoriaDeTextoMonday("No Viable")).toBe("fuera");
-    expect(categoriaDeTextoMonday("Working on it")).toBe("en_curso");
-    expect(categoriaDeTextoMonday("")).toBe("sin_iniciar");
   });
 });
 

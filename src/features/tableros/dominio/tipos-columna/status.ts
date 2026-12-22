@@ -1,8 +1,8 @@
 // Tipo "Status": una etiqueta de una lista; cada etiqueta pertenece a una CATEGORÍA (hecho, en
 // curso, atascado…) que es lo que leen las métricas. El valor guardado es el id de la etiqueta,
 // así renombrar una etiqueta no toca los datos.
-import { CATEGORIA_STATUS_DEFECTO, categoriaDeTextoMonday, categoriaStatus } from "../estados";
-import { definirTipo, esObjeto, parseJson } from "./tipo";
+import { CATEGORIA_STATUS_DEFECTO, categoriaStatus } from "../estados";
+import { definirTipo, esObjeto } from "./tipo";
 
 export interface EtiquetaStatus { id: string; texto: string; color: string; categoria: string }
 export interface ConfigStatus { etiquetas: EtiquetaStatus[] }
@@ -46,22 +46,6 @@ export const status = definirTipo<string, ConfigStatus>({
       ],
     },
     validar: validarConfig,
-    // {"labels":{"0":"Working on it",…},"labels_colors":{"0":{"color":"#fdab3d"}},"labels_positions_v2":{"0":2,…}}
-    desdeMonday: (s) => {
-      const o = parseJson(s);
-      if (!esObjeto(o) || !esObjeto(o.labels)) return { etiquetas: [] };
-      const colores = esObjeto(o.labels_colors) ? o.labels_colors : {};
-      const pos = esObjeto(o.labels_positions_v2) ? o.labels_positions_v2 : {};
-      const etiquetas = Object.entries(o.labels)
-        .filter(([, t]) => typeof t === "string" && t.trim())
-        .map(([id, t]) => {
-          const col = colores[id];
-          const color = esObjeto(col) && typeof col.color === "string" ? col.color : undefined;
-          return { id, texto: String(t).trim(), color, categoria: categoriaDeTextoMonday(String(t)) };
-        })
-        .sort((a, b) => (Number(pos[a.id] ?? 99) - Number(pos[b.id] ?? 99)) || Number(a.id) - Number(b.id));
-      return validarConfig({ etiquetas });
-    },
   },
   valor: {
     validar: (v, c) => {
@@ -71,9 +55,5 @@ export const status = definirTipo<string, ConfigStatus>({
     texto: (v, c) => etiquetaStatus(c, v)?.texto ?? "",
     // Ordena según el orden de las etiquetas en la config.
     comparar: (a, b, c) => c.etiquetas.findIndex((e) => e.id === a) - c.etiquetas.findIndex((e) => e.id === b),
-    desdeMonday: (t, c) => {
-      const s = (t ?? "").trim().toLowerCase();
-      return s ? c.etiquetas.find((e) => e.texto.toLowerCase() === s)?.id ?? null : null;
-    },
   },
 });

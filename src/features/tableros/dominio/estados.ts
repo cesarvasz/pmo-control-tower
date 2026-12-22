@@ -27,15 +27,3 @@ export const CATEGORIA_STATUS_DEFECTO = "sin_iniciar";
 export function categoriaStatus(clave: string): CategoriaStatus | undefined {
   return CATEGORIAS_STATUS.find((c) => c.clave === clave);
 }
-
-/** Categoría de una etiqueta de Monday según su texto (para la importación). Revisable a mano. */
-export function categoriaDeTextoMonday(texto: string): string {
-  const t = texto.trim().toLowerCase();
-  if (!t) return "sin_iniciar";
-  if (t === "done" || t === "listo" || t === "terminado" || t === "completado" || t === "aprobado" || t === "approved") return "hecho";
-  if (t.startsWith("stuck") || t.includes("atascado") || t.includes("bloqueado")) return "atascado";
-  if (t === "on hold" || t.includes("pausa")) return "pausa";
-  if (t === "out of scope" || t === "no viable" || t.includes("cancelad")) return "fuera";
-  if (t === "not started" || t === "pendiente" || t === "sin iniciar") return "sin_iniciar";
-  return "en_curso";
-}

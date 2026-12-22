@@ -23,6 +23,5 @@ export const creacion = definirTipo<string, Record<string, never>>({
       return Number.isNaN(d.getTime()) ? v : d.toLocaleString("es-GT", { dateStyle: "medium", timeStyle: "short" });
     },
     comparar: (a, b) => a.localeCompare(b),
-    desdeMonday: (t) => (t && FORMATO.test(t.trim()) ? t.trim() : null),
   },
 });

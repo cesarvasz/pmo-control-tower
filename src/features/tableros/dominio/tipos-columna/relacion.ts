@@ -1,6 +1,6 @@
 // Tipo "Relación": liga elementos de OTRO tablero (p. ej. un proyecto con su objetivo de
 // Estrategia). El valor guardado son ids de elementos. Para ligar personas se usa "Persona".
-import { definirTipo, esObjeto, listaUnica, partirTextoMonday } from "./tipo";
+import { definirTipo, esObjeto, listaUnica } from "./tipo";
 
 export interface ConfigRelacion { tableroId: string; multiple: boolean }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,9 +27,5 @@ export const relacion = definirTipo<string[], ConfigRelacion>({
     validar: validarValor,
     texto: (v, _c, ctx) => v.map((id) => ctx?.nombreElemento?.(id) ?? "¿?").join(", "),
     comparar: (a, b) => a.join(",").localeCompare(b.join(",")),
-    desdeMonday: (t, c, ctx) => {
-      const ids = partirTextoMonday(t).map((n) => ctx?.elementoPorNombre?.(n)).filter((x): x is string => !!x);
-      return validarValor(ids, c);
-    },
   },
 });

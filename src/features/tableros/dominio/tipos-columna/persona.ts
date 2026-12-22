@@ -1,7 +1,7 @@
 // Tipo "Persona": una o varias personas del directorio (tabla personas). Es la ÚNICA forma de
 // ligar gente: reemplaza al "people" de Monday y a las relaciones con el Directorio RH.
 // La columna con rol Responsable alimenta elementos.responsables ("solo lo mío").
-import { definirTipo, esObjeto, listaUnica, partirTextoMonday } from "./tipo";
+import { definirTipo, esObjeto, listaUnica } from "./tipo";
 
 /** `rol` (opcional): solo se ofrecen en la lista las personas del directorio con ese rol (p. ej. "PM", "CKU"). Sin rol = todas. */
 export interface ConfigPersona { multiple: boolean; rol?: string }
@@ -37,10 +37,5 @@ export const persona = definirTipo<string[], ConfigPersona>({
     validar: validarValor,
     texto: (v, _c, ctx) => v.map((id) => ctx?.nombrePersona?.(id) ?? "¿?").join(", "),
     comparar: (a, b) => a.join(",").localeCompare(b.join(",")),
-    // Monday da los nombres ("Ana López, Luis Pérez"); se buscan en el directorio.
-    desdeMonday: (t, c, ctx) => {
-      const ids = partirTextoMonday(t).map((n) => ctx?.personaPorNombre?.(n)).filter((x): x is string => !!x);
-      return validarValor(ids, c);
-    },
   },
 });

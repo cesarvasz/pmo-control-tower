@@ -31,9 +31,5 @@ export const numero = definirTipo<number, ConfigNumero>({
       return c.unidadAntes ? `${c.unidad}${s}` : `${s} ${c.unidad}`;
     },
     comparar: (a, b) => a - b,
-    desdeMonday: (t) => {
-      const n = Number((t ?? "").replace(/[^0-9.\-]/g, ""));
-      return (t ?? "").trim() !== "" && Number.isFinite(n) ? n : null;
-    },
   },
 });

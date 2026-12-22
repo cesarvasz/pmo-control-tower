@@ -14,6 +14,5 @@ export const fecha = definirTipo<string, Record<string, never>>({
       return `${d}/${m}/${a}`;
     },
     comparar: (a, b) => a.localeCompare(b),
-    desdeMonday: (t) => fechaValida(t ?? ""),
   },
 });

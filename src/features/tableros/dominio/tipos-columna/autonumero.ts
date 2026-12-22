@@ -50,6 +50,5 @@ export const autonumero = definirTipo<string, ConfigAutonumero>({
     validar: (v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : typeof v === "number" ? String(v) : null),
     texto: (v) => v,
     comparar: (a, b) => a.localeCompare(b, "es", { numeric: true }),
-    desdeMonday: (t) => (t ?? "").trim() || null,
   },
 });

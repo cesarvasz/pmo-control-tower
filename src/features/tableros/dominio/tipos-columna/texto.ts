@@ -21,6 +21,5 @@ export const texto = definirTipo<string, ConfigTexto>({
     },
     texto: (v) => v,
     comparar: (a, b) => a.localeCompare(b, "es"),
-    desdeMonday: (t) => (t ?? "").trim().slice(0, MAX) || null,
   },
 });

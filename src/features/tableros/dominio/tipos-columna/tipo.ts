@@ -2,14 +2,10 @@
 // que implementa esta interfaz y se registra en ./index.ts. Lógica pura: sin React, red ni BD
 // (el editor de celda de cada tipo se registra aparte, en la UI).
 
-/** Datos de apoyo para mostrar o importar valores que apuntan a otras cosas (personas…). */
+/** Datos de apoyo para mostrar valores que apuntan a otras cosas (personas…). */
 export interface ContextoValor {
   /** persona.id → nombre */
   nombrePersona?: (id: string) => string | undefined;
-  /** nombre (como lo escribe Monday) → persona.id */
-  personaPorNombre?: (nombre: string) => string | undefined;
-  /** nombre (como lo da Monday) → elemento.id del tablero ligado (importación de una Relación) */
-  elementoPorNombre?: (nombre: string) => string | undefined;
   /** elemento.id de otro tablero (columna Relación) → su nombre */
   nombreElemento?: (id: string) => string | undefined;
   /** archivo.id → su nombre */
@@ -30,16 +26,12 @@ export interface TipoColumna<V = unknown, C = unknown> {
     defecto: C;
     /** Normaliza una config cualquiera (de la BD o de un formulario) a una válida. */
     validar(c: unknown): C;
-    /** Config a partir del settings_str de la columna de Monday (importación). */
-    desdeMonday?(settingsStr: string | undefined): C;
   };
   valor: {
     /** Valor válido para guardar, o null si está vacío o no es válido. */
     validar(v: unknown, c: C): V | null;
     texto(v: V, c: C, ctx?: ContextoValor): string;
     comparar(a: V, b: V, c: C): number;
-    /** Valor a partir del texto que da Monday (importación). */
-    desdeMonday?(texto: string | null, c: C, ctx?: ContextoValor): V | null;
   };
 }
 
@@ -65,11 +57,6 @@ export function esObjeto(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function parseJson(s: string | undefined): unknown {
-  if (!s) return undefined;
-  try { return JSON.parse(s); } catch { return undefined; }
-}
-
 /** Lista de strings sin vacíos ni repetidos, conservando el orden. */
 export function listaUnica(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -79,9 +66,4 @@ export function listaUnica(v: unknown): string[] {
     if (s && !out.includes(s)) out.push(s);
   }
   return out;
-}
-
-/** "Ana, Luis" → ["Ana", "Luis"] (como Monday junta varios valores en `text`). */
-export function partirTextoMonday(texto: string | null): string[] {
-  return (texto ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
