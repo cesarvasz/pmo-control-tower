@@ -4,11 +4,11 @@ import { textoCreada, textoElegirIniciativa, textoResultadoAdjuntos } from "./te
 describe("textos de Nueva iniciativa", () => {
   const ini = { iniId: "IN-120", nombre: "Ahorro en fletes", sinDescripcion: false };
   it("al crearla: nombre con Ini ID, CKU, quién asigna lo demás y si se pueden mandar archivos", () => {
-    const t = textoCreada({ ini, cku: "Ana López", enlace: "https://app/gestion-iniciativas", adjuntos: true });
+    const t = textoCreada({ ini, cku: "Ana López", enlace: "https://app/tableros?pestana=iniciativas", adjuntos: true });
     expect(t).toContain("*IN-120 · Ahorro en fletes*");
     expect(t).toContain("CKU: Ana López. El PMO le asignará PM y Estrategia.");
     expect(t).toContain("mándamelos aquí en el chat");
-    expect(t).toContain("<https://app/gestion-iniciativas|Gestión de Iniciativas>");
+    expect(t).toContain("<https://app/tableros?pestana=iniciativas|Tableros → Iniciativas>");
     const sinNada = textoCreada({ ini: { ...ini, sinDescripcion: true }, cku: null, enlace: "x", adjuntos: false });
     expect(sinNada).toContain("Sin CKU");
     expect(sinNada).toContain("No pude guardar la descripción");

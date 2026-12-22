@@ -44,9 +44,6 @@ export const PAGES: PageDef[] = [
   { key: "overview",    label: "Control Tower", href: "/",         icon: "control-tower" },
   { key: "valor",       label: "VALOR",         href: "/valor",    icon: "💰", public: true },
   { key: "players",     label: "Players",       href: "/players",  icon: "🏆" },
-  // Crear y dar seguimiento a las Iniciativas (lista, alta en pop-up, timeline, agendar). Qué ve y edita cada rol adentro lo
-  // deciden las reglas del tablero «Iniciativas» (p. ej. PM: editar, solo las suyas). Ver features/tableros/datos/puerta.ts.
-  { key: "gestion-iniciativas", label: "Gestión de Iniciativas", href: "/gestion-iniciativas", icon: "💡" },
   // El catálogo de objetivos estratégicos al que se ligan los proyectos (tablero «Estrategia»). Qué ve y edita cada rol adentro
   // lo deciden las reglas del tablero. Ver features/tableros/datos/puerta.ts.
   { key: "estrategia", label: "Estrategia", href: "/estrategia", icon: "🎯" },

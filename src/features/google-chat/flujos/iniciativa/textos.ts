@@ -28,7 +28,7 @@ export function textoCreada(o: {
     guardados.length ? `📎 Adjunté ${lista(guardados)} a la descripción.` : null,
     ...(o.archivos?.fallidos ?? []).map((f) => `⚠️ «${f.nombre}» no se adjuntó: ${f.motivo}.${o.adjuntos ? " Mándamelo aquí en el chat o súbelo en la app." : " Súbelo en la app."}`),
     o.adjuntos ? (guardados.length ? "📎 Si te faltó algún archivo, mándamelo aquí en el chat." : "📎 Si quieres adjuntar archivos, mándamelos aquí en el chat.") : null,
-    `Puedes verla en <${o.enlace}|Gestión de Iniciativas>.`,
+    `Puedes verla en <${o.enlace}|Tableros → Iniciativas>.`,
   ].filter(Boolean).join("\n");
 }
 

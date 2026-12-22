@@ -52,6 +52,11 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // «Gestión de Iniciativas» se mudó a la pestaña Iniciativas de /tableros (2026-12-22): los enlaces viejos (favoritos,
+  // mensajes del bot ya enviados) llegan ahí. Next pasa los parámetros de la URL (p. ej. ?google=ok) al destino.
+  async redirects() {
+    return [{ source: "/gestion-iniciativas", destination: "/tableros?pestana=iniciativas", permanent: false }];
+  },
   // Bot de Google Chat: la foto de la Status Card usa Chrome de @sparticuz/chromium en Vercel. Su binario (bin/*.br) se
   // carga por ruta en tiempo de ejecución y el tracing no lo ve solo: se incluye a mano en la función del bot.
   outputFileTracingIncludes: {

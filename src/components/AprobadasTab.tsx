@@ -1,6 +1,6 @@
 "use client";
 
-// Pestaña «Aprobadas» de Calidad & Cumplimiento (2026-12-09): las Iniciativas ya aprobadas. Al aprobar una iniciativa en Gestión de Iniciativas ya no se
+// Pestaña «Aprobadas» de /tableros (2026-12-09; antes en Calidad & Cumplimiento): las Iniciativas ya aprobadas. Al aprobar una iniciativa en la pestaña Iniciativas ya no se
 // pregunta la Clase: queda «Aprobada» y aquí un Admin (acción «edit_clasificacion») elige una PLANTILLA; la plantilla ya trae su Clase A, B o C
 // (se le pone en Tableros → Plantillas → Editar). Eso mueve el Status de la iniciativa a PM "A"/"B"/"C" (POST /api/iniciativas/clase). Por defecto se ven las que faltan por clasificar; la Clase de una ya clasificada también se puede corregir.
 // Sin el permiso, la lista se ve igual pero sin el dropdown.
@@ -137,7 +137,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     setRevisadas((r) => new Set(r).add(f.id));
     setError("");
     setAviso(decision === "regresar"
-      ? `${f.id} se regresó al PM${f.pm ? ` (${f.pm})` : ""}: le aparece en Gestión de Iniciativas como «Regresada» con la opción de volver a aprobarla.`
+      ? `${f.id} se regresó al PM${f.pm ? ` (${f.pm})` : ""}: le aparece en Tableros → Iniciativas como «Regresada» con la opción de volver a aprobarla.`
       : `${f.id} quedó como «No aprobada»: se cerró y ya no cuenta en ninguna métrica.`);
     void refresh();
   };
@@ -145,7 +145,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   return (
     <div>
       <p className="mb-4 text-[0.82rem] text-[var(--text-muted)]">
-        Iniciativas ya aprobadas. Al aprobarlas en Gestión de Iniciativas no se pide la Clase: aquí un Admin elige una plantilla y la iniciativa toma la Clase de esa plantilla.
+        Iniciativas ya aprobadas. Al aprobarlas en la pestaña Iniciativas no se pide la Clase: aquí un Admin elige una plantilla y la iniciativa toma la Clase de esa plantilla.
         Si todavía no tiene proyecto, la app lo crea desde la plantilla (fuera de Monday) y se mide como proyecto según su Clase; con «Datos faltantes» ves qué le falta para medirse bien.
         Si no la apruebas, puedes <strong>Regresarla</strong> al PM (la ve y puede volver a aprobarla) o <strong>Rechazarla</strong> (queda «No aprobada»).
         {!puedeClase && " No tienes permiso para asignar la Clase."}

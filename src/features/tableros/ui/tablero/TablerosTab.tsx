@@ -106,7 +106,7 @@ export default function TablerosTab() {
   }
 
   // Sin plantilla el tablero nace «Libre» (la categoría ya no se elige: la trae la plantilla).
-  // Iniciativas y Estrategia tienen su propia página (/gestion-iniciativas, /estrategia): aquí no se listan.
+  // Iniciativas y Estrategia tienen su propio lugar (pestaña Iniciativas, página /estrategia): aquí no se listan.
   // La API sigue devolviéndolos porque otras pantallas los usan (p. ej. columnas «Vínculo a tablero»).
   // En orden numérico (PM-001 … PM-2707) y filtrados por el buscador (nombre o código).
   // Los archivados de la lista no salen, salvo con «Archivados» (que muestra solo esos).

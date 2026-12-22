@@ -1,5 +1,5 @@
 // src/app/api/iniciativas/backups/route.ts
-// Backup de PM (2026-12-21), desde «Gestión de Iniciativas». Entra quien tiene esa página (o Tableros completo).
+// Backup de PM (2026-12-21), desde la pestaña Iniciativas de /tableros. Entra quien tiene Tableros (tableros_ver).
 // GET → { pms, backups (pm → [backups]), yo (mi persona), esAdmin }
 // PUT { pmPersonaId, backups: string[] } → deja esa lista de backups. Un PM cambia solo los suyos; un Admin, los de cualquier PM.
 // El backup ve y edita todas las iniciativas del PM (motor de permisos, cubreA); no cambia quién es el PM ni a quién se le miden.
@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/users";
 import type { AppUser } from "@/lib/permissions";
-import { PAGINA_GESTION_INICIATIVAS, usuarioTableros } from "@/features/tableros/datos/puerta";
+import { usuarioTableros } from "@/features/tableros/datos/puerta";
 import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
 import { guardarBackups, leerBackups } from "@/features/tableros/datos/backups-pm";
 import { puedeElegirBackups, validarBackups } from "@/features/tableros/dominio/backups-pm";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 async function entrar(request: Request): Promise<AppUser> {
   const me = await requireSession(request.headers.get("authorization"));
-  if (!me.permissions.pages?.[PAGINA_GESTION_INICIATIVAS] && !tieneAccionTableros(me.permissions, "tableros_ver")) throw new Error("forbidden");
+  if (!tieneAccionTableros(me.permissions, "tableros_ver")) throw new Error("forbidden");
   return me;
 }
 

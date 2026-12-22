@@ -10,7 +10,7 @@ import { MAX_MOTIVO_REVISION, type DecisionRevision } from "@/features/tableros/
 const TEXTOS: Record<DecisionRevision, { titulo: string; explicacion: string; boton: string; enviando: string; color: string }> = {
   regresar: {
     titulo: "Regresar la iniciativa al PM",
-    explicacion: "Queda en «Regresada»: le aparece al PM en Gestión de Iniciativas con la opción de volver a aprobarla. Al aprobarla otra vez regresa a esta lista.",
+    explicacion: "Queda en «Regresada»: le aparece al PM en Tableros → Iniciativas con la opción de volver a aprobarla. Al aprobarla otra vez regresa a esta lista.",
     boton: "Regresar al PM", enviando: "Regresando…", color: "var(--warn)",
   },
   rechazar: {

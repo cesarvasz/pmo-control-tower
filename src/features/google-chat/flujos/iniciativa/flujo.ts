@@ -69,7 +69,7 @@ export const flujoIniciativa: FlujoChat = {
     try {
       const ini = await crearIniciativa(c, leidos);
       const r = archivos.length ? await pasarABitacora(c, ini.comentarioId, archivos) : null;
-      return mensaje(textoCreada({ ini, cku: c.cku?.nombre ?? null, enlace: `${origen}/gestion-iniciativas`, adjuntos: chatApiDisponible(), archivos: r }));
+      return mensaje(textoCreada({ ini, cku: c.cku?.nombre ?? null, enlace: `${origen}/tableros?pestana=iniciativas`, adjuntos: chatApiDisponible(), archivos: r }));
     } catch (err) {
       if (!(err instanceof AvisoChat)) throw err;
       // No se pudo crear (dato inválido…): el formulario sigue abierto con lo que llenó.

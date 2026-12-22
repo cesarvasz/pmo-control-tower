@@ -33,7 +33,7 @@ interface DatosIniciativa {
 
 type Pestana = "datos" | "bitacora" | "historial";
 
-const sinPermiso = () => Promise.reject(new Error("Desde el proyecto la iniciativa es de solo lectura: cámbiala en Gestión de Iniciativas."));
+const sinPermiso = () => Promise.reject(new Error("Desde el proyecto la iniciativa es de solo lectura: cámbiala en Tableros → Iniciativas."));
 
 export default function IniciativaModal({ tableroId, iniId, onCerrar }: { tableroId: string; iniId: string; onCerrar(): void }) {
   const { data, error } = useCarga<DatosIniciativa>(`/api/tableros/tableros/${tableroId}/iniciativa`);
@@ -78,7 +78,7 @@ export default function IniciativaModal({ tableroId, iniId, onCerrar }: { tabler
                 {data.grupo.titulo}
               </span>
             )}
-            <span className="text-[var(--text-muted)]">Solo lectura · se edita en Gestión de Iniciativas</span>
+            <span className="text-[var(--text-muted)]">Solo lectura · se edita en Tableros → Iniciativas</span>
           </div>
         )}
       </div>

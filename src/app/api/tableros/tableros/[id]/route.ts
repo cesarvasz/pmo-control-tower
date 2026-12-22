@@ -1,5 +1,5 @@
 // src/app/api/tableros/tableros/[id]/route.ts
-// Un tablero. Pasa por la puerta de Tableros (o, si es de Iniciativas, la de la página «Gestión de Iniciativas»); cada
+// Un tablero. Pasa por la puerta de Tableros (o, si es de Estrategia, la de la página «Estrategia»); cada
 // operación revisa además su permiso con el motor (por tablero, columna y elemento).
 //  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, pasosEntregable, pasosEntregableOtro, costosSoftware,
 //                           solicitudesFecha, nombresRolAtraso, acceso }

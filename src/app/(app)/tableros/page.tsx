@@ -1,8 +1,8 @@
 "use client";
 
-// /tableros — los tableros propios de la app (dejar Monday). Está en el menú (registry.ts) para quien
-// tiene la acción "tableros_ver" (el Admin siempre; a otros roles se les da desde /roles). Las pestañas
-// salen del registro features/tableros/ui/pestanas.ts. Diseño: docs/tableros/diseno.md
+// /tableros — los tableros de la app, Iniciativas y Aprobadas. Está en el menú (registry.ts) para quien tiene la acción
+// "tableros_ver" (el Admin siempre; a otros roles se les da desde /roles). Las pestañas salen del registro
+// features/tableros/ui/pestanas.ts; /tableros?pestana=<clave> entra directo a una. Diseño: docs/tableros/diseno.md
 
 import { useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
@@ -10,11 +10,20 @@ import { Loader } from "@/components/ui";
 import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
 import { PESTANAS } from "@/features/tableros/ui/pestanas";
 import AvisoGoogle from "@/features/tableros/ui/iniciativas/AvisoGoogle";
+import { usePorClasificar } from "@/features/tableros/ui/AprobadasPestana";
+
+/** La pestaña que pide la URL (?pestana=iniciativas), p. ej. desde el viejo /gestion-iniciativas o un mensaje del bot. */
+function pestanaDeEnlace(): string | null {
+  if (typeof window === "undefined") return null;
+  return new URLSearchParams(window.location.search).get("pestana");
+}
 
 export default function TablerosPage() {
   const { me } = useMe();
   const visibles = PESTANAS.filter((p) => tieneAccionTableros(me?.permissions, p.accion));
-  const [tab, setTab] = useState(visibles[0]?.clave ?? "");
+  const [tab, setTab] = useState(() => pestanaDeEnlace() ?? visibles[0]?.clave ?? "");
+  const porClasificar = usePorClasificar();
+  const etiqueta = (clave: string, texto: string) => (clave === "aprobadas" && porClasificar ? `${texto} (${porClasificar})` : texto);
 
   if (!me) return <Loader />;
   if (!tieneAccionTableros(me.permissions, "tableros_ver") || !visibles.length) {
@@ -36,7 +45,7 @@ export default function TablerosPage() {
       </div>
       <AvisoGoogle />
       <p className="mb-5 text-[0.82rem] text-[var(--text-muted)]">
-        Los tableros propios de la app, para dejar de depender de Monday.
+        Los tableros de la app: proyectos, iniciativas y las aprobadas que esperan su proyecto.
       </p>
 
       <div className="mb-6 flex w-fit flex-wrap rounded-lg border p-0.5" style={{ borderColor: "var(--border)" }} role="tablist">
@@ -49,7 +58,7 @@ export default function TablerosPage() {
             className="rounded-md px-3.5 py-1.5 text-[0.82rem] font-bold transition-colors"
             style={activa.clave === p.clave ? { background: "var(--accent)", color: "#fff" } : { color: "var(--text-muted)" }}
           >
-            {p.etiqueta}
+            {etiqueta(p.clave, p.etiqueta)}
           </button>
         ))}
       </div>

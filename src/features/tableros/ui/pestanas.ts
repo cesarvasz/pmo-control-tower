@@ -7,6 +7,8 @@ import TablerosTab from "./tablero/TablerosTab";
 import PlantillasTab from "./PlantillasTab";
 import PermisosTab from "./PermisosTab";
 import CatalogoTab from "./CatalogoTab";
+import IniciativasTab from "./iniciativas/IniciativasTab";
+import AprobadasPestana from "./AprobadasPestana";
 
 export interface Pestana {
   clave: string;
@@ -17,6 +19,10 @@ export interface Pestana {
 
 export const PESTANAS: Pestana[] = [
   { clave: "tableros", etiqueta: "Tableros", accion: "tableros_ver", Componente: TablerosTab },
+  // Antes la página /gestion-iniciativas (redirige aquí con ?pestana=iniciativas).
+  { clave: "iniciativas", etiqueta: "Iniciativas", accion: "tableros_ver", Componente: IniciativasTab },
+  // Antes en Calidad & Cumplimiento. La página le agrega cuántas esperan su Clase.
+  { clave: "aprobadas", etiqueta: "Aprobadas", accion: "tableros_ver", Componente: AprobadasPestana },
   { clave: "plantillas", etiqueta: "Plantillas", accion: "tableros_ver", Componente: PlantillasTab },
   { clave: "permisos", etiqueta: "Permisos", accion: "tableros_ver", Componente: PermisosTab },
   { clave: "catalogo", etiqueta: "Catálogo", accion: "tableros_ver", Componente: CatalogoTab },

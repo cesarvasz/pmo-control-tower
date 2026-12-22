@@ -15,21 +15,17 @@ export async function exigirAccion(request: Request, accion: string): Promise<Ap
   return me;
 }
 
-/** Página del menú desde la que se gestionan las Iniciativas (registry.ts). Abre SOLO los tableros de categoría Iniciativas. */
-export const PAGINA_GESTION_INICIATIVAS = "gestion-iniciativas";
-
 /** Página del menú desde la que se gestiona la Estrategia (registry.ts). Abre SOLO los tableros de categoría Estrategia. */
 export const PAGINA_ESTRATEGIA = "estrategia";
 
 /** Página del menú → categoría de tablero que abre. */
 const CATEGORIA_POR_PAGINA: Record<string, string> = {
-  [PAGINA_GESTION_INICIATIVAS]: "iniciativas",
   [PAGINA_ESTRATEGIA]: "estrategia",
 };
 
 /**
- * Puerta de UN tablero: quien tiene Tableros completo (tableros_ver) entra a cualquiera; quien tiene la página «Gestión de
- * Iniciativas» entra solo a los de categoría Iniciativas, y quien tiene «Estrategia», solo a los de categoría Estrategia. Qué ve y qué edita adentro lo sigue decidiendo el motor de permisos
+ * Puerta de UN tablero: quien tiene Tableros completo (tableros_ver) entra a cualquiera (las Iniciativas son una pestaña de
+ * /tableros); quien tiene la página «Estrategia», solo a los de categoría Estrategia. Qué ve y qué edita adentro lo sigue decidiendo el motor de permisos
  * (reglas por rol del tablero, «solo lo mío»). Lanza "forbidden" si no.
  */
 export async function exigirAccesoTablero(request: Request, tableroId: string): Promise<AppUser> {

@@ -648,6 +648,13 @@ tiene el botón «+ Nueva iniciativa») y **Tabla** (la de modelado). El Gantt n
 - **Puerta** (`datos/puerta.ts::exigirAccesoTablero`): las rutas de un tablero (`/api/tableros/tableros/[id]`, `historial`, `bitacora`)
   dejan entrar a quien tiene Tableros completo **o** la página Gestión de Iniciativas, pero esta última solo a tableros de categoría
   Iniciativas. Adentro manda el motor de permisos de siempre. `GET /api/iniciativas/tablero` da el id del tablero oficial.
+- **Mudanza a /tableros (2026-12-22, pedido del usuario):** la página pasó a ser la pestaña **Iniciativas** de `/tableros`
+  (`ui/iniciativas/IniciativasTab.tsx`) y la pestaña **Aprobadas** de Calidad & Cumplimiento también se mudó ahí
+  (`ui/AprobadasPestana.tsx`, con el número de las que esperan Clase). `/gestion-iniciativas` redirige a
+  `/tableros?pestana=iniciativas` (`next.config.ts`, conserva `?google=`); el callback de Google y el bot ya apuntan ahí. Se quitó
+  la página del registro y la puerta ya no la mira: Iniciativas y Aprobadas piden `tableros_ver`, que ya tenían quienes las veían
+  (Admin y PM), así que nadie ganó ni perdió acceso. La clave `gestion-iniciativas` que quedó en los permisos del rol PM ya no
+  se lee.
 - **Permisos del PM** (datos, tabla `tablero_permisos`): rol PM → «Iniciativas 💡» `editar_valores` + **solo lo mío**; «Estrategia 🔝» `ver`
   (para ver Estrategia y Sponsor). La columna **PM** quedó con rol `responsable` (antes sin rol: `responsables` vacío en las 112) y se
   recalculó: Luis 54, Daniela 44, David 13. El dashboard no cambia (Iniciativas lee el PM por id de columna; comparación: 0 diferencias).
