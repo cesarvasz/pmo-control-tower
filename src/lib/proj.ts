@@ -436,12 +436,8 @@ export function buildIniLookup(
     byName.set(normName(it.name), val);
 
     const projectId = colText(it.column_values, INI_LOOKUP_COL.projectId).trim().toUpperCase();
-    if (projectId) {
-      if (byId.has(projectId)) {
-        console.warn(`Iniciativas: "Project ID" duplicado "${projectId}" (Iniciativa "${it.name}") — se usa la última encontrada; corregir en Monday.`);
-      }
-      byId.set(projectId, val);
-    }
+    // Si dos iniciativas traen el mismo Project ID, se queda la última.
+    if (projectId) byId.set(projectId, val);
   }
   return { byId, byName };
 }

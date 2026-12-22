@@ -11,8 +11,7 @@ import { CATEGORIAS_STATUS } from "./estados";
 import { CATEGORIAS_TABLERO, rolesFaltantes } from "./categorias";
 import { ACCIONES_TABLEROS, tieneAccionTableros } from "./acciones";
 import { evaluar, filtrarVisibles, puede, validarRegla, type ReglaPermiso, type UsuarioTableros } from "./permisos";
-import { ligarPorEmail, personaDesdeRh } from "./personas";
-import type { MondayItem } from "@/types";
+import { ligarPorEmail } from "./personas";
 
 const unicas = (xs: string[]) => new Set(xs).size === xs.length;
 
@@ -221,19 +220,6 @@ describe("permisos", () => {
 });
 
 describe("personas", () => {
-  const col = (title: string, text: string | null) => ({ id: title, text, column: { title } });
-  const item: MondayItem = {
-    id: "900", name: " Ana López ", group: { title: "Equipo CKU" },
-    column_values: [col("Email", " Ana@Empresa.com "), col("Hrs Mes", "160"), col("Role", "CKU"), col("TLD", null), col("Status", "Inactive")],
-  };
-
-  it("fila del Directorio RH → persona", () => {
-    expect(personaDesdeRh(item)).toEqual({
-      nombre: "Ana López", email: "ana@empresa.com", grupo: "Equipo CKU", rol: "CKU", tld: null, hrsMes: 160, activo: false, mondayItemId: "900",
-    });
-    expect(personaDesdeRh({ ...item, column_values: [] }).hrsMes).toBeNull();
-  });
-
   it("liga con usuarios por correo sin importar mayúsculas", () => {
     const m = ligarPorEmail([{ email: "ana@empresa.com" }, { email: null }], [{ id: "u1", email: "ANA@empresa.com" }]);
     expect([...m]).toEqual([["ana@empresa.com", "u1"]]);

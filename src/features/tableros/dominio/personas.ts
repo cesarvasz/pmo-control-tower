@@ -1,7 +1,5 @@
-// Directorio de personas: de dónde sale cada persona (Directorio RH de Monday, mientras exista)
-// y cómo se liga con el usuario que inicia sesión (por correo). Lógica PURA.
-
-import type { MondayItem } from "@/types";
+// Directorio de personas: validación de sus datos y cómo se liga cada una con el usuario que inicia
+// sesión (por correo). Lógica PURA.
 
 export interface Persona {
   id: string;
@@ -16,35 +14,9 @@ export interface Persona {
   mondayItemId: string | null;
 }
 
-/** Lo que se toma de una fila del Directorio RH (sin id ni liga a usuario). */
-export type PersonaImportada = Omit<Persona, "id" | "appUserId">;
-
 export function normalizarEmail(e: string | null | undefined): string | null {
   const s = (e ?? "").trim().toLowerCase();
   return s.includes("@") ? s : null;
-}
-
-/** Valor de una columna por su TÍTULO (los ids de columna de Monday son aleatorios). */
-function porTitulo(item: MondayItem, titulo: string): string | null {
-  const t = titulo.toLowerCase();
-  const v = item.column_values.find((c) => c.column?.title?.trim().toLowerCase() === t);
-  const s = (v?.text ?? "").trim();
-  return s || null;
-}
-
-/** Fila del Directorio RH (Monday) → persona. Columnas: Email, Hrs Mes, Role, TLD, Status. */
-export function personaDesdeRh(item: MondayItem): PersonaImportada {
-  const hrs = Number(porTitulo(item, "Hrs Mes"));
-  return {
-    nombre: item.name.trim(),
-    email: normalizarEmail(porTitulo(item, "Email")),
-    grupo: item.group?.title?.trim() || null,
-    rol: porTitulo(item, "Role"),
-    tld: porTitulo(item, "TLD"),
-    hrsMes: porTitulo(item, "Hrs Mes") !== null && Number.isFinite(hrs) ? hrs : null,
-    activo: (porTitulo(item, "Status") ?? "").toLowerCase() !== "inactive",
-    mondayItemId: item.id,
-  };
 }
 
 /** persona.email → app_users.id (comparando correos en minúsculas). */
