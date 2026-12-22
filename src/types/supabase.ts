@@ -2060,6 +2060,7 @@ export type Database = {
           monday_board_id: string | null
           nombre: string
           oculto_at: string | null
+          orden: number | null
           plantilla_id: string | null
         }
         Insert: {
@@ -2076,6 +2077,7 @@ export type Database = {
           monday_board_id?: string | null
           nombre: string
           oculto_at?: string | null
+          orden?: number | null
           plantilla_id?: string | null
         }
         Update: {
@@ -2092,6 +2094,7 @@ export type Database = {
           monday_board_id?: string | null
           nombre?: string
           oculto_at?: string | null
+          orden?: number | null
           plantilla_id?: string | null
         }
         Relationships: [

@@ -418,6 +418,12 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > resultado para los 10 usuarios). La app ya no la lee ni la escribe. Con ese código en producción, la columna se borró de la base
 > (migración `20261222130000_tableros_sin_sincroniza_monday.sql`; los 47 tableros la tenían en `false`). Lo que este documento
 > dice más abajo sobre `sincroniza_monday` es historia del corte.
+>
+> **Sin lecturas de `monday_boards` (2026-12-22).** Lo último que la app leía de la copia de Monday: el orden de los proyectos
+> (pasó a `tableros.orden`, migración `20261222140000_tableros_orden.sql`, con los mismos números; sin orden = al final por
+> nombre, como antes) y los títulos de columna del Directorio RH (constante `COLUMNAS_RH` en `dominio/dashboard.ts`, con los
+> mismos ids que leen los procesadores). Comparado antes/después: orden de proyectos y directorio idénticos. Desde aquí las
+> tablas `monday_boards`, `monday_items`, `monday_sync_runs` y `tablero_sincronizaciones` no las lee nadie.
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,

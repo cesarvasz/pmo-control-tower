@@ -2,7 +2,7 @@
 // leída de los tableros de la app y del directorio (`personas`), con la forma de los boards de Monday (MondayItem) para que los
 // procesadores de la app no cambien. La usa lib/monday.ts (fetchDashboardRaw, fetchProjBoardConContexto, fetchHrItems).
 
-import { getSupabaseAdmin, leer, leerFilas, selectAll } from "@/lib/supabase-admin";
+import { getSupabaseAdmin, leerFilas, selectAll } from "@/lib/supabase-admin";
 import type { DashboardRaw, MondayItem, ProjBoardRaw } from "@/types";
 import type { Tables } from "@/types/supabase";
 import { nombreBoard, tableroAMondayItems, type OpcionesMedicion, type PersonaMetricas } from "../dominio/metricas";
@@ -34,14 +34,11 @@ export interface OpcionesFuente {
 /** El directorio (`personas`) con la forma del board Directorio RH. */
 async function leerHrItems(): Promise<MondayItem[]> {
   const db = getSupabaseAdmin();
-  const [personas, rh] = await Promise.all([
-    selectAll<Tables<"personas">>((d, h) => db.from("personas").select("*").order("id").range(d, h)),
-    leer(db.from("monday_boards").select("columnas").eq("tipo", "rh").eq("activo", true).limit(1).maybeSingle()),
-  ]);
+  const personas = await selectAll<Tables<"personas">>((d, h) => db.from("personas").select("*").order("id").range(d, h));
   return personasAHrItems(personas.map((p) => ({
     id: p.id, nombre: p.nombre, email: p.email, grupo: p.grupo, rol: p.rol, tld: p.tld,
     hrsMes: p.hrs_mes === null ? null : Number(p.hrs_mes), activo: p.activo, mondayItemId: p.monday_item_id,
-  })), (rh?.columnas ?? {}) as Record<string, { title: string }>);
+  })));
 }
 
 /** Fase 6: el Directorio RH leído del directorio de la app (p. ej. para las encuestas). */
@@ -75,12 +72,11 @@ async function medicionDeProyecto(t: TableroCompleto, mapaPersonas: Map<string, 
 export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteTableros> {
   const { soloProyecto, paraLaApp = false } = opciones;
   const db = getSupabaseAdmin();
-  const [todas, personasCorto, hrItems, ordenCarpeta] = await Promise.all([
-    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, desde_iniciativa").is("archivado_at", null)
+  const [todas, personasCorto, hrItems] = await Promise.all([
+    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, desde_iniciativa, orden").is("archivado_at", null)
       .in("categoria", ["estrategia", "iniciativas", "pml", "proyecto"])),
     listarPersonasCorto(),
     leerHrItems(),
-    leerFilas(db.from("monday_boards").select("id, orden").eq("tipo", "proj")),
   ]);
   const mapaPersonas = new Map<string, PersonaMetricas>(personasCorto.map((p) => [p.id, p]));
   const idBoard = (f: { id: string; monday_board_id: string | null }) => f.monday_board_id ?? f.id;
@@ -89,8 +85,9 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   // la app (de cualquier categoría: un segundo de Iniciativas o de PML también) es modelado en curso.
   // La excepción: el proyecto que nació de una Iniciativa aprobada (desde_iniciativa) vive solo en la app y SÍ cuenta.
   const filas = paraLaApp ? todas.filter((f) => !!f.monday_board_id || (f.categoria === "proyecto" && !!f.desde_iniciativa)) : todas;
-  // Los proyectos en el orden de la carpeta de Monday (como la app de hoy); lo demás, por nombre al final.
-  const posicion = new Map(ordenCarpeta.map((b) => [b.id, b.orden ?? Number.MAX_SAFE_INTEGER]));
+  // Los proyectos en su `orden` (el que traían de la carpeta de Monday, copiado a tableros.orden el 2026-12-22); los que no
+  // tienen, por nombre al final.
+  const posicion = new Map(filas.map((f) => [idBoard(f), f.orden ?? Number.MAX_SAFE_INTEGER]));
   const porCarpeta = (a: { id: string; name: string }, b: { id: string; name: string }) =>
     (posicion.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (posicion.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name, "es");
   const proyectosMeta = filas.filter((f) => f.categoria === "proyecto")

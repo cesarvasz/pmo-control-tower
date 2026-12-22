@@ -3,10 +3,6 @@ import { buildDashboardData } from "@/lib/dashboardData";
 import type { DashboardRaw } from "@/types";
 import { personasAHrItems, type PersonaRh } from "./dashboard";
 
-const COLUMNAS_RH = {
-  name: { title: "Name" }, status: { title: "Status" }, email_mkz5qg4v: { title: "Email" }, numeric_mkze8mf7: { title: "Hrs Mes" },
-  dropdown_mkz53tjj: { title: "Role" }, dropdown_mkzhm49h: { title: "TLD" }, pulse_id_mkz5p0r6: { title: "RH ID" },
-};
 const persona = (p: Partial<PersonaRh>): PersonaRh => ({
   id: "p1", nombre: "Ana López", email: "ana@c807.com", grupo: "Equipo de Desarrollo Interno", rol: "DEV, PM", tld: "Luis",
   hrsMes: 160, activo: true, mondayItemId: "900", ...p,
@@ -14,7 +10,7 @@ const persona = (p: Partial<PersonaRh>): PersonaRh => ({
 
 describe("Fase 6 · directorio con la forma del Directorio RH", () => {
   it("cada persona sale con los mismos ids de columna que el board de Monday", () => {
-    const [it0] = personasAHrItems([persona({})], COLUMNAS_RH);
+    const [it0] = personasAHrItems([persona({})]);
     expect(it0.id).toBe("900"); // conserva el id de Monday (los procesadores lo usan)
     expect(it0.name).toBe("Ana López");
     expect(it0.group.title).toBe("Equipo de Desarrollo Interno");
@@ -30,14 +26,14 @@ describe("Fase 6 · directorio con la forma del Directorio RH", () => {
   });
 
   it("una persona inactiva sale Inactive; una creada en la app usa su propio id", () => {
-    const [x] = personasAHrItems([persona({ activo: false, mondayItemId: null, id: "uuid-1", hrsMes: null })], COLUMNAS_RH);
+    const [x] = personasAHrItems([persona({ activo: false, mondayItemId: null, id: "uuid-1", hrsMes: null })]);
     expect(x.id).toBe("uuid-1");
     expect(x.column_values.find((c) => c.id === "status")?.text).toBe("Inactive");
     expect(x.column_values.find((c) => c.id === "numeric_mkze8mf7")?.text).toBeNull();
   });
 
   it("el directorio armado así da el mismo listado de correos que la app usa hoy", () => {
-    const hrItems = personasAHrItems([persona({}), persona({ id: "p2", nombre: "Beto", email: "beto@c807.com", mondayItemId: "901", grupo: "PMO" })], COLUMNAS_RH);
+    const hrItems = personasAHrItems([persona({}), persona({ id: "p2", nombre: "Beto", email: "beto@c807.com", mondayItemId: "901", grupo: "PMO" })]);
     const d = buildDashboardData(raw({ hrItems }));
     expect(d.directorio).toEqual([{ name: "Ana López", email: "ana@c807.com" }, { name: "Beto", email: "beto@c807.com" }]);
   });
