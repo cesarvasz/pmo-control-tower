@@ -412,8 +412,9 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > «este dato viene de Monday» (operaciones, tablero, bitácora, iniciativas), la marca **M** de las columnas, el aviso «Este tablero se
 > sincroniza con Monday», `soloLoDeMonday` (filtro de la convivencia) y las de Actualizar a la plantilla, IDs de elemento y New Limit
 > Date. `tableros_usuario` ya no filtra por ella (migración `20261222120000_tableros_usuario_sin_sincroniza_monday.sql`; mismo
-> resultado para los 10 usuarios). La app ya no la lee ni la escribe; la columna sigue en la base (se puede borrar con una migración
-> cuando este código esté en producción).
+> resultado para los 10 usuarios). La app ya no la lee ni la escribe. Con ese código en producción, la columna se borró de la base
+> (migración `20261222130000_tableros_sin_sincroniza_monday.sql`; los 47 tableros la tenían en `false`). Lo que este documento
+> dice más abajo sobre `sincroniza_monday` es historia del corte.
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,

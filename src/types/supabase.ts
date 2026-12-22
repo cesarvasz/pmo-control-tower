@@ -2061,7 +2061,6 @@ export type Database = {
           nombre: string
           oculto_at: string | null
           plantilla_id: string | null
-          sincroniza_monday: boolean
         }
         Insert: {
           actualizado_at?: string
@@ -2078,7 +2077,6 @@ export type Database = {
           nombre: string
           oculto_at?: string | null
           plantilla_id?: string | null
-          sincroniza_monday?: boolean
         }
         Update: {
           actualizado_at?: string
@@ -2095,7 +2093,6 @@ export type Database = {
           nombre?: string
           oculto_at?: string | null
           plantilla_id?: string | null
-          sincroniza_monday?: boolean
         }
         Relationships: [
           {
