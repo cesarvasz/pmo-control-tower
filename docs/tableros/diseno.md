@@ -907,7 +907,10 @@ Un proyecto traído de Monday deja de depender de Monday cuando su tablero pasa 
 - **PM-005 System Overhaul ⚠️, PM-006 Lift & Shift 🚧, PM-008 DUCAfast SV, PM-009 OCR Enhance 🔝, PM-012 DUCAfast Reg⚡ y PM-015
   Gacela 100% SV 💯**: cortados el 2026-12-21 (~22:20 UTC) después de la corrida #954, con 0 diferencias. PM de los seis: David
   Guzmán. Las dos rutas del dashboard dan lo mismo. Por el Project ID duplicado (ver arriba), Daniela también puede editar PM-005,
-  PM-006, PM-008 y PM-009 (aceptado). **PM-013 TDP ADU 💡 sigue en Monday** por decisión del usuario.
+  PM-006, PM-008 y PM-009 (aceptado).
+- **PM-013 TDP ADU 💡** (tablero `175da713-d27c-4c6d-a605-deddf727bf1f`, board Monday `18428984446`, 161 items): se había quedado en
+  Monday; cortado el 2026-12-22 (~15:45 UTC) tras sincronizar solo ese board, con 0 diferencias y sin cambios pendientes. PM: Luis
+  Aguilar. Las dos rutas del dashboard dan lo mismo. **Con él ya no queda ningún tablero sincronizado con Monday** (0 de 26).
 - **Tablero PML «PM - V A L O R Lite 🩹»** (tablero `c0545797-d932-42bf-8907-b4aa290cc875`, board Monday `18413204916`, 31 filas):
   cortado el 2026-12-21 (~22:45 UTC) después de la corrida #955, con 0 diferencias en el tablero (la única del PML, el benefitType de
   «Facturación varios consignee», viene de Iniciativas, que ya es de la app). Decisión del usuario: **cada PM edita SUS filas** (el PM
