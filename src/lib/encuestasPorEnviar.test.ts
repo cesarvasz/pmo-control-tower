@@ -56,6 +56,14 @@ describe("entregablesParaEncuesta", () => {
     ]);
     expect(r.map((x) => x.id)).toEqual(["h1", "x"]);
   });
+
+  it("no saca nada de los proyectos excluidos (archivados de la lista)", () => {
+    const r = entregablesParaEncuesta([
+      item("a", "Launch", "Done"),
+      item("x", "Launch", "Done", [], { boardId: "b2" }),
+    ], new Set(["b2"]));
+    expect(r.map((x) => x.id)).toEqual(["a"]);
+  });
 });
 
 describe("pmlParaEncuesta", () => {

@@ -9,6 +9,8 @@
 //   sale cada uno que está Done.
 // - Muy viejos: el step «Encuesta para NPS»; sale cada subitem que está Done.
 // Lo que está fuera de medición (No Viable, On Hold) no lleva encuesta.
+// Tampoco los proyectos archivados de la lista de /tableros (excluirBoards) ni los que están en On Hold desde la app: para
+// eso se pasa `data` de DataContext, que ya viene sin ellos (aplicarOnHold).
 //
 // PML: no tienen status Done. Salen los CERRADOS, salvo los anulados («Anulado xCKU»). Los PML en On Hold ya llegan
 // filtrados por DataContext.
@@ -35,11 +37,13 @@ const NPS_STEP_RE = /encuesta para nps/i;
 const ANULADO_RE = /anulad/i;
 const esDone = (s: string) => s.trim().toLowerCase() === "done";
 
-/** Entregables (e hitos) de los proyectos, ya en Done, que llevan encuesta NPS del PM. */
-export function entregablesParaEncuesta(proj: ProjItem[]): PorEncuestar[] {
+/** Entregables (e hitos) de los proyectos, ya en Done, que llevan encuesta NPS del PM. `excluirBoards`: ids de board de los
+ *  proyectos que no van (los archivados de la lista). */
+export function entregablesParaEncuesta(proj: ProjItem[], excluirBoards: ReadonlySet<string> = new Set()): PorEncuestar[] {
   // La plantilla se decide por fase de cada proyecto, como en /proyectos.
   const porFase = new Map<string, ProjItem[]>();
   for (const p of proj) {
+    if (excluirBoards.has(p.boardId)) continue;
     const k = `${p.boardId}\u0000${p.grupo}`;
     const lista = porFase.get(k);
     if (lista) lista.push(p); else porFase.set(k, [p]);

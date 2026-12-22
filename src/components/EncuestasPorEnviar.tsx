@@ -2,14 +2,19 @@
 
 // /encuestas → «Por enviar»: los entregables de proyecto y los PML que llevan encuesta NPS del PM, con el mismo botón
 // que tenían /proyectos y /req (abre SurveySendModal: agregar destinatarios, copiar enlaces, ver respuestas).
-// Qué lleva encuesta lo decide lib/encuestasPorEnviar.ts.
+// Qué lleva encuesta lo decide lib/encuestasPorEnviar.ts. Los proyectos archivados de la lista de /tableros no salen (se
+// pide la lista de tableros; si no se puede, salen todos). Los que están en On Hold ya no vienen en `data`.
 
 import { useMemo, useState } from "react";
 import type { DashboardData } from "@/types";
 import type { SurveyDoc } from "@/lib/survey";
 import { entregablesParaEncuesta, pmlParaEncuesta, type PorEncuestar, type TipoEncuesta } from "@/lib/encuestasPorEnviar";
 import SurveySendModal from "@/components/SurveySendModal";
-import { EmptyRow, SectionHeader, StatCard } from "@/components/ui";
+import { EmptyRow, Loader, SectionHeader, StatCard } from "@/components/ui";
+import { useCarga } from "@/features/tableros/ui/comun";
+import { estaArchivado } from "@/features/tableros/dominio/lista-tableros";
+import type { TableroResumen } from "@/features/tableros/datos/tableros";
+import { idBoardDeTablero } from "@/lib/reporteProyecto";
 
 const TIPO_LABEL: Record<TipoEncuesta, string> = {
   entregable: "Entregable", hito: "Hito", "paso-nps": "Encuesta para NPS", pml: "PML",
@@ -44,9 +49,14 @@ export default function EncuestasPorEnviar({ data, surveys, pmFilter, isAdmin, o
     return m;
   }, [surveys]);
 
+  const tableros = useCarga<{ tableros: TableroResumen[] }>("/api/tableros/tableros");
+  const archivados = useMemo(
+    () => new Set((tableros.data?.tableros ?? []).filter(estaArchivado).map(idBoardDeTablero)),
+    [tableros.data],
+  );
   const todos = useMemo(
-    () => [...entregablesParaEncuesta(data.proj), ...pmlParaEncuesta(data.req)],
-    [data.proj, data.req],
+    () => [...entregablesParaEncuesta(data.proj, archivados), ...pmlParaEncuesta(data.req)],
+    [data.proj, data.req, archivados],
   );
 
   const resumen = (r: PorEncuestar) => {
@@ -92,6 +102,8 @@ export default function EncuestasPorEnviar({ data, surveys, pmFilter, isAdmin, o
   };
 
   const select = "rounded-lg border px-3 py-2 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent)]";
+
+  if (tableros.cargando) return <Loader />;
 
   return (
     <div>
