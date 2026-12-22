@@ -18,17 +18,10 @@ export type FuenteMonday = Pick<DashboardRaw, "iniItems" | "reqItems" | "hrItems
 
 // ── Desde los tableros de la app ─────────────────────────────────────────────
 
-export interface FuenteTableros extends FuenteMonday {
-  /** Ids de board de los tableros de proyecto que nacieron en la app (sin board en Monday). */
-  soloEnLaApp: Set<string>;
-}
-
 export interface OpcionesFuente {
   /** Solo ese proyecto (id de Monday o del tablero), más Iniciativas y el directorio: lo que
    *  necesita el refresh de un board. Estrategia y PML quedan vacíos; `projBoards` lista todos. */
   soloProyecto?: string;
-  /** Para la app: sin los tableros de proyecto nacidos en la app (salvo los creados desde una Iniciativa; ver más abajo). */
-  paraLaApp?: boolean;
 }
 
 /** El directorio (`personas`) con la forma del board Directorio RH. */
@@ -49,7 +42,7 @@ export const hrItemsDesdeTableros = leerHrItems;
  *  proyectos se liguen a él (Iniciativas, PML). Nadie modifica lo leído (tableroAMondayItems devuelve
  *  objetos nuevos), así que compartirlo es seguro. */
 async function itemsDeTablero(
-  id: string, mapaPersonas: Map<string, PersonaMetricas>, paraLaApp: boolean, lote: LoteTableros,
+  id: string, mapaPersonas: Map<string, PersonaMetricas>, lote: LoteTableros,
 ): Promise<{ t: TableroCompleto; items: MondayItem[] } | null> {
   const t = await lote.tablero(id);
   if (!t) return null;
@@ -69,22 +62,22 @@ async function medicionDeProyecto(t: TableroCompleto, mapaPersonas: Map<string, 
   return { ckus: (roles?.cku ?? []).map((id) => mapaPersonas.get(id)?.nombre ?? "").filter(Boolean) };
 }
 
-export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteTableros> {
-  const { soloProyecto, paraLaApp = false } = opciones;
+/**
+ * Lo que entra a las métricas: todos los tableros que no están archivados (archivado_at; «Eliminar tablero»), de cualquier
+ * origen. Ocultarlo de la lista de /tableros (oculto_at) no lo saca. Regla del 2026-12-22: antes, mientras convivía con Monday,
+ * solo contaban los que tenían board de Monday y los proyectos nacidos de una Iniciativa.
+ */
+export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise<FuenteMonday> {
+  const { soloProyecto } = opciones;
   const db = getSupabaseAdmin();
-  const [todas, personasCorto, hrItems] = await Promise.all([
-    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, desde_iniciativa, orden").is("archivado_at", null)
+  const [filas, personasCorto, hrItems] = await Promise.all([
+    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, orden").is("archivado_at", null)
       .in("categoria", ["estrategia", "iniciativas", "pml", "proyecto"])),
     listarPersonasCorto(),
     leerHrItems(),
   ]);
   const mapaPersonas = new Map<string, PersonaMetricas>(personasCorto.map((p) => [p.id, p]));
   const idBoard = (f: { id: string; monday_board_id: string | null }) => f.monday_board_id ?? f.id;
-  const soloEnLaApp = new Set(todas.filter((f) => f.categoria === "proyecto" && !f.monday_board_id).map((f) => f.id));
-  // Mientras dure la convivencia, a las páginas solo llega lo que viene de Monday: un tablero nacido en
-  // la app (de cualquier categoría: un segundo de Iniciativas o de PML también) es modelado en curso.
-  // La excepción: el proyecto que nació de una Iniciativa aprobada (desde_iniciativa) vive solo en la app y SÍ cuenta.
-  const filas = paraLaApp ? todas.filter((f) => !!f.monday_board_id || (f.categoria === "proyecto" && !!f.desde_iniciativa)) : todas;
   // Los proyectos en su `orden` (el que traían de la carpeta de Monday, copiado a tableros.orden el 2026-12-22); los que no
   // tienen, por nombre al final.
   const posicion = new Map(filas.map((f) => [idBoard(f), f.orden ?? Number.MAX_SAFE_INTEGER]));
@@ -99,7 +92,7 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
 
   // Cada tablero completo, con lo que necesitan sus fórmulas y espejos (tableros ligados y archivos).
   const lote = await abrirLoteTableros(aLeer.map((f) => f.id), ACCESO_SISTEMA);
-  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, paraLaApp, lote))))
+  const completos = (await Promise.all(aLeer.map((f) => itemsDeTablero(f.id, mapaPersonas, lote))))
     .filter((x): x is { t: TableroCompleto; items: MondayItem[] } => !!x);
 
   const de = (categoria: string) => completos.filter((c) => c.t.tablero.categoria === categoria);
@@ -115,17 +108,14 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
     hrItems,
     projRaw,
     projBoards: proyectosMeta,
-    soloEnLaApp,
   };
 }
 
 // ── Lo que lee la app (lib/monday.ts): solo los tableros ─────────────────────
 
 /** La parte del dashboard que antes venía de Monday (Iniciativas, PML, Estrategia, Directorio y Proyectos), leída de los tableros. */
-export async function fuenteMondayDesdeTableros(): Promise<FuenteMonday> {
-  const { soloEnLaApp: _ignorado, ...fuente } = await leerFuenteTableros({ paraLaApp: true });
-  void _ignorado;
-  return fuente;
+export function fuenteMondayDesdeTableros(): Promise<FuenteMonday> {
+  return leerFuenteTableros();
 }
 
 /** Un solo proyecto (el refresh de un board): sus items, la lista de todos los boards, Iniciativas
@@ -133,7 +123,7 @@ export async function fuenteMondayDesdeTableros(): Promise<FuenteMonday> {
 export async function proyectoDesdeTableros(boardId: string): Promise<{
   allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: MondayItem[]; hrItems: MondayItem[];
 }> {
-  const f = await leerFuenteTableros({ soloProyecto: boardId, paraLaApp: true });
+  const f = await leerFuenteTableros({ soloProyecto: boardId });
   return { allBoardsMeta: f.projBoards, projRaw: f.projRaw[0] ?? null, iniItems: f.iniItems, hrItems: f.hrItems };
 }
 

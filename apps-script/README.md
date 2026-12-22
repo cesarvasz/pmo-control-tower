@@ -1,7 +1,7 @@
 # Apps Script — Recordatorios "Sin Valor Def"
 
 Envía hasta **4 correos** (uno cada **10 días hábiles**) a las iniciativas en status
-**"Sin Valor Def"** cuya casilla **PKU esté sin marcar**, al email de la columna **"CKU Mail"**.
+**"Sin Valor Def"** cuya casilla **PKU esté sin marcar**, al email del **CKU**.
 
 - **Correo 1:** 10 días hábiles después de la fecha de *En Espera*.
 - **Correo 2/3/4:** 10 días hábiles después del correo anterior, mientras siga en
@@ -23,15 +23,15 @@ Envía hasta **4 correos** (uno cada **10 días hábiles**) a las iniciativas en
      y reemplaza su contenido por el de [`appsscript.json`](./appsscript.json). Esto deja lista la
      zona horaria (paso 3), el servicio Gmail API (paso 5) y el acceso del Web App.
 3. **Proyecto → Configuración (⚙️) → Zona horaria:** `America/Guatemala` (ya viene en el manifiesto).
-4. **Configuración → Propiedades del script**, agrega (mismos valores de `.env.local`):
-   - `MONDAY_API_KEY`
-   - `MONDAY_INI_BOARD_ID`
-   - `MONDAY_RH_BOARD_ID` (Directorio RH — necesario para el CC al PM)
-   > **Desde el corte de Iniciativas** (el board de Monday queda congelado) agrega además **`APP_URL`**
-   > (`https://pmo-control-tower.vercel.app`) y **`APP_SECRET`** (el mismo valor que `RECORDATORIOS_SECRET` en Vercel).
-   > Con `APP_URL` el script lee las iniciativas de la app (`/api/iniciativas/recordatorios`), con los correos del CKU y del
-   > PM ya resueltos del directorio, y ya no usa las propiedades de Monday. Para volver a Monday basta con borrar `APP_URL`.
-   > El registro de envíos (hoja `Envios`) se conserva: las iniciativas traídas de Monday mantienen su mismo id.
+4. **Configuración → Propiedades del script**, agrega:
+   - **`APP_URL`**: `https://pmo-control-tower.vercel.app`
+   - **`APP_SECRET`**: el mismo valor que `RECORDATORIOS_SECRET` en Vercel.
+
+   El script lee las iniciativas de la app (`/api/iniciativas/recordatorios`), con los correos del CKU y del PM ya
+   resueltos del directorio.
+   > **Sin Monday (2026-12-22).** La rama que leía Monday se quitó del `.gs`. Si el proyecto ya existía, pega el `.gs`
+   > nuevo y borra las propiedades `MONDAY_API_KEY`, `MONDAY_INI_BOARD_ID` y `MONDAY_RH_BOARD_ID`. El registro de envíos
+   > (hoja `Envios`) se conserva: las iniciativas traídas de Monday mantienen su mismo id.
 5. **Firma automática de Gmail:** en el editor, **Servicios (＋) → Gmail API → Agregar**.
    Así el script toma la firma que ya tienes configurada en Gmail (la que aparece al redactar
    un correo nuevo) y la agrega al final. Si no lo activas, usa el respaldo de la variable `FIRMA`.
@@ -95,22 +95,8 @@ En ambos casos:
 
 ## Destinatarios y personalización
 
-- **Para (TO):** email de la columna **CKU Mail**.
-- **CC:** email del **PM**. La columna PM trae el *nombre*; el correo se resuelve por
-  match de nombre contra el **Directorio RH** (`MONDAY_RH_BOARD_ID`). Si no hay match, se
-  envía sin CC (y se deja vacío en el registro).
+- **Para (TO):** email del **CKU** de la iniciativa (lo resuelve la app con el Directorio).
+- **CC:** email del **PM** (también del Directorio). Si no tiene, se envía sin CC (y se deja
+  vacío en el registro).
 - **Cuerpo (HTML):** saludo al **CKU** (nombre), referencia a la iniciativa (**Ini ID + nombre**),
   mención del **PM** y la **firma** del remitente. Edita el texto en `enviarCorreo_` y la firma en `FIRMA`.
-
-## Columnas de Monday usadas
-
-| Campo | Columna Monday | ID |
-|---|---|---|
-| Status | Status | `color_mm3a94fr` |
-| PKU (checkbox) | PKU | `boolean_mm3gbngt` |
-| Email destino (TO) | CKU Mail (mirror) | `lookup_mm3baydr` |
-| Nombre CKU (saludo) | CKU (relación) | `board_relation_mm3bde9a` |
-| PM (para CC) | PM (people) | `multiple_person_mm3akwgd` |
-| Fecha base | En Espera | `date_mm3gw8yy` |
-| ID legible | Ini ID | `pulse_id_mm3atas7` |
-| Email en Directorio RH | Email | `email_mkz5qg4v` |

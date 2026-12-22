@@ -1,6 +1,6 @@
 // SOLO SERVIDOR. El proyecto que nace de una Iniciativa aprobada (2026-12-09): al elegir una plantilla en Calidad y Cumplimiento → Aprobadas,
-// la app crea el tablero del proyecto desde esa plantilla, fuera de Monday. El tablero lleva `desde_iniciativa` = Ini ID de su iniciativa,
-// que es lo que lo deja entrar a las métricas (ver leerFuenteTableros en fuente-dashboard.ts).
+// la app crea el tablero del proyecto desde esa plantilla, fuera de Monday. El tablero lleva `desde_iniciativa` = Ini ID de su iniciativa.
+// Entra a las métricas como cualquier tablero no archivado (ver leerFuenteTableros en fuente-dashboard.ts).
 
 import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import { definicionDeProyecto, siguienteCodigoPM, validarCodigoPM } from "../dominio/proyecto-iniciativa";

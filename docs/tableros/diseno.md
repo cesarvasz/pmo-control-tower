@@ -429,6 +429,14 @@ siguiente sincronización correcta. La pestaña Migración muestra «Respaldo ac
 > `mirror_guardar_board` y `mirror_desactivar_boards` (migración `20261222150000_borrar_copia_monday.sql`). La última corrida de
 > la sincronización fue el 2026-12-22 a las 15:37 UTC. Respaldo en JSON, fuera del repo: `PMO CT/respaldos/copia-monday-2026-12-22`
 > (48 boards, 2361 items, 975 corridas, 972 registros de sincronización). Lo que este documento dice sobre esas tablas es historia.
+>
+> **Lo último de Monday (2026-12-22).** (1) **Qué cuenta en las métricas:** todos los tableros que no están archivados
+> (`archivado_at`), de cualquier origen; ocultarlo de la lista (`oculto_at`) no lo saca. Antes, durante la convivencia, solo
+> contaban los que tenían board de Monday y los proyectos nacidos de una Iniciativa (`paraLaApp`, quitado). Ese día no cambió
+> nada: los dos únicos tableros sin board de Monday (PM-2707, PM-2708) ya venían de una Iniciativa. (2) **Sin `pg_net`:** solo
+> lo usaba el job `tableros-sync`; se borró la extensión (migración `20261222160000_sin_pg_net.sql`). `pg_cron` se queda para
+> `limpiar-historial-cron`. (3) **Recordatorios «Sin Valor Def»** (`apps-script/sin-valor-def-reminders.gs`): sin la rama que leía
+> Monday; exige `APP_URL` y `APP_SECRET`.
 
 **Verificación del 2026-11-12 (local):** la ruta llamada como lo haría pg_cron terminó una corrida en
 6 llamadas (la más larga, 41 s con 40 s de presupuesto; se bajó a 35 s): 24 boards, 0 errores,

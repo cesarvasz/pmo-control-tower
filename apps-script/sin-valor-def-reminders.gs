@@ -4,7 +4,7 @@
  * Envía hasta 4 correos (uno cada 10 días hábiles) a las iniciativas que:
  *   - están en status "Sin Valor Def", y
  *   - tienen la casilla PKU SIN marcar.
- * El correo va al email de la columna "CKU Mail".
+ * El correo va al email del CKU (con copia al PM).
  *
  * Cadencia:
  *   - Correo 1: 10 días hábiles después de la fecha de "En Espera".
@@ -14,17 +14,14 @@
  * Disparo: trigger diario ~7:30am (ver crearTriggerDiario).
  * Registro: hoja de cálculo "Envios" (se crea sola la primera vez).
  *
- * Fuente de las iniciativas (Proyecto → Configuración → Propiedades del script):
- *   - DESDE EL CORTE: APP_URL (p. ej. https://pmo-control-tower.vercel.app) y APP_SECRET (el mismo valor que
- *     RECORDATORIOS_SECRET en Vercel). Lee GET {APP_URL}/api/iniciativas/recordatorios: el tablero de Iniciativas de la app,
- *     con los correos del CKU y del PM ya resueltos del directorio.
- *   - Sin APP_URL (como antes del corte, o para volver atrás): lee Monday con MONDAY_API_KEY, MONDAY_INI_BOARD_ID y
- *     MONDAY_RH_BOARD_ID.
+ * Fuente de las iniciativas (Proyecto → Configuración → Propiedades del script): APP_URL (p. ej.
+ * https://pmo-control-tower.vercel.app) y APP_SECRET (el mismo valor que RECORDATORIOS_SECRET en Vercel).
+ * Lee GET {APP_URL}/api/iniciativas/recordatorios: el tablero de Iniciativas de la app, con los correos del CKU
+ * y del PM ya resueltos del directorio. (Antes leía Monday; esa rama se quitó el 2026-12-22.)
  * ---------------------------------------------------------------------------
  */
 
 // ── Configuración ───────────────────────────────────────────────────────────
-var MONDAY_URL   = "https://api.monday.com/v2";
 var DIAS_HABILES = 10;    // intervalo entre correos (días hábiles, sin fines de semana)
 var MAX_CORREOS  = 4;     // tope de correos por iniciativa
 var DRY_RUN      = true;  // true = simula (no envía ni registra), solo escribe en el log.
@@ -57,20 +54,6 @@ var FERIADOS = {
   "2026-09-15": 1, "2026-10-20": 1, "2026-11-01": 1, "2026-12-24": 1,
   "2026-12-25": 1, "2026-12-31": 1,
 };
-
-// IDs de columnas del board de Iniciativas en Monday.
-var COL = {
-  status:  "color_mm3a94fr",
-  iniId:   "pulse_id_mm3atas7",
-  espera:  "date_mm3gw8yy",
-  pku:     "boolean_mm3gbngt",         // checkbox: "v" = marcado
-  ckuMail: "lookup_mm3baydr",          // mirror: email del CKU (destinatario) en display_value
-  ckuNom:  "board_relation_mm3bde9a",  // relación: nombre del CKU (saludo) en display_value
-  pm:      "multiple_person_mm3akwgd", // people: nombre del PM (para CC vía Directorio RH)
-};
-
-// Board Directorio RH: el nombre del item es el nombre del recurso; email en esta columna.
-var RH_EMAIL_COL = "email_mkz5qg4v";
 
 // ── Web App: devuelve el registro de envíos en JSON (lo consume la app) ─────
 // Desplegar como Web App ("ejecutar como: yo", "acceso: cualquiera con el enlace").
@@ -153,101 +136,15 @@ function revisarYEnviarRecordatorios() {
              (DRY_RUN ? "(simulados)" : "enviados") + ": " + enviados);
 }
 
-// ── Fuente de las iniciativas ───────────────────────────────────────────────
-// Con APP_URL: la app (desde el corte). Sin ella: Monday (como antes). Las dos devuelven la misma forma.
+// ── Fuente de las iniciativas: la app ───────────────────────────────────────
 function fetchIniciativas_() {
-  var url = PropertiesService.getScriptProperties().getProperty("APP_URL");
-  return url ? fetchIniciativasApp_(url) : fetchIniciativasMonday_();
-}
-
-function fetchIniciativasApp_(url) {
-  var res = UrlFetchApp.fetch(url.replace(/\/+$/, "") + "/api/iniciativas/recordatorios", {
+  var res = UrlFetchApp.fetch(prop_("APP_URL").replace(/\/+$/, "") + "/api/iniciativas/recordatorios", {
     headers: { Authorization: "Bearer " + prop_("APP_SECRET") },
     muteHttpExceptions: true,
   });
   if (res.getResponseCode() !== 200) throw new Error("App " + res.getResponseCode() + ": " + res.getContentText().slice(0, 300));
   return JSON.parse(res.getContentText()).iniciativas || [];
 }
-
-function fetchIniciativasMonday_() {
-  var rhMap = fetchDirectorioRH_();     // nombre-normalizado del recurso -> email
-  return fetchIniItems_().map(function (it) {
-    return {
-      id:        it.id,
-      iniId:     valorCol_(it, COL.iniId),
-      nombre:    it.name,
-      status:    valorCol_(it, COL.status),
-      espera:    valorCol_(it, COL.espera),
-      pku:       valorCol_(it, COL.pku) === "v",
-      ckuEmail:  valorMirror_(it, COL.ckuMail),
-      ckuNombre: valorMirror_(it, COL.ckuNom),
-      pmNombre:  valorCol_(it, COL.pm),
-      pmEmails:  emailsPorNombres_(valorCol_(it, COL.pm), rhMap),
-    };
-  });
-}
-
-// ── Monday ──────────────────────────────────────────────────────────────────
-function fetchIniItems_() {
-  var boardId = prop_("MONDAY_INI_BOARD_ID");
-  var ids = [COL.status, COL.iniId, COL.espera, COL.pku, COL.ckuMail, COL.ckuNom, COL.pm]
-    .map(function (s) { return '"' + s + '"'; }).join(",");
-  var query = "{ boards(ids:[" + boardId + "]) { items_page(limit:500) { items { id name " +
-              "column_values(ids:[" + ids + "]) { id text " +
-              "... on MirrorValue { display_value } ... on BoardRelationValue { display_value } } } } } }";
-  return mondayGql_(query).boards[0].items_page.items;
-}
-
-// Directorio RH: nombre-normalizado del recurso -> email (para resolver el CC del PM).
-function fetchDirectorioRH_() {
-  var boardId = prop_("MONDAY_RH_BOARD_ID");
-  var query = "{ boards(ids:[" + boardId + "]) { items_page(limit:500) { items { name " +
-              "column_values(ids:[\"" + RH_EMAIL_COL + "\"]) { id text } } } } }";
-  var items = mondayGql_(query).boards[0].items_page.items;
-  var map = {};
-  items.forEach(function (it) {
-    var email = (it.column_values[0] && it.column_values[0].text || "").trim();
-    if (it.name && email) map[norm_(it.name)] = email;
-  });
-  return map;
-}
-
-// Convierte "Nombre A, Nombre B" (columna people) en "emailA,emailB" usando el Directorio RH.
-function emailsPorNombres_(texto, rhMap) {
-  if (!texto) return "";
-  var out = [];
-  texto.split(",").forEach(function (n) {
-    var email = rhMap[norm_(n)];
-    if (email && out.indexOf(email) === -1) out.push(email);
-  });
-  return out.join(",");
-}
-
-function mondayGql_(query) {
-  var res = UrlFetchApp.fetch(MONDAY_URL, {
-    method: "post",
-    contentType: "application/json",
-    headers: { Authorization: prop_("MONDAY_API_KEY"), "API-Version": "2024-01" },
-    payload: JSON.stringify({ query: query }),
-    muteHttpExceptions: true,
-  });
-  var json = JSON.parse(res.getContentText());
-  if (json.errors) throw new Error("Monday API: " + JSON.stringify(json.errors));
-  return json.data;
-}
-
-function norm_(s) {
-  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-}
-
-function colCV_(it, id) {
-  for (var i = 0; i < it.column_values.length; i++) {
-    if (it.column_values[i].id === id) return it.column_values[i];
-  }
-  return null;
-}
-function valorCol_(it, id)    { var c = colCV_(it, id); return c ? (c.text || "") : ""; }
-function valorMirror_(it, id) { var c = colCV_(it, id); return c ? (c.display_value || c.text || "") : ""; }
 
 // ── Correo ──────────────────────────────────────────────────────────────────
 function enviarCorreo_(d) {

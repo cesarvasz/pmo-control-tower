@@ -283,9 +283,9 @@ describe.skipIf(!ACTIVO)("Iniciativas · completar la Meeting 1 y la Meeting 2 (
     expect((await lee(eId))[colProjectId.id]).toBe("PM-005");
     expect((await db().from("tableros").select("id").eq("desde_iniciativa", iniE)).data).toEqual([]);
 
-    // El proyecto ya cuenta en las métricas aunque no venga de Monday (los demás tableros nacidos en la app, no)
+    // El proyecto cuenta en las métricas aunque no venga de Monday
     const { leerFuenteTableros, proyectoDesdeTableros } = await import("./fuente-dashboard");
-    const fuente = await leerFuenteTableros({ paraLaApp: true });
+    const fuente = await leerFuenteTableros();
     expect(fuente.projBoards.map((x) => x.id)).toContain(proyectoId);
     expect(fuente.projRaw.find((x) => x.id === proyectoId)?.items_page.items).toHaveLength(1);
     expect(fuente.projBoards.map((x) => x.id)).not.toContain(tableroId); // el tablero de prueba de iniciativas no es un proyecto
