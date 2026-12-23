@@ -86,6 +86,8 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   // La iniciativa de origen vive en OTRO tablero (Iniciativas): cuenta cualquiera.
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/iniciativa$`, "i"), tablas: T("tableros", "tablero_columnas", "elementos") },
   { patron: /^\/api\/tableros\/tableros$/, tablas: T("tableros", "elementos", "tablero_permisos", "pm_backups", "roles", "personas") },
+  // Carga de los Responsables (2026-12-23): las tareas de todos los proyectos y quién puede ver cuáles.
+  { patron: /^\/api\/tableros\/carga$/, tablas: T("tableros", "tablero_columnas", "elementos", "tablero_permisos", "pm_backups", "roles", "personas") },
   { patron: /^\/api\/tableros\/plantillas$/, tablas: T("plantillas") },
   { patron: /^\/api\/tableros\/personas\/costos-rol$/, tablas: T("directorio_costos_rol") },
   { patron: /^\/api\/tableros\/personas\/campos$/, tablas: T("directorio_campos") },

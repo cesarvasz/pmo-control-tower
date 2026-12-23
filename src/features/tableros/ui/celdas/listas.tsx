@@ -8,6 +8,7 @@ import type { ConfigDropdown } from "../../dominio/tipos-columna/dropdown";
 import { personaConRol, type ConfigPersona } from "../../dominio/tipos-columna/persona";
 import { claveNombre } from "../../dominio/personas";
 import { conPrincipal as conPrincipal_, conSecundarios, principalDe, secundariosDe } from "../../dominio/responsables";
+import { nTareas } from "../../dominio/carga";
 import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
 
 export function CeldaStatus({ valor, config, editable, onCambiar }: PropsCelda<string, ConfigStatus>) {
@@ -58,7 +59,8 @@ function Vaciar({ onClick }: { onClick(): void }) {
 
 /** Lista con casillas para elegir uno o varios. Con algo elegido, al pie sale «Vaciar» (pedido 2026-12-10: Type y Responsible en blanco). */
 function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar, enfocar = true, alto = "max-h-56" }: {
-  opciones: { id: string; texto: string; tenue?: boolean }[]; elegidos: string[]; multiple: boolean; onCambiar(ids: string[]): void; buscar?: boolean;
+  /** `detalle`: texto chico a la derecha (p. ej. cuántas tareas tiene la persona en el periodo); `tono`: su color. */
+  opciones: { id: string; texto: string; tenue?: boolean; detalle?: string; tono?: string }[]; elegidos: string[]; multiple: boolean; onCambiar(ids: string[]): void; buscar?: boolean;
   /** El buscador toma el foco al abrir (solo uno por popover). */
   enfocar?: boolean;
   /** Alto máximo de la lista (clase de Tailwind). */
@@ -84,6 +86,7 @@ function Seleccion({ opciones, elegidos, multiple, onCambiar, buscar, enfocar = 
           <label key={o.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[0.8rem] hover:bg-[var(--bg-hover)]" style={o.tenue ? { opacity: 0.55 } : undefined}>
             <input type={multiple ? "checkbox" : "radio"} checked={elegidos.includes(o.id)} onChange={() => alternar(o.id)} />
             <span className="truncate text-[var(--text-primary)]">{o.texto}</span>
+            {o.detalle && <span className="ml-auto shrink-0 text-[0.72rem] font-semibold" style={{ color: o.tono ?? "var(--text-muted)" }}>{o.detalle}</span>}
           </label>
         ))}
         {visibles.length === 0 && <div className="px-1.5 py-1 text-[0.75rem] text-[var(--text-muted)]">Sin opciones.</div>}
@@ -116,7 +119,7 @@ export function CeldaDropdown({ valor, config, editable, onCambiar }: PropsCelda
 /** Esta columna es la del Responsable CON secundarios: la primera persona es el principal y es la única que se ve en la celda (dominio/responsables.ts). */
 const conPrincipal = (columna: { rol: string | null }, config: ConfigPersona) => columna.rol === "responsable" && config.multiple;
 
-export function CeldaPersona({ columna, valor, config, editable, personas, onCambiar }: PropsCelda<string[], ConfigPersona>) {
+export function CeldaPersona({ columna, valor, config, editable, personas, onCambiar, elementoId, entorno }: PropsCelda<string[], ConfigPersona>) {
   const [ancla, setAncla] = useState<DOMRect | null>(null);
   const setAbierto = (v: false) => setAncla(v || null);
   const elegidos = useMemo(() => valor ?? [], [valor]);
@@ -129,14 +132,28 @@ export function CeldaPersona({ columna, valor, config, editable, personas, onCam
   const titulo = conPrinc && secundarios.length
     ? `Principal: ${texto}\nSecundarios: ${secundarios.map((id) => nombre.get(id) ?? "¿?").join(", ")}`
     : texto;
+  // Carga (dominio/carga.ts, 2026-12-23): en el Responsable de un proyecto, ⚠ si alguno tiene otras tareas en el mismo periodo, y al
+  // elegir, cuántas tareas tiene cada persona en ese periodo (solo mientras la lista está abierta).
+  const carga = columna.rol === "responsable" && elementoId ? entorno?.carga : undefined;
+  const cruces = carga && elementoId ? carga.traslapes(elementoId) : [];
+  const conteo = useMemo(() => (ancla && carga && elementoId ? carga.conteo(elementoId) : null), [ancla, carga, elementoId]);
+  const avisoCruces = cruces.map((t) => `${nombre.get(t.personaId) ?? "¿?"} tiene ${nTareas(t.tareas.length)} más en el mismo periodo`).join("\n");
   // Solo las activas (y, si la columna fija un rol, solo las de ese rol); las que ya están elegidas se conservan aunque ya no cumplan.
   const opciones = useMemo(() => personas
     .filter((p) => elegidos.includes(p.id) || (p.activo && personaConRol(p.rol, config.rol)))
-    .map((p) => ({ id: p.id, texto: p.nombre, tenue: !p.activo })), [personas, elegidos, config.rol]);
+    .map((p) => {
+      const n = conteo?.get(p.id) ?? 0;
+      return { id: p.id, texto: p.nombre, tenue: !p.activo, ...(conteo ? { detalle: n ? nTareas(n) : "Disponible", tono: n ? undefined : "var(--ok)" } : {}) };
+    }), [personas, elegidos, config.rol, conteo]);
   return (
     <div>
-      <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))} title={titulo}>
+      <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))} title={cruces.length ? `${titulo}\n\n⚠ Riesgo por sobrecarga:\n${avisoCruces}` : titulo}>
         {texto ? <span>👤 {texto}</span> : vacio}
+        {cruces.length > 0 && (
+          <span className="ml-1 rounded px-1 text-[0.7rem] font-bold" style={{ color: "var(--warn)", border: "1px solid var(--warn)" }}>
+            ⚠ {Math.max(...cruces.map((t) => t.tareas.length))}
+          </span>
+        )}
       </BotonCelda>
       {ancla && (
         <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={conPrinc ? 300 : 260}>

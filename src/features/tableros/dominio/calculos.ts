@@ -10,6 +10,7 @@ import type { ConfigFormula } from "./tipos-columna/formula";
 import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
 import { alertasDe } from "./alertas";
+import { faltaPeriodo, textoTarea, traslapesDe, type Asignacion, type Traslape } from "./carga";
 import { costoPorHoras } from "./costo-horas";
 import { calcularCronograma, diasHabiles, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
 import { fecha } from "./tipos-columna/fecha";
@@ -52,6 +53,9 @@ export interface ContextoCalculo {
   /** Columnas «Calculada por la app»: { elementoId: { columnaId: valor } } (las arma el servidor, datos/calculadas-app.ts). */
   valoresApp?: Record<string, Record<string, unknown>>;
   hoy?: string;
+  /** Las tareas abiertas de TODOS los proyectos (dominio/carga.ts), con las de este tablero ya al día. Con ella se revisa la carga
+   *  de los Responsables (alertas «sin CPM» y «riesgo por sobrecarga»); sin ella (métricas, servidor) no se revisa. */
+  carga?: Asignacion[];
 }
 
 /** { elementoId: { columnaId: valor calculado } } — más los errores de fórmula por columna. */
@@ -70,6 +74,8 @@ export interface Calculados {
   faltanCosto: Map<string, string[]>;
   /** Horas plan, costo plan y costo de cada elemento al que se le calculó (los items con subelementos, la suma de ellos). */
   cronogramas: Map<string, Cronograma>;
+  /** Con ctx.carga: los Responsables de cada elemento que tienen OTRAS tareas en su mismo periodo (solo los que tienen alguno). */
+  traslapes: Map<string, Traslape[]>;
   errores: Map<string, string>;
 }
 
@@ -132,6 +138,8 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
   const sobrecostos = new Map<string, number>();
   const alertas = new Map<string, string[]>();
   const faltanCosto = new Map<string, string[]>();
+  const traslapes = new Map<string, Traslape[]>();
+  const tareaPorElemento = new Map((ctx.carga ?? []).map((a) => [a.elementoId, a]));
   const cronogramas = new Map<string, Cronograma>(); // horas y costo por CPM de cada elemento (los subelementos se calculan antes que su item)
   const subsDe = new Map<string, Elemento[]>();
   for (const x of t.elementos) if (x.parentId) subsDe.set(x.parentId, [...(subsDe.get(x.parentId) ?? []), x]);
@@ -264,8 +272,22 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         planPadre: e.parentId ? planDe(elementoPorId.get(e.parentId), "item") : null,
         fechaLimite: (typeof limite === "string" && limite) || plan?.hasta || null,
         status: etiqueta?.texto ?? null, hoy,
+        ...(ctx.carga ? revisarCarga(ctx.carga) : {}),
       });
       return avisos;
+    };
+    /** Carga del Responsable (dominio/carga.ts): sin CPM no se puede revisar; con CPM, ¿se cruza con otras tareas suyas? */
+    const revisarCarga = (carga: Asignacion[]) => {
+      const propia = tareaPorElemento.get(e.id);
+      if (!propia) return { faltaPeriodo: faltaPeriodo(t.columnas, e, subsDe.get(e.id)) };
+      const cruces = traslapesDe(carga, e.id, propia.personas, propia, hoy);
+      if (cruces.length) traslapes.set(e.id, cruces);
+      return {
+        traslapes: cruces.map((x) => ({
+          persona: ctx.personas.get(x.personaId)?.nombre ?? "Una persona",
+          tareas: x.tareas.map((a) => textoTarea(a, a.tableroId !== propia.tableroId)),
+        })),
+      };
     };
     let avisos: string[] | null = null;
     const alertasDelElemento = (): string[] => (avisos ??= calcularAlertas());
@@ -384,7 +406,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
       if (faltas.length) faltanCosto.set(e.id, faltas);
     }
   }
-  return { valores, errores, derivadas, sobrecostos, alertas, faltanCosto, cronogramas };
+  return { valores, errores, derivadas, sobrecostos, alertas, faltanCosto, cronogramas, traslapes };
 }
 
 /** El valor de una celda: el calculado si la columna es calculada, si no el guardado. */

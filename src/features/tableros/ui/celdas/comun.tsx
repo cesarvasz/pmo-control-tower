@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import type { Columna } from "../../dominio/tablero";
+import type { Traslape } from "../../dominio/carga";
 
 export interface PersonaCorta { id: string; nombre: string; activo: boolean; rol?: string | null }
 
@@ -19,6 +20,13 @@ export interface EntornoCelda {
   sobrecostos?: Map<string, number>;
   /** Para la barra del CPM: la etiqueta del Status del elemento (su color y su categoría), o null si no tiene. */
   statusDe?(elementoId: string): { texto: string; color: string; categoria: string } | null;
+  /** Carga de los Responsables (dominio/carga.ts): solo en los tableros de proyecto, cuando ya llegaron las tareas de todos. */
+  carga?: {
+    /** Sus Responsables con OTRAS tareas en su mismo periodo (vacío = sin riesgo). */
+    traslapes(elementoId: string): Traslape[];
+    /** Cuántas tareas tiene cada persona en el periodo del elemento, sin contarlo a él; null = el elemento no tiene CPM. */
+    conteo(elementoId: string): Map<string, number> | null;
+  };
   subir(elementoId: string, columnaId: string, archivo: File): Promise<void>;
   descargar(archivoId: string): Promise<void>;
   borrarArchivo(archivoId: string): Promise<void>;

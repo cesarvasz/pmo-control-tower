@@ -15,7 +15,12 @@ import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import { Celda, type EntornoCelda, type PersonaCorta } from "../celdas";
 import type { ArchivoCelda } from "../celdas/comun";
 import { calcularTablero, valorDeCelda, type PersonaCalc, type TableroLigado } from "../../dominio/calculos";
-import { esEditable } from "../../dominio/tipos-columna";
+import { esEditable, tipoColumna } from "../../dominio/tipos-columna";
+import type { ConfigPersona } from "../../dominio/tipos-columna/persona";
+import {
+  asignacionesDeTablero, CATEGORIA_CON_CARGA, combinarCarga, conteoPorPersona, estaAbierto, periodoDe, personasDe, traslapesDe, type Asignacion,
+} from "../../dominio/carga";
+import AvisoCarga, { type AvisoDeCarga } from "./AvisoCarga";
 import { getSupabaseBrowser } from "@/lib/supabase-browser";
 import ColumnaEditor, { type CambiosColumna } from "../columnas/ColumnaEditor";
 import ElementoPanel from "./ElementoPanel";
@@ -189,7 +194,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [entregable, setEntregable] = useState<{ id: string; nombre: string } | null>(null);
   /** Popup de la New Limit Date (con aprobación del Sponsor) abierto para esta celda. */
   const [nuevaFecha, setNuevaFecha] = useState<{ elementoId: string; columnaId: string } | null>(null);
+  /** Aviso de riesgo por sobrecarga (dominio/carga.ts) tras elegir un Responsable o mover el CPM. */
+  const [avisoCarga, setAvisoCarga] = useState<AvisoDeCarga | null>(null);
   const { me } = useMe();
+  // Carga de los Responsables (2026-12-23): las tareas abiertas de TODOS los proyectos; solo en los tableros de proyecto.
+  const conCarga = data?.tablero.categoria === CATEGORIA_CON_CARGA;
+  const cargaServidor = useCarga<{ asignaciones: Asignacion[] }>(conCarga ? "/api/tableros/carga" : "", { actividad: "silenciosa" }).data;
+  /** Las de este tablero salen de lo que está en pantalla (ya con los cambios recién hechos); las demás, del servidor. */
+  const carga = useMemo(() => (data && cargaServidor && data.tablero.categoria === CATEGORIA_CON_CARGA
+    ? combinarCarga(cargaServidor.asignaciones, data.tablero.id, asignacionesDeTablero(data), new Set(data.elementos.map((e) => e.id)))
+    : undefined), [data, cargaServidor]);
 
   const alternar = (set: Set<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
 
@@ -245,8 +259,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   // Fórmulas, espejos y archivos: se calculan aquí con el mismo código que usan las métricas.
   const calc = useMemo(() => (data ? calcularTablero(data, {
-    personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp,
-  }) : null), [data]);
+    personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp, carga,
+  }) : null), [data, carga]);
   // Backup del PM de este proyecto (2026-12-23): el botón en el encabezado y la marca azul para quien es el backup.
   const backups = useBackups(data?.tablero.categoria === "proyecto" && !pagina);
   const tablerosLista = useCarga<{ tableros: { id: string; nombre: string }[] }>(editorCol ? "/api/tableros/tableros" : "").data?.tableros ?? [];
@@ -295,6 +309,14 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       const e = porId.get(elementoId);
       return e ? statusDelElemento(data!.columnas, e) : null;
     },
+    carga: carga ? {
+      traslapes: (elementoId) => calc.traslapes.get(elementoId) ?? [],
+      conteo(elementoId) {
+        const e = porId.get(elementoId);
+        const periodo = e ? periodoDe(data!.columnas, e) : null;
+        return periodo ? conteoPorPersona(carga, periodo, hoyLocal(), elementoId) : null;
+      },
+    } : undefined,
     async subir(elementoId, columnaId, archivo) {
       // Preparar, subir a Storage, confirmar y volver a leer: un solo «Guardando…» (la subida a Storage no pasa por authedFetch).
       await conActividad("guardado", async () => {
@@ -411,8 +433,43 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const pendientes = listaAlertas.length + listaFaltanCosto.length + (conRevision ? revision.data?.revision.faltan ?? 0 : 0);
   const elementoDetalle = detalle ? porId.get(detalle) : undefined;
 
+  /**
+   * Tras elegir un Responsable o mover el CPM / la New Limit Date: si alguno de los Responsables (al elegir, solo los recién agregados) ya
+   * tiene otras tareas en ese periodo, sale el aviso de riesgo por sobrecarga (dominio/carga.ts). Solo advierte: el cambio ya se guardó.
+   */
+  function revisarCargaTras(e: Elemento, c: Columna, valor: unknown) {
+    if (!carga || !c.rol || !["responsable", "plan", "nueva_fecha_limite"].includes(c.rol)) return;
+    const valores = { ...e.valores };
+    if (valor === null) delete valores[c.id]; else valores[c.id] = valor;
+    const nuevo = { ...e, valores };
+    const periodo = periodoDe(columnas, nuevo);
+    if (!periodo || !estaAbierto(columnas, nuevo)) return;
+    // Un item cuyo trabajo está en sus subelementos no es carga de nadie (la llevan ellos).
+    if (!e.parentId && subsPorPadre.get(e.id)?.some((s) => personasDe(columnas, s).length > 0 && periodoDe(columnas, s))) return;
+    const antes = new Set(c.rol === "responsable" ? personasDe(columnas, e) : []);
+    const personasNuevas = personasDe(columnas, nuevo).filter((p) => !antes.has(p));
+    const cruces = traslapesDe(carga, e.id, personasNuevas, periodo, hoyLocal());
+    const colResp = columnas.find((x) => x.nivel === (e.parentId ? "sub" : "item") && x.rol === "responsable");
+    if (!cruces.length || !colResp) return;
+    const config = tipoColumna("persona")?.config.validar(colResp.config) as ConfigPersona | undefined;
+    setAvisoCarga({
+      elementoId: e.id, columnaId: colResp.id, elemento: [rutaDe(e), e.nombre].filter(Boolean).join(" › "), periodo, traslapes: cruces,
+      rolColumna: config?.rol ?? null,
+    });
+  }
+
+  /** Desde el aviso de sobrecarga: la tarea pasa de `de` a `a` (en su mismo lugar: si era el principal, `a` queda de principal). */
+  function reemplazarResponsable(aviso: AvisoDeCarga, de: string, a: string) {
+    const e = porId.get(aviso.elementoId);
+    const c = columnas.find((x) => x.id === aviso.columnaId);
+    if (!e || !c) return;
+    const actuales = personasDe(columnas, e);
+    cambiarValor(e, c, [...new Set(actuales.map((p) => (p === de ? a : p)))]);
+  }
+
   /** Cambio desde una celda de la tabla: si el elemento está marcado (y hay varios marcados de su mismo nivel), el mismo valor se aplica a todos. */
   function cambiarEnTabla(e: Elemento, c: Columna, valor: unknown) {
+    revisarCargaTras(e, c, valor);
     const mismoNivel = e.parentId ? marcadosSub : marcados;
     const lote = mismoNivel.length > 1 && seleccion.has(e.id) ? mismoNivel.filter((x) => editableCelda(x, c)) : [e];
     if (lote.length <= 1) {
@@ -977,6 +1034,19 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           onCerrar={() => setDetalle(null)}
         />
       )}
+      {avisoCarga && carga && (() => {
+        const e = porId.get(avisoCarga.elementoId);
+        const c = columnas.find((x) => x.id === avisoCarga.columnaId);
+        return (
+          <AvisoCarga
+            aviso={avisoCarga} personas={personas} hoy={hoyLocal()}
+            conteo={conteoPorPersona(carga, avisoCarga.periodo, hoyLocal(), avisoCarga.elementoId)}
+            puedeCambiar={!!e && !!c && editableCelda(e, c)}
+            onReemplazar={(de, a) => reemplazarResponsable(avisoCarga, de, a)}
+            onCerrar={() => setAvisoCarga(null)}
+          />
+        );
+      })()}
       {modal === "actualizar" && <ActualizarPlantillaModal url={url} onActualizado={recargar} onCerrar={() => setModal(null)} />}
       {modal === "roles" && <ReasignarRolesModal url={url} personas={personas} onHecho={recargar} onCerrar={() => setModal(null)} />}
       {modal === "plantilla" && (

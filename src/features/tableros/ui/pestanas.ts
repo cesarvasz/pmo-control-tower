@@ -9,6 +9,7 @@ import PermisosTab from "./PermisosTab";
 import CatalogoTab from "./CatalogoTab";
 import IniciativasTab from "./iniciativas/IniciativasTab";
 import AprobadasPestana from "./AprobadasPestana";
+import DisponibilidadTab from "./DisponibilidadTab";
 
 export interface Pestana {
   clave: string;
@@ -23,6 +24,8 @@ export const PESTANAS: Pestana[] = [
   { clave: "iniciativas", etiqueta: "Iniciativas", accion: "tableros_ver", Componente: IniciativasTab },
   // Antes en Calidad & Cumplimiento. La página le agrega cuántas esperan su Clase.
   { clave: "aprobadas", etiqueta: "Aprobadas", accion: "tableros_ver", Componente: AprobadasPestana },
+  // Cuántas tareas tiene cada persona por periodo y semana, para ver quién está disponible (2026-12-23, dominio/carga.ts).
+  { clave: "disponibilidad", etiqueta: "Disponibilidad", accion: "tableros_ver", Componente: DisponibilidadTab },
   { clave: "plantillas", etiqueta: "Plantillas", accion: "tableros_ver", Componente: PlantillasTab },
   { clave: "permisos", etiqueta: "Permisos", accion: "tableros_ver", Componente: PermisosTab },
   { clave: "catalogo", etiqueta: "Catálogo", accion: "tableros_ver", Componente: CatalogoTab },

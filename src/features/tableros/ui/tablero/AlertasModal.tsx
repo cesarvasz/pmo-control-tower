@@ -76,7 +76,7 @@ export default function AlertasModal({ alertas, faltanCosto, revision, onVer, on
         {nada && !revision?.cargando && <p className="py-4 text-[0.85rem]" style={{ color: "var(--ok)" }}>Todo en orden: no hay alertas ni datos faltantes.</p>}
         <ListaAvisos
           titulo="Alertas" color="var(--bad)" filas={alertas} onVer={onVer}
-          explicacion="CPM de un subelemento fuera del de su elemento, o fecha límite vencida con el status sin avanzar."
+          explicacion="CPM de un subelemento fuera del de su elemento, fecha límite vencida con el status sin avanzar, Responsable sin CPM o Responsable con otras tareas en el mismo periodo (riesgo por sobrecarga)."
         />
         <ListaAvisos
           titulo="Datos para calcular el costo" color="var(--warn)" filas={faltanCosto} onVer={onVer}

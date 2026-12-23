@@ -1,9 +1,12 @@
 // Las ALERTAS de un elemento (pedido 2026-12-09): lo que está mal y hay que mirar. Lógica PURA; la columna «Alertas» las muestra
 // (tipos-columna/alertas.ts) y calculos.ts las calcula con los valores del elemento y de su padre.
 //
-// Hoy son dos:
+// Hoy son cuatro:
 //   1. El CPM de un SUBELEMENTO debe quedar dentro del CPM de su elemento padre (y el padre debe tener CPM para poder compararlo).
 //   2. Fecha límite vencida: la fecha límite ya pasó (antes de hoy) y el status sigue en «Working on it» / «Future Steps».
+//   3. Tiene Responsable y sigue abierto, pero no tiene CPM: no se le puede revisar la carga (2026-12-23, dominio/carga.ts).
+//   4. Riesgo por sobrecarga: alguno de sus Responsables tiene OTRAS tareas en el mismo periodo (2026-12-23, dominio/carga.ts).
+//   La 3 y la 4 solo salen donde se revisa la carga: el tablero abierto en pantalla, que conoce las tareas de todos los proyectos.
 // Agregar una alerta = agregar una regla a `alertasDe`.
 
 import { fecha } from "./tipos-columna/fecha";
@@ -29,7 +32,14 @@ export interface EntradaAlertas {
   status: string | null;
   /** Hoy, AAAA-MM-DD. */
   hoy: string;
+  /** Tiene Responsable, sigue abierto y no tiene CPM (dominio/carga.ts · faltaPeriodo). */
+  faltaPeriodo?: boolean;
+  /** Responsables con otras tareas en su mismo periodo: nombre de la persona y el texto de cada tarea (dominio/carga.ts · traslapesDe). */
+  traslapes?: { persona: string; tareas: string[] }[];
 }
+
+/** Cuántas tareas se nombran en el aviso de sobrecarga; las demás se resumen en «y N más». */
+export const MAX_TAREAS_EN_AVISO = 3;
 
 export function alertasDe(e: EntradaAlertas): string[] {
   const avisos: string[] = [];
@@ -43,6 +53,16 @@ export function alertasDe(e: EntradaAlertas): string[] {
 
   if (e.fechaLimite && e.fechaLimite < e.hoy && e.status && STATUS_QUE_ALERTAN.includes(clave(e.status))) {
     avisos.push(`La fecha límite (${f(e.fechaLimite)}) ya pasó y el status sigue en «${e.status}».`);
+  }
+
+  if (e.faltaPeriodo) avisos.push("Tiene Responsable pero no tiene CPM: no se puede revisar si se cruza con otras tareas de esa persona.");
+
+  for (const t of e.traslapes ?? []) {
+    const n = t.tareas.length;
+    if (!n) continue;
+    const nombradas = t.tareas.slice(0, MAX_TAREAS_EN_AVISO).join("; ");
+    const resto = n > MAX_TAREAS_EN_AVISO ? ` y ${n - MAX_TAREAS_EN_AVISO} más` : "";
+    avisos.push(`Riesgo por sobrecarga: ${t.persona} tiene ${n} ${n === 1 ? "tarea más" : "tareas más"} en el mismo periodo (${nombradas}${resto}).`);
   }
 
   return avisos;
