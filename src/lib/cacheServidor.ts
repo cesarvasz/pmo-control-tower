@@ -34,9 +34,11 @@ export interface OpcionesCache<T> {
   comprimir?: boolean;
   /** Ir a la fuente aunque la copia esté fresca (p. ej. el botón «Actualizar» de la página). */
   forzar?: boolean;
-  /** Con `forzar`: a una lectura de la fuente que ya va en camino solo se une si empezó hace a lo más esto (ms); si empezó
-   *  antes, pudo no ver un cambio que se guardó después y se pide otra. Sin valor = se une a cualquiera. Lo usa el dashboard:
-   *  tras guardar algo o al llegar un aviso en vivo, la lectura tiene que traer ese cambio. */
+  /** Con `forzar`: qué tan atrás (ms) pudo EMPEZAR una lectura de la fuente para que sirva. Se une a la que va en camino, o
+   *  sirve la copia en memoria, solo si esa lectura empezó hace a lo más esto; si empezó antes, pudo no ver un cambio que se
+   *  guardó después y se pide otra. Sin valor = se une a cualquiera que vaya en camino (y no sirve la copia). Lo usa el
+   *  dashboard: tras guardar algo, 0; la recarga en vivo, lo que pasó desde lo último que vio guardado (msParaUnirse en
+   *  lib/enVivoRecarga.ts): así varias pantallas abiertas comparten una lectura. */
   unirseMs?: number;
   traer: () => Promise<T>;
 }
@@ -126,6 +128,11 @@ function renovar<T>(o: OpcionesCache<T>, unirseMs = Infinity): Promise<T> {
 
 export async function conCache<T>(o: OpcionesCache<T>): Promise<T> {
   let copia = memoria.get(o.clave) ?? null;
+  // Forzada con ventana: la copia en memoria sirve si la lectura que la trajo empezó dentro de ella (una persistida no sabe
+  // cuándo empezó la suya: no sirve).
+  if (o.forzar && o.unirseMs !== undefined && copia?.desde !== undefined && Date.now() - copia.desde <= o.unirseMs) {
+    return copia.datos as T;
+  }
   if (!copia && o.persistir) {
     copia = await leerPersistida(o.clave, o.comprimir);
     if (copia) memoria.set(o.clave, copia);

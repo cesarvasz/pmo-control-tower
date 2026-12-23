@@ -109,6 +109,22 @@ describe("cacheServidor · conCache", () => {
     expect(await Promise.all([a, b])).toEqual(["v1", "v1"]);
     expect(traer).toHaveBeenCalledTimes(1);
   });
+
+  it("forzar con unirseMs sirve la copia en memoria si la lectura que la trajo empezó dentro de la ventana", async () => {
+    const traer = vi.fn().mockResolvedValueOnce("v1").mockResolvedValueOnce("v2");
+    await conCache(opciones(traer)); // la lectura empezó en t = 0
+    vi.setSystemTime(2_000);
+    // P. ej. la recarga en vivo de otra pantalla cuyo último aviso fue hace 3 s: la lectura de t = 0 ya lo trae.
+    expect(await conCache(opciones(traer, { forzar: true, unirseMs: 3_000 }))).toBe("v1");
+    expect(traer).toHaveBeenCalledTimes(1);
+    // Con el aviso hace 1 s, la de t = 0 empezó antes: va a la fuente.
+    expect(await conCache(opciones(traer, { forzar: true, unirseMs: 1_000 }))).toBe("v2");
+    expect(traer).toHaveBeenCalledTimes(2);
+    // unirseMs 0 (la recarga tras guardar) nunca usa la copia.
+    vi.setSystemTime(2_001);
+    traer.mockResolvedValueOnce("v3");
+    expect(await conCache(opciones(traer, { forzar: true, unirseMs: 0 }))).toBe("v3");
+  });
 });
 
 describe("cacheServidor · empacar / desempacar (copias comprimidas)", () => {

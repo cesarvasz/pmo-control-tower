@@ -17,6 +17,8 @@ import { authedFetch, type ActividadPeticion } from "@/lib/api";
 import { useRecargaEnVivo } from "@/components/EnVivo";
 import { escucharCambios, escucharReconexion } from "@/lib/enVivo";
 import { TABLAS_DASHBOARD } from "@/lib/enVivoTablas";
+import { msParaUnirse } from "@/lib/enVivoRecarga";
+import { leerActividad } from "@/lib/actividad";
 import { esCuentaEnEspera, esRolSponsor } from "@/lib/permissions";
 import { projProcess } from "@/lib/proj";
 import { buildDashboardData } from "@/lib/dashboardData";
@@ -85,10 +87,12 @@ interface DataContextValue {
   registrarVista: () => () => void;
 }
 
-/** Lee el dashboard y lo arma. `conCopia`: acepta la copia del servidor (al abrir la app); si no, lo último (?fresco=1). */
-async function leerDashboard(conCopia: boolean, actividad?: ActividadPeticion): Promise<DashboardData> {
+/** Lee el dashboard y lo arma. `conCopia`: acepta la copia del servidor (al abrir la app); si no, lo último (?fresco=1).
+ *  `unirseMs` (la recarga en vivo): al servidor le sirve una lectura que empezó hace a lo más esto (ver /api/dashboard). */
+async function leerDashboard(conCopia: boolean, actividad?: ActividadPeticion, unirseMs = 0): Promise<DashboardData> {
+  const url = conCopia ? "/api/dashboard" : `/api/dashboard?fresco=1${unirseMs > 0 ? `&unirse=${Math.floor(unirseMs)}` : ""}`;
   // authedFetch adjunta el token de la sesión y avisa de la carga (barra de progreso de arriba), salvo la silenciosa.
-  const res = await authedFetch(conCopia ? "/api/dashboard" : "/api/dashboard?fresco=1", { actividad });
+  const res = await authedFetch(url, { actividad });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || `HTTP ${res.status}`);
@@ -145,6 +149,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // abrir una. Ver useDashboardEnVivo.
   const avisos = useRef(0);
   const alDiaHasta = useRef(0);
+  // Cuándo llegó el último de esos avisos (o volvió la conexión): lo avisado ya estaba guardado en ese momento.
+  const ultimoAviso = useRef(0);
 
   // Al abrir la app se acepta la copia del servidor (de hasta 15 min, que se renueva sola; ver fetchDashboardRaw): carga al
   // instante. Todo lo demás — «Actualizar», la recarga tras guardar algo — pide ?fresco=1 y ve lo último.
@@ -326,8 +332,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!puedeCargar) return;
-    const dejarCambios = escucharCambios((c) => { if (TABLAS_DASHBOARD.has(c.tabla)) avisos.current += 1; });
-    const dejarReconexion = escucharReconexion(() => { avisos.current += 1; }); // pudieron perderse avisos
+    const anotar = () => { avisos.current += 1; ultimoAviso.current = Date.now(); };
+    const dejarCambios = escucharCambios((c) => { if (TABLAS_DASHBOARD.has(c.tabla)) anotar(); });
+    const dejarReconexion = escucharReconexion(anotar); // pudieron perderse avisos
     return () => { dejarCambios(); dejarReconexion(); };
   }, [puedeCargar]);
 
@@ -337,7 +344,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const t = ++turno.current;
       const version = versionLocal.current;
       const avisosAntes = avisos.current;
-      return { t, version, avisosAntes, datos: await leerDashboard(false, "silenciosa") };
+      // Le sirve una lectura del servidor que empezó después de lo último que esta pestaña vio guardado (su último aviso y el
+      // fin de su último guardado): así las pantallas abiertas de todos comparten una lectura en vez de una cada una.
+      const unirse = msParaUnirse(Date.now(), ultimoAviso.current, leerActividad().ultimoGuardado?.at ?? 0);
+      return { t, version, avisosAntes, datos: await leerDashboard(false, "silenciosa", unirse) };
     },
     aplicar: ({ t, version, avisosAntes, datos }) => {
       // Un cambio local mientras se leía: lo leído podría no traerlo y lo borraría de la pantalla. Se vuelve a leer.

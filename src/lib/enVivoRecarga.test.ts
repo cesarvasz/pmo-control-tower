@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  crearRecargador, ESPERA_MAX_MS, ESPERA_MS, MAX_REINTENTOS, REINTENTO_MS, type EntornoRecarga, type OpcionesRecarga,
+  crearRecargador, ESPERA_MAX_MS, ESPERA_MS, MAX_REINTENTOS, msParaUnirse, REINTENTO_MS, type EntornoRecarga, type OpcionesRecarga,
 } from "./enVivoRecarga";
 
 /** Un entorno de prueba: relojes de vitest, pestaña visible u oculta y guardados a mano. */
@@ -189,5 +189,23 @@ describe("enVivoRecarga · crearRecargador", () => {
     await pasar(60_000);
     expect(cargar).toHaveBeenCalledTimes(1);
     expect(aplicar).not.toHaveBeenCalled();
+  });
+});
+
+describe("msParaUnirse (varias pantallas comparten la lectura del dashboard)", () => {
+  it("sin avisos todavía, 0: no le sirve ninguna lectura ya empezada", () => {
+    expect(msParaUnirse(10_000, 0, 0)).toBe(0);
+    expect(msParaUnirse(10_000, 0, 9_000)).toBe(0);
+  });
+
+  it("cuenta desde el último aviso, o desde el fin del último guardado propio si fue después", () => {
+    expect(msParaUnirse(10_000, 7_000, 0)).toBe(3_000);
+    expect(msParaUnirse(10_000, 7_000, 5_000)).toBe(3_000);
+    // Guardó algo después del último aviso: una lectura que empezó antes de que terminara podría no traerlo.
+    expect(msParaUnirse(10_000, 7_000, 9_500)).toBe(500);
+  });
+
+  it("nunca negativa", () => {
+    expect(msParaUnirse(10_000, 12_000, 0)).toBe(0);
   });
 });

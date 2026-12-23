@@ -95,6 +95,12 @@ function cronometro() {
   };
 }
 
+/** ?unirse=<ms> de la recarga en vivo: entero ≥ 0, a lo más 15 min (la vida de la copia). Sin él o inválido = 0. */
+function msUnirseDe(valor: string | null): number {
+  const n = Number(valor);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.floor(n), 15 * 60_000) : 0;
+}
+
 export async function GET(request: Request) {
   const t = cronometro();
   // 1. Autenticación/autorización (token + dominio).
@@ -116,11 +122,15 @@ export async function GET(request: Request) {
   try {
     let tFuentes = 0, tApp = 0;
     const desde = performance.now();
-    const fresco = new URL(request.url).searchParams.get("fresco") === "1";
+    const params = new URL(request.url).searchParams;
+    const fresco = params.get("fresco") === "1";
     const [data, [reqBaselines, projBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases]] = await Promise.all([
       // ?fresco=1 («Actualizar», la recarga tras guardar, la recarga en vivo): sin la copia del dashboard (ver fetchDashboardRaw)
-      // y sin unirse a una lectura que ya iba en camino: pudo empezar antes de lo que se acaba de guardar y no traerlo.
-      fetchDashboardRaw({ sinCopia: fresco, unirseMs: fresco ? 0 : undefined })
+      // y sin unirse a una lectura que ya iba en camino: pudo empezar antes de lo que se acaba de guardar y no traerlo. La
+      // recarga en vivo dice además hasta qué tan atrás le sirve (?unirse=ms, msParaUnirse en lib/enVivoRecarga.ts): una lectura
+      // que empezó después ya trae lo que tiene que ver, así que se une a la que va en camino o usa la recién hecha. Con varias
+      // pantallas abiertas, un cambio cuesta una lectura y no una por pantalla.
+      fetchDashboardRaw({ sinCopia: fresco, unirseMs: fresco ? msUnirseDe(params.get("unirse")) : undefined })
         .finally(() => { tFuentes = performance.now() - desde; }),
       Promise.all([
         getReqBaselines(),

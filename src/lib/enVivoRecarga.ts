@@ -141,3 +141,14 @@ export function crearRecargador<T>(o: OpcionesRecarga<T>, e: EntornoRecarga): Re
     },
   };
 }
+
+/**
+ * Para que varias pantallas compartan una lectura cara (el dashboard): hasta qué tan atrás (ms) pudo EMPEZAR la lectura del
+ * servidor que se le sirva a esta recarga. Lo que esta pestaña tiene que ver ya estaba guardado cuando le llegó su último aviso
+ * o cuando terminó su último guardado (el aviso de un cambio propio puede llegar después), así que una lectura que empezó
+ * después ya lo trae. Lo que tarda la petición en llegar al servidor solo achica la ventana. Sin avisos todavía: 0 (ninguna).
+ */
+export function msParaUnirse(ahora: number, ultimoAviso: number, ultimoGuardado: number): number {
+  if (!ultimoAviso) return 0;
+  return Math.max(0, ahora - Math.max(ultimoAviso, ultimoGuardado));
+}
