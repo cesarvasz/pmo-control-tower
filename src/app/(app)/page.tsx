@@ -9,15 +9,12 @@ import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
 import { calcIniPMHealth, countPlanFuturoDue, iniSaludDelPM } from "@/lib/ini";
 import type { BoardHealthData } from "@/lib/proj";
-import { buildUnits, calcEvm, detectPlantilla } from "@/lib/projectMetrics";
-import { buildProjectSummary, currentPhaseIndex } from "@/lib/projSummary";
 import {
   reqStageAmounts, projStageAmounts, sumStageAmounts, type StageAmounts,
   calcPmEvm, calcPmValue, conConfirmacionRoi, type ConfirmacionRoiPm, calcEntregaStats, calcEntregaStatsRaw, calcReprocesoPct, calcReprocesoStats, calcReprocesoStatsRaw, buildReprocesoRowsRaw, buildLateResponsibleRows, buildLateResponsibleRowsRaw,
-  isFase1, isFase2, isFase5,
 } from "@/lib/dashboard";
 import type { DelayMap } from "@/lib/delay";
-import { healthStatusFromIndex, pmHealthStatus, vemCfg, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, HEALTH_CFG, VEM_RANGOS_TXT, type HealthStatus } from "@/lib/health";
+import { healthStatusFromIndex, pmHealthStatus, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, HEALTH_CFG, VEM_RANGOS_TXT, type HealthStatus } from "@/lib/health";
 import { calcNpsFromRecords, npsCfg } from "@/lib/nps";
 import { REQ_ACTIVE_GRUPOS } from "@/lib/req";
 import { resumenPorClase } from "@/lib/claseCard";
@@ -27,7 +24,6 @@ import { ErrorBox, Loader } from "@/components/ui";
 import NpsModal from "@/components/NpsModal";
 import NpsRangesModal from "@/components/NpsRangesModal";
 import ValueGateModal from "@/components/ValueGateModal";
-import ValueGatePendingModal from "@/components/ValueGatePendingModal";
 import PMValueModal from "@/components/PMValueModal";
 import KpiModal from "@/components/KpiModal";
 import ReprocesoDetailModal from "@/components/ReprocesoDetailModal";
@@ -69,7 +65,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   const greetName = me?.displayName || "";
   const [showNps, setShowNps] = useState(false);
   const [showValueGate, setShowValueGate] = useState(false);
-  const [vgPendingRow, setVgPendingRow] = useState<ValueGateRow | null>(null);
   const [showReprocesoDetail, setShowReprocesoDetail] = useState(false);
   const [showEntregaDetail, setShowEntregaDetail] = useState(false);
   const [showPreprodDates, setShowPreprodDates] = useState(false);
@@ -77,11 +72,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   const [pmView, setPmView] = useState<"tabla" | "tarjetas">("tarjetas"); // vista de Portafolios por PM (default: Tarjetas)
 
   const { ini, req, proj, projBoards, projItemBaselines, calMap, nps, npsRecords, delayAttributions: delays, reprocesoAttributions: reproceso, metodologiaCalifs, clases } = data;
-  // Para listas que muestran proyectos por nombre (Value Gate) — projBoards
-  // SIN filtrar sigue siendo la base de todos los cálculos/KPIs.
-  const visibleProjBoards = projBoards.filter((b) => !isHiddenFromControlTower(b.name));
-
-  // Confirmación del PORTAFOLIO (Costo & Beneficio + Pipeline), vía ROI — ver
+  // Confirmación del PORTAFOLIO (tarjeta Costo & Beneficio), vía ROI — ver
   // calcConfirmacionRoi en lib/dashboard.ts. Fetch APARTE del dashboard
   // principal (fuente externa más lenta, Google Sheets vía Apps Script) —
   // null mientras carga; el KPI por PM sigue con su propia Confirmación de
@@ -142,7 +133,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
     boardHealthMap, boardCompleteMap,
     allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon,
     totalCost, colValidacionCost, colValidacionBenefit, colAprobacionCost, colAprobacionBenefit,
-    pipelineAgg, boardPhase125, reqPhase125, valueGateAvgHealth,
     vpaActions, vpaPending, vgEnTiempo, vgHoy, vgAtrasado,
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
@@ -194,88 +184,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   const colValidacionCost = colAgg.validacion.cost, colValidacionBenefit = colAgg.validacion.benefit;
   const colAprobacionCost = colAgg.aprobacion.cost, colAprobacionBenefit = colAgg.aprobacion.benefit;
   const totalCost = colAgg.totalCost;
-
-  // ── Pipeline (tarjeta fija a Solo HardSaving, independiente del toggle
-  // "hardOnly" de la tarjeta Costo & Beneficio de arriba) ──
-  const pipelineReqStages = req
-    .filter((r) => r.benefitType === "HardSaving")
-    .map(reqStageAmounts)
-    .filter((s): s is StageAmounts => s != null);
-  const pipelineProjItemsByBoard = new Map<string, ProjItem[]>();
-  for (const r of proj) {
-    if (!hardBoardIds.has(r.boardId)) continue;
-    const arr = pipelineProjItemsByBoard.get(r.boardId);
-    if (arr) arr.push(r); else pipelineProjItemsByBoard.set(r.boardId, [r]);
-  }
-  const pipelineProjStages = [...pipelineProjItemsByBoard.values()].map(projStageAmounts).filter((s): s is StageAmounts => s != null);
-  const pipelineAgg = sumStageAmounts([...pipelineReqStages, ...pipelineProjStages]);
-
-  // ── Value Gate (Fase 1/2/5): en qué fase está CADA proyecto AHORA MISMO
-  // (currentPhaseIndex — la primera fase que aún no está 100% Done), y su
-  // salud EVM calculada SOLO con units/items de Valuación+Aprobación+Confirmación
-  // (buildUnits + calcEvm, misma fórmula única de projectMetrics.ts, pero con
-  // el input filtrado a esas 3 fases). Un proyecto cuya fase actual sea Launch
-  // (Fase 3) u Operación (Fase 4) no entra en ninguna columna de esta tarjeta.
-  // Los proyectos ya completados (cerrados) SÍ se muestran — quedan en
-  // Confirmación como constancia de que ya pasaron por esa fase.
-  const hoy = today();
-  const boardPhase125 = new Map<string, { faseKey: "valuacion" | "aprobacion" | "revision"; healthIndex: number | null; healthStatus: HealthStatus | null; pending: ValueGatePendingRow[] }>();
-  projBoards.forEach((b) => {
-    const boardItems = proj.filter((r) => r.boardId === b.id);
-    if (boardItems.length === 0) return;
-    const curPhases = buildProjectSummary(boardItems).phases;
-    const curIdx = currentPhaseIndex(curPhases);
-    let faseKey: "valuacion" | "aprobacion" | "revision" | null;
-    if (curIdx === -1) {
-      faseKey = "revision"; // proyecto completo — ya pasó por esa fase (ahora "Confirmación" en la UI)
-    } else {
-      const curGrupo = curPhases[curIdx].grupo;
-      faseKey = isFase1(curGrupo) ? "valuacion" : isFase2(curGrupo) ? "aprobacion" : isFase5(curGrupo) ? "revision" : null;
-    }
-    if (!faseKey) return; // fase actual es Launch u Operación → fuera de esta tarjeta
-
-    const plantilla = detectPlantilla(boardItems);
-    const units125 = buildUnits(boardItems, plantilla, hoy).filter((u) => isFase1(u.fase) || isFase2(u.fase) || isFase5(u.fase));
-    const items125 = boardItems.filter((it) => isFase1(it.grupo) || isFase2(it.grupo) || isFase5(it.grupo));
-    const healthIndex = calcEvm(units125, items125, projItemBaselines, hoy).evm;
-    // Pendientes = las mismas units125 que ya no están Done — el detalle que
-    // se ve al hacer clic en el proyecto (ver ValueGatePendingModal).
-    const pending: ValueGatePendingRow[] = units125
-      .filter((u) => !u.entregada)
-      .map((u) => ({ name: u.name, fase: u.fase, deadline: u.limitDate, status: u.status, atrasada: u.atrasada }));
-    boardPhase125.set(b.id, { faseKey, healthIndex, healthStatus: healthStatusFromIndex(healthIndex), pending });
-  });
-
-  // PML (Requerimientos) en fase 1/2/5: r.grupo YA es el label corto
-  // (reqProcess lo resuelve con REQ_GROUP_LABEL), así que el match es directo.
-  // La salud es r.vem, la misma métrica que usa la Sección "PML" de la
-  // tarjeta de PM — no hay que recalcular EVM como en proyectos.
-  const REQ_FASEKEY_BY_GRUPO: Record<string, "valuacion" | "aprobacion" | "revision"> = {
-    "Valuación": "valuacion",
-    "Aprobación": "aprobacion",
-    "Cierre ROI": "revision",
-  };
-  const reqPhase125 = new Map<string, { faseKey: "valuacion" | "aprobacion" | "revision"; healthIndex: number | null; healthStatus: HealthStatus | null }>();
-  req.forEach((r) => {
-    const faseKey = REQ_FASEKEY_BY_GRUPO[r.grupo];
-    if (!faseKey) return;
-    reqPhase125.set(r.id, { faseKey, healthIndex: r.vem, healthStatus: healthStatusFromIndex(r.vem) });
-  });
-
-  // Nota general del EVM de la tarjeta Value Gate: promedio simple de la
-  // salud (healthIndex/vem) de TODO lo que aparece en las 3 columnas —
-  // proyectos + PML — sin ponderar por tipo, para tener un solo número que
-  // resuma el estado de Valuación+Aprobación+Confirmación. Los proyectos ocultos
-  // de la vista (HIDDEN_FROM_CONTROL_TOWER) tampoco entran acá — el badge
-  // dice explícitamente que resume "todo lo listado abajo".
-  const hiddenBoardIdsVG = new Set(projBoards.filter((b) => isHiddenFromControlTower(b.name)).map((b) => b.id));
-  const valueGateHealthValues = [
-    ...[...boardPhase125.entries()].filter(([id]) => !hiddenBoardIdsVG.has(id)).map(([, p]) => p.healthIndex),
-    ...[...reqPhase125.values()].map((p) => p.healthIndex),
-  ].filter((v): v is number => v != null);
-  const valueGateAvgHealth = valueGateHealthValues.length
-    ? valueGateHealthValues.reduce((s, v) => s + v, 0) / valueGateHealthValues.length
-    : null;
 
   // ── VPA Actions ──
   // Acciones que debe realizar el VPA, con visibilidad de su estado — toda la
@@ -344,7 +252,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
     boardHealthMap, boardCompleteMap,
     allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon,
     totalCost, colValidacionCost, colValidacionBenefit, colAprobacionCost, colAprobacionBenefit,
-    pipelineAgg, boardPhase125, reqPhase125, valueGateAvgHealth,
     vpaActions, vpaPending, vgEnTiempo, vgHoy, vgAtrasado,
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
@@ -429,16 +336,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
             <div className="flex flex-col gap-0.5 pt-3 text-[0.72rem] font-semibold text-[var(--text-muted)]">
               <span>Validación <span style={{ color: "var(--info)" }}>{fmtMoney(colValidacionCost)}</span> / <span style={{ color: "var(--ok)" }}>{fmtMoney(colValidacionBenefit)}</span></span>
               <span>Aprobación <span style={{ color: "var(--info)" }}>{fmtMoney(colAprobacionCost)}</span> / <span style={{ color: "var(--ok)" }}>{fmtMoney(colAprobacionBenefit)}</span></span>
-              <span title="Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files — no tiene costo asociado (es puro ahorro) ni cambia con el toggle Solo HardSaving">
-                Confirmación (ROI){" "}
-                {confirmacionRoi != null ? (
-                  <span style={{ color: "var(--ok)" }}>{fmtMoney(confirmacionRoi)}</span>
-                ) : confirmacionRoiFallo ? (
-                  <button onClick={reintentarConfirmacionRoi} className="font-semibold underline" style={{ color: "var(--bad)" }}>no disponible · reintentar</button>
-                ) : (
-                  <span style={{ color: "var(--ok)" }}>…</span>
-                )}
-              </span>
               <button
                 onClick={() => setHardOnly((v) => !v)}
                 title="Filtrar Costo y Beneficio a solo HardSaving (afecta también el beneficio por PM)"
@@ -450,6 +347,44 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
                 {hardOnly ? "✓ Solo HardSaving" : "Solo HardSaving"}
               </button>
             </div>
+            {/* Confirmación (ROI): lo ya confirmado, destacado. Ahorro real con Ducafast (ROI 003) + ahorro de Clonación de
+                Files: no tiene costo (es puro ahorro) ni cambia con Solo HardSaving. El avance es contra la meta a la fecha
+                (meta anual ÷ 12 × meses completos del año, metaRoiALaFecha en lib/controlTower.ts, la misma de la Reunión
+                Diaria). Sin dato todavía (cargando o fallo) no se muestra $0: se leería como «no hemos confirmado nada». */}
+            {(() => {
+              const { meses, meta } = metaRoiALaFecha();
+              const pct = confirmacionRoi != null ? avanceRoi(confirmacionRoi, meta) : null;
+              const tono = pct != null ? HEX_AVANCE_ROI[tonoAvanceRoi(pct)] : "var(--text-muted)";
+              return (
+                <div
+                  className="mt-3 border-t pt-3"
+                  style={{ borderColor: "var(--border)" }}
+                  title={`Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files. Meta anual ${fmtMoney(META_CONFIRMACION_ROI_ANUAL)} ÷ 12 × ${meses} ${meses === 1 ? "mes completo" : "meses completos"} = ${fmtMoney(meta)}`}
+                >
+                  <div className="text-[0.66rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.72rem]">Confirmación (ROI)</div>
+                  {confirmacionRoi != null ? (
+                    <div className="mt-1 text-[1.2rem] font-extrabold leading-none md:text-[1.6rem]" style={{ color: "var(--ok)" }}>{fmtMoney(confirmacionRoi)}</div>
+                  ) : confirmacionRoiFallo ? (
+                    <button onClick={reintentarConfirmacionRoi} className="mt-1 text-[0.78rem] font-bold underline" style={{ color: "var(--bad)" }}
+                      title="No se pudo leer ROI (Apps Script falla de forma intermitente). Clic para volver a intentar.">
+                      No disponible · reintentar
+                    </button>
+                  ) : (
+                    <div className="mt-1 text-[1.2rem] font-extrabold leading-none md:text-[1.6rem]" style={{ color: "var(--ok)" }} title="Leyendo ROI…">…</div>
+                  )}
+                  {pct != null && (
+                    <>
+                      <div className="mx-auto mt-2 h-1.5 w-full max-w-[180px] overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
+                        <div className="h-1.5 rounded-full" style={{ width: `${Math.min(Math.round(pct * 100), 100)}%`, background: tono }} />
+                      </div>
+                      <div className="mt-1 text-[0.68rem] font-semibold text-[var(--text-muted)]">
+                        <span style={{ color: tono }}>{Math.round(pct * 100)}%</span> de la meta a la fecha {fmtMoney(meta)}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Calidad de Entregas — % REAL sin filtros: solo unidades ya seleccionadas en el
@@ -539,123 +474,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
 
       </div>
 
-      {/* Fases 1·2·5 (Valuación/Aprobación/Confirmación) + Pipeline HardSaving —
-          entre las tarjetas principales y Portafolios por PM. */}
-      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-
-        {/* Value Gate: en qué fase (Valuación/Aprobación/Confirmación) está cada
-            proyecto Y cada PML AHORA MISMO, con su salud calculada solo con
-            esas 3 fases (boardPhase125 para proyectos vía EVM escalado;
-            reqPhase125 para PML vía su propio VEM). Launch (Fase 3) y
-            Operación (Fase 4) no entran — ni como columna ni en el cálculo
-            de salud. Mismas líneas divisorias verticales que separan las
-            secciones (Iniciativas/PML/PM) en las tarjetas de PM, para que
-            las 3 columnas no se vean corridas entre sí. */}
-        <div className="rounded-xl border-2" style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}>
-          <div className="flex items-center justify-between gap-2 px-5 pt-5 pb-3">
-            <span className="text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Value Gate</span>
-            {valueGateAvgHealth != null && (() => {
-              const cfg = vemCfg(valueGateAvgHealth);
-              return (
-                <span
-                  className="rounded-full px-1.5 py-0.5 text-[0.62rem] font-bold leading-none"
-                  style={{ color: cfg.color, background: cfg.bg }}
-                  title="EVM promedio de todo lo listado abajo (proyectos + PML en Valuación/Aprobación/Confirmación)"
-                >
-                  {cfg.icon} {cfg.label} · {Math.round(valueGateAvgHealth * 100)}%
-                </span>
-              );
-            })()}
-          </div>
-          {/* Teléfono: las tres fases apiladas (lado a lado los IDs se partían en dos líneas). */}
-          <div className="flex flex-col border-t md:flex-row" style={{ borderColor: "var(--border)" }}>
-            <ValueGateColumn label="Valuación" rows={valueGateRows("valuacion", visibleProjBoards, boardPhase125, req, reqPhase125)} onSelect={setVgPendingRow} />
-            <div className="h-px flex-shrink-0 md:h-auto md:w-px" style={{ background: "var(--border)" }} />
-            <ValueGateColumn label="Aprobación" rows={valueGateRows("aprobacion", visibleProjBoards, boardPhase125, req, reqPhase125)} onSelect={setVgPendingRow} />
-            <div className="h-px flex-shrink-0 md:h-auto md:w-px" style={{ background: "var(--border)" }} />
-            <ValueGateColumn label="Confirmación" rows={valueGateRows("revision", visibleProjBoards, boardPhase125, req, reqPhase125)} onSelect={setVgPendingRow} />
-          </div>
-        </div>
-
-        {/* Pipeline — solo el Beneficio HardSaving de cada etapa, como funnel
-            (barras decrecientes): Validación → Aprobación → Confirmación. */}
-        <div className="rounded-xl border-2 p-5" style={{ background: "var(--bg-surface)", borderColor: "var(--ok)" }}>
-          <div className="mb-3 text-[0.82rem] font-bold uppercase tracking-wider text-[var(--text-secondary)]">Pipeline · HardSaving</div>
-          <div className="flex flex-col gap-3">
-            {(() => {
-              // Validación/Aprobación: barras relativas a la etapa MÁS GRANDE. (Antes, a Validación: con
-              // Validación en $0 el máximo quedaba en 1 y Aprobación salía al 65 millones %.)
-              const funnelStages = [
-                { label: "Validación", value: pipelineAgg.validacion.benefit },
-                { label: "Aprobación", value: pipelineAgg.aprobacion.benefit },
-              ];
-              const max = Math.max(...funnelStages.map((s) => s.value), 1);
-
-              // Confirmación (ROI): ya NO es un paso del funnel — es una barra de
-              // PROGRESO contra la meta "a la fecha": la meta ANUAL ($250k) dividida en
-              // 12 y multiplicada por los MESES COMPLETOS que ya pasaron del año (ver
-              // metaRoiALaFecha en lib/controlTower.ts, la misma que usa la Reunión
-              // Diaria). El semáforo (tonoAvanceRoi) y el % se calculan sobre ESA meta.
-              const { meses: mesesCompletos, meta: metaAFecha } = metaRoiALaFecha();
-              // Sin dato todavía (cargando o fallo): ni monto, ni %, ni semáforo — un $0 en rojo
-              // se leería como «no hemos confirmado nada».
-              const confirmacionListo = confirmacionRoi != null;
-              const confirmacionValue = confirmacionRoi ?? 0;
-              const confirmacionPct = avanceRoi(confirmacionValue, metaAFecha);
-              const confirmacionColor = confirmacionListo ? HEX_AVANCE_ROI[tonoAvanceRoi(confirmacionPct)] : "var(--text-muted)";
-
-              return (
-                <>
-                  {funnelStages.map((s) => (
-                    <div key={s.label} className="flex flex-col gap-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-[0.78rem] font-semibold text-[var(--text-secondary)]">{s.label}</span>
-                        <span className="text-[1.05rem] font-extrabold" style={{ color: "var(--ok)" }}>{fmtMoney(s.value)}</span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-                        <div className="h-2 rounded-full" style={{ width: `${Math.min(Math.round((s.value / max) * 100), 100)}%`, background: "var(--ok)" }} />
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[0.78rem] font-semibold text-[var(--text-secondary)]">Confirmación (ROI)</span>
-                      {confirmacionListo ? (
-                        <span className="text-[1.05rem] font-extrabold" style={{ color: confirmacionColor }}>
-                          {fmtMoney(confirmacionValue)}
-                          <span className="ml-1 text-[0.78rem] font-bold">({Math.round(confirmacionPct * 100)}%)</span>
-                        </span>
-                      ) : confirmacionRoiFallo ? (
-                        <button onClick={reintentarConfirmacionRoi} className="text-[0.78rem] font-bold underline" style={{ color: "var(--bad)" }}
-                          title="No se pudo leer ROI (Apps Script falla de forma intermitente). Clic para volver a intentar.">
-                          No disponible · reintentar
-                        </button>
-                      ) : (
-                        <span className="text-[1.05rem] font-extrabold" style={{ color: confirmacionColor }} title="Leyendo ROI…">…</span>
-                      )}
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-                      {confirmacionListo && (
-                        <div className="h-2 rounded-full" style={{ width: `${Math.min(Math.round(confirmacionPct * 100), 100)}%`, background: confirmacionColor }} />
-                      )}
-                    </div>
-                    <div
-                      className="text-right text-[0.66rem] font-semibold text-[var(--text-muted)]"
-                      title={`Meta anual $${META_CONFIRMACION_ROI_ANUAL.toLocaleString("es-GT")} ÷ 12 × ${mesesCompletos} meses completos ya transcurridos`}
-                    >
-                      Meta a la fecha ({mesesCompletos} {mesesCompletos === 1 ? "mes" : "meses"}) {fmtMoney(metaAFecha)}
-                      <span className="ml-1 font-normal text-[var(--text-disabled)]">· Meta anual {fmtMoney(META_CONFIRMACION_ROI_ANUAL)}</span>
-                    </div>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
-
-      </div>
-
       {/* Portafolios por PM */}
       <div className="mb-4 mt-6 flex items-center gap-2.5">
         <h2 className="text-base font-semibold text-[var(--text-primary)]">Portafolios por PM</h2>
@@ -700,14 +518,6 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
           onClose={() => setShowPreprodDates(false)}
         />
       )}
-      {vgPendingRow && (
-        <ValueGatePendingModal
-          code={vgPendingRow.code}
-          title={vgPendingRow.title}
-          rows={vgPendingRow.pending}
-          onClose={() => setVgPendingRow(null)}
-        />
-      )}
       {showReprocesoDetail && <ReprocesoDetailModal rows={mainReprocesoRows} onClose={() => setShowReprocesoDetail(false)} />}
       {showEntregaDetail && <EntregaDetailModal rows={entLateRows} onClose={() => setShowEntregaDetail(false)} />}
     </div>
@@ -724,83 +534,8 @@ function Stat({ n, color, label, showZero }: { n: number; color: string; label: 
   );
 }
 
-const PROJ_HEALTH_COLOR: Record<string, string> = {
-  "on-track":  "#10b981",
-  "in-risk":   "#f59e0b",
-  "off-track": "#ef4444",
-};
-
 /** Colores de la barra de Confirmación (ROI) por tono del avance (tonoAvanceRoi, lib/controlTower.ts). */
 const HEX_AVANCE_ROI = { ok: "#10b981", warn: "#f59e0b", bad: "#ef4444" } as const;
-
-/** Un pendiente (unidad/step no Done) de un proyecto o PML del Value Gate —
- *  lo que se ve al hacer clic en una fila (ver ValueGatePendingModal). Para
- *  un PML (que no se descompone en steps) la lista es el ítem mismo. */
-export type ValueGatePendingRow = { name: string; fase: string; deadline: Date | null; status: string; atrasada: boolean };
-
-type ValueGateRow = { id: string; code: string; title: string; healthIndex: number | null; healthStatus: HealthStatus | null; pending: ValueGatePendingRow[] };
-
-/** Arma las filas de una columna del Value Gate mezclando proyectos (código =
- *  nombre del board, ej. "PM-002") y PML (código = r.id, ej. "PML-022") que
- *  estén actualmente en esa fase — mismo formato de fila que PMPortfolioCard
- *  usa para listar proyectos (punto de color + código + % de salud). */
-function valueGateRows(
-  faseKey: "valuacion" | "aprobacion" | "revision",
-  projBoards: ProjBoard[],
-  boardPhase125: Map<string, { faseKey: string; healthIndex: number | null; healthStatus: HealthStatus | null; pending: ValueGatePendingRow[] }>,
-  req: ReqItem[],
-  reqPhase125: Map<string, { faseKey: string; healthIndex: number | null; healthStatus: HealthStatus | null }>,
-): ValueGateRow[] {
-  const projRows: ValueGateRow[] = projBoards
-    .filter((b) => boardPhase125.get(b.id)?.faseKey === faseKey)
-    .map((b) => {
-      const p = boardPhase125.get(b.id)!;
-      return { id: b.id, code: b.name.slice(0, 6), title: b.name, healthIndex: p.healthIndex, healthStatus: p.healthStatus, pending: p.pending };
-    });
-  const reqRows: ValueGateRow[] = req
-    .filter((r) => reqPhase125.get(r.id)?.faseKey === faseKey)
-    .map((r) => {
-      const p = reqPhase125.get(r.id)!;
-      // El PML no se descompone en steps — el "pendiente" es el ítem mismo,
-      // ya que estar en Valuación/Aprobación/Confirmación significa que esa fase
-      // todavía no cierra para él.
-      const pending: ValueGatePendingRow[] = [{ name: r.name, fase: r.grupo, deadline: r.deadline, status: r.estado, atrasada: r.estado === "ATRASADO" }];
-      return { id: r.id, code: r.id, title: r.name, healthIndex: p.healthIndex, healthStatus: p.healthStatus, pending };
-    });
-  return [...projRows, ...reqRows];
-}
-
-/** Una columna del Value Gate — mismo formato de fila que usa PMPortfolioCard
- *  para listar proyectos (punto de color + código + % de salud). Cada fila
- *  es clicable → muestra sus pendientes (ValueGatePendingModal). */
-function ValueGateColumn({ label, rows, onSelect }: { label: string; rows: ValueGateRow[]; onSelect: (row: ValueGateRow) => void }) {
-  return (
-    <div className="min-w-0 flex-1 px-[18px] py-3.5">
-      <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-        {label} <span className="font-normal text-[var(--text-disabled)]">({rows.length})</span>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        {rows.length === 0 ? (
-          <span className="text-[0.75rem] text-[var(--text-disabled)]">—</span>
-        ) : rows.map((row) => {
-          const color = row.healthStatus ? PROJ_HEALTH_COLOR[row.healthStatus] : "#6b7280";
-          return (
-            <button
-              key={row.id}
-              onClick={() => onSelect(row)}
-              title={`Ver pendientes de ${row.title}`}
-              className="-mx-1 flex w-[calc(100%+0.5rem)] items-center gap-1.5 rounded px-1 py-0.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-            >
-              <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: color }} />
-              <span className="text-[0.75rem] font-mono text-[var(--text-secondary)]">{row.code}</span>
-              {row.healthIndex != null && <span className="ml-auto text-[0.72rem] font-bold tabular-nums" style={{ color }}>{Math.round(row.healthIndex * 100)}%</span>}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
 
 function PMPortfolioCard({
   pm, ini, req, proj, projBoards, boardHealthMap, boardCompleteMap, calMap, npsRecords, delays, reproceso, metodologia, clases, confirmacionRoi, onHoldProyectos, onHoldPml, onHoldInfo, onGoIni, onGoReq, onGoProj,
