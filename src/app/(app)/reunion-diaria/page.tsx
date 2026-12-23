@@ -29,6 +29,7 @@ import { INK } from "@/lib/reportTheme";
 import type { DashboardData } from "@/types";
 import { ErrorBox, Loader } from "@/components/ui";
 import Modal from "@/components/Modal";
+import { MejorarTexto } from "@/components/MejorarTexto";
 import InformeReunionHoja, { type ReunionPrevia } from "@/components/reunion/InformeReunionHoja";
 import FilaReunionModal from "@/components/reunion/FilaReunionModal";
 import PlanAtascoModal from "@/components/reunion/PlanAtascoModal";
@@ -393,9 +394,12 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
                     className="w-full rounded-md px-2 py-1.5 text-[0.85rem] outline-none" style={estiloCampoHoja}
                     aria-label="Buenas noticias"
                   />
-                  <div className="text-right" style={{ fontSize: 10.5, color: estadoBn === "error" ? "#dc2626" : "#6b7280" }}>
-                    {bn !== bnGuardado ? (estadoBn === "guardando" ? "Guardando…" : "Cambios sin guardar…")
-                      : estadoBn === "error" ? "No se pudo guardar" : estadoBn === "guardado" ? "✓ Guardado" : "Se guarda solo"}
+                  <div className="flex items-center justify-between gap-2">
+                    <MejorarTexto texto={bn} onTexto={setBn} tipo="buenas_noticias" />
+                    <div className="text-right" style={{ fontSize: 10.5, color: estadoBn === "error" ? "#dc2626" : "#6b7280" }}>
+                      {bn !== bnGuardado ? (estadoBn === "guardando" ? "Guardando…" : "Cambios sin guardar…")
+                        : estadoBn === "error" ? "No se pudo guardar" : estadoBn === "guardado" ? "✓ Guardado" : "Se guarda solo"}
+                    </div>
                   </div>
                 </>
               ),

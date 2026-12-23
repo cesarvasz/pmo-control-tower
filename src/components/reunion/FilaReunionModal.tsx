@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Modal from "@/components/Modal";
+import { MejorarTexto } from "@/components/MejorarTexto";
 import {
   ESTADOS_PRIORIDAD, normalizarDatos, tieneDatoPrincipal,
   type DatosAtasco, type DatosPorTipo, type DatosPrioridad, type TipoItem,
@@ -177,6 +178,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
               </div>
               <Campo label="Plan de Acción" ayuda="Escribe: Acción · Responsable · Fecha.">
                 <textarea className={campo} style={estiloCampo} rows={4} value={p.detalle} onChange={(e) => set("detalle", e.target.value)} maxLength={2000} />
+                <MejorarTexto texto={p.detalle} onTexto={(t) => set("detalle", t)} tipo="plan_accion" className="mt-1" />
               </Campo>
             </>
           );
@@ -197,6 +199,7 @@ export default function FilaReunionModal<T extends TipoItem>({ tipo, id, inicial
               <Campo label="Plan de Acción" ayuda="Escribe: Acción · Responsable · Fecha.">
                 <textarea className={campo} style={estiloCampo} rows={4} value={a.accion} onChange={(e) => set("accion", e.target.value)} maxLength={2000}
                   placeholder="Ej.: Escalar con TI para habilitar el ambiente · Luis Aguilar · 05/12" />
+                <MejorarTexto texto={a.accion} onTexto={(t) => set("accion", t)} tipo="plan_accion" className="mt-1" />
               </Campo>
             </>
           );

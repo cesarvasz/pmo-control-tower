@@ -70,6 +70,14 @@ export function apiError(err: unknown): NextResponse {
       return NextResponse.json({ error: "Google Calendar está limitando las solicitudes; intenta en un momento" }, { status: 429 });
     case "google-calendar-error":
       return NextResponse.json({ error: "No se pudo hablar con Google Calendar" }, { status: 502 });
+    case "ia-sin-configurar":
+      return NextResponse.json({ error: "El ayudante de texto todavía no está configurado (falta la llave de Gemini)" }, { status: 503 });
+    case "ia-sin-respuesta":
+      return NextResponse.json({ error: "El ayudante no devolvió texto; intenta de nuevo" }, { status: 502 });
+    case "ia-error":
+      return NextResponse.json({ error: "No se pudo hablar con el ayudante de texto; intenta en un momento" }, { status: 502 });
+    case "ia-saturado":
+      return NextResponse.json({ error: "Muchas mejoras seguidas; espera un minuto e intenta de nuevo" }, { status: 429 });
     default:
       return NextResponse.json({ error: code }, { status: 500 });
   }

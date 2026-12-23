@@ -16,6 +16,7 @@ function TextoConEnlaces({ texto }: { texto: string }) {
   ));
 }
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
+import { MejorarTexto } from "@/components/MejorarTexto";
 
 const fmtFecha = (iso: string) => new Date(iso).toLocaleString("es-GT", { dateStyle: "medium", timeStyle: "short" });
 const MAX_ARCHIVO = 50 * 1024 * 1024;
@@ -133,6 +134,7 @@ export function CajaComentario({ texto, archivos, filas = 3, placeholder, envian
       <div className="flex flex-wrap items-center gap-2">
         <input ref={entrada} type="file" multiple hidden onChange={(e) => agregar(e.target.files)} />
         <Boton disabled={enviando || archivos.length >= MAX_ADJUNTOS_COMENTARIO} onClick={() => entrada.current?.click()}>📎 Adjuntar</Boton>
+        <MejorarTexto texto={texto} onTexto={onTexto} tipo="bitacora" disabled={enviando} />
         <span className="flex-1 text-[0.7rem] text-[var(--text-muted)]">{onAtajo ? "Ctrl + V pega imágenes · Ctrl + Enter para publicar" : "Ctrl + V pega imágenes"}</span>
         {children}
       </div>
@@ -277,7 +279,8 @@ export default function Bitacora({ tableroId, elementoId, puedeComentar, esAdmin
         {editando?.id === c.id ? (
           <div className="flex flex-col gap-1.5">
             <textarea value={editando.texto} rows={3} onChange={(e) => setEditando({ id: c.id, texto: e.target.value })} {...estiloControl} />
-            <div className="flex justify-end gap-1.5">
+            <div className="flex items-center justify-end gap-1.5">
+              <MejorarTexto texto={editando.texto} onTexto={(t) => setEditando({ id: c.id, texto: t })} tipo="bitacora" disabled={enviando} className="mr-auto" />
               <Boton onClick={() => setEditando(null)}>Cancelar</Boton>
               <Boton primario disabled={enviando} onClick={async () => { if (await op({ op: "comentario.editar", comentarioId: c.id, texto: editando.texto })) setEditando(null); }}>Guardar</Boton>
             </div>

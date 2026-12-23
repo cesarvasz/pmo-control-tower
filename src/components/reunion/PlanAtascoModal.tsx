@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Modal from "@/components/Modal";
+import { MejorarTexto } from "@/components/MejorarTexto";
 import { ATASCO_SIN_MOTIVO, normalizarPlanAtasco, type AtascoFila } from "@/lib/reunionDiaria";
 
 /** Pausa al escribir antes de guardar. */
@@ -108,6 +109,7 @@ export default function PlanAtascoModal({ atasco, inicial, onGuardar, onClose }:
           <span className="mb-1 block text-[0.75rem] font-semibold text-[var(--text-secondary)]">Plan de Acción</span>
           <textarea className={campo} style={estiloCampo} rows={5} value={plan} autoFocus maxLength={2000}
             onChange={(e) => setPlan(e.target.value)} placeholder={sugerida} />
+          <MejorarTexto texto={plan} onTexto={setPlan} tipo="plan_accion" className="mt-1" />
           <span className="mt-0.5 block text-[0.7rem] text-[var(--text-muted)]">
             Escribe: Acción · Responsable · Fecha. Vacío = se muestra la que sugiere la app.
             {sugerida && !plan.trim() && (
