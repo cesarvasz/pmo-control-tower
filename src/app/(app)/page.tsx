@@ -68,11 +68,10 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   const [showReprocesoDetail, setShowReprocesoDetail] = useState(false);
   const [showEntregaDetail, setShowEntregaDetail] = useState(false);
   const [showPreprodDates, setShowPreprodDates] = useState(false);
-  const [hardOnly, setHardOnly] = useState(false); // filtro "Solo HardSaving" para Costo & Beneficio
   const [pmView, setPmView] = useState<"tabla" | "tarjetas">("tarjetas"); // vista de Portafolios por PM (default: Tarjetas)
 
   const { ini, req, proj, projBoards, projItemBaselines, calMap, nps, npsRecords, delayAttributions: delays, reprocesoAttributions: reproceso, metodologiaCalifs, clases } = data;
-  // Confirmación del PORTAFOLIO (tarjeta Costo & Beneficio), vía ROI — ver
+  // Confirmación del PORTAFOLIO (tarjeta Confirmación (ROI)), vía ROI — ver
   // calcConfirmacionRoi en lib/dashboard.ts. Fetch APARTE del dashboard
   // principal (fuente externa más lenta, Google Sheets vía Apps Script) —
   // null mientras carga; el KPI por PM sigue con su propia Confirmación de
@@ -127,12 +126,10 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   }, [preprodDates]);
   const preprodBusinessDays = nextPreprodDate ? businessDays(today(), nextPreprodDate, true) : null;
 
-  // Todas las derivaciones dependen solo de los datos (estáticos entre refreshes) y del
-  // filtro hardOnly. Se memoizan para no recalcular al abrir modales o cambiar de vista.
+  // Todas las derivaciones dependen solo de los datos (estáticos entre refreshes). Se memoizan para no recalcular al abrir modales o cambiar de vista.
   const {
     boardHealthMap, boardCompleteMap,
     allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon,
-    totalCost, colValidacionCost, colValidacionBenefit, colAprobacionCost, colAprobacionBenefit,
     vpaActions, vpaPending, vgEnTiempo, vgHoy, vgAtrasado,
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
@@ -156,34 +153,8 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   const hLabel = teamCfg?.label ?? "Sin datos";
   const hIcon  = teamCfg?.icon ?? "—";
 
-  // ── Costos y beneficios totales (REQ + Proyectos) ──
-  // 3 etapas evaluadas de forma DESCENDENTE (Confirmación VPC > Aprobación VPB >
-  // Validación VPA) por reqStage/resolveProjStage. Filtro "Solo HardSaving": limita a
-  // los ítems/boards con Benefit Type = HardSaving.
+  // Proyectos con Benefit Type = HardSaving (el Beneficio del KPI, más abajo).
   const hardBoardIds = new Set(projBoards.filter((b) => b.benefitType === "HardSaving").map((b) => b.id));
-
-  const reqStages = req
-    .filter((r) => !hardOnly || r.benefitType === "HardSaving")
-    .map(reqStageAmounts)
-    .filter((s): s is StageAmounts => s != null);
-
-  const projItemsByBoard = new Map<string, ProjItem[]>();
-  for (const r of proj) {
-    if (hardOnly && !hardBoardIds.has(r.boardId)) continue;
-    const arr = projItemsByBoard.get(r.boardId);
-    if (arr) arr.push(r); else projItemsByBoard.set(r.boardId, [r]);
-  }
-  const projStages = [...projItemsByBoard.values()]
-    .map(projStageAmounts)
-    .filter((s): s is StageAmounts => s != null);
-
-  // Etapas ACUMULATIVAS: Aprobación incluye a los confirmados (a su valor aprobado /
-  // Business Case); Confirmación es el subconjunto ya medido. Total = Validación +
-  // Aprobación (Confirmación no se re-suma). El Beneficio grande usa Aprobación.
-  const colAgg = sumStageAmounts([...reqStages, ...projStages]);
-  const colValidacionCost = colAgg.validacion.cost, colValidacionBenefit = colAgg.validacion.benefit;
-  const colAprobacionCost = colAgg.aprobacion.cost, colAprobacionBenefit = colAgg.aprobacion.benefit;
-  const totalCost = colAgg.totalCost;
 
   // ── VPA Actions ──
   // Acciones que debe realizar el VPA, con visibilidad de su estado — toda la
@@ -222,8 +193,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
 
   // ── KPI PMO ──
   // Beneficio HardSaving del KPI: etapas Aprobación VPB y Confirmación VPC por separado
-  // (excluye Validación), independiente del toggle "Solo HardSaving" de la tarjeta
-  // (siempre HardSaving). Ver computeBenefitKpi en lib/kpi.ts para el reparto 70/30.
+  // (excluye Validación), siempre HardSaving. Ver computeBenefitKpi en lib/kpi.ts para el reparto 70/30.
   const kpiReqStages = req
     .filter((r) => r.benefitType === "HardSaving")
     .map(reqStageAmounts)
@@ -251,13 +221,12 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   return {
     boardHealthMap, boardCompleteMap,
     allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon,
-    totalCost, colValidacionCost, colValidacionBenefit, colAprobacionCost, colAprobacionBenefit,
     vpaActions, vpaPending, vgEnTiempo, vgHoy, vgAtrasado,
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
     kpi, kpiPct, kpiAchievable, kpiColor,
   };
-  }, [ini, req, proj, projBoards, projItemBaselines, calMap, nps, hardOnly, delays, reproceso, metodologiaCalifs, clases]);
+  }, [ini, req, proj, projBoards, projItemBaselines, calMap, nps, delays, reproceso, metodologiaCalifs, clases]);
 
   return (
     <div>
@@ -326,66 +295,45 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
             </div>
           </div>
 
-          {/* Costo & Beneficio — REQ + Proyectos */}
-          <div className="flex flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5" style={{ background: "var(--bg-surface)", borderColor: hardOnly ? "var(--ok)" : "var(--accent)" }}>
-            <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">Costo &amp; Beneficio</div>
-            <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: "var(--ok)" }} title="Beneficio de la etapa Aprobación VPB">{fmtMoney(colAprobacionBenefit)}</div>
-            <div className="mt-1 text-[0.78rem] font-semibold text-[var(--text-muted)]">
-              Costo <span style={{ color: "var(--info)" }}>{fmtMoney(totalCost)}</span>
-            </div>
-            <div className="flex flex-col gap-0.5 pt-3 text-[0.72rem] font-semibold text-[var(--text-muted)]">
-              <span>Validación <span style={{ color: "var(--info)" }}>{fmtMoney(colValidacionCost)}</span> / <span style={{ color: "var(--ok)" }}>{fmtMoney(colValidacionBenefit)}</span></span>
-              <span>Aprobación <span style={{ color: "var(--info)" }}>{fmtMoney(colAprobacionCost)}</span> / <span style={{ color: "var(--ok)" }}>{fmtMoney(colAprobacionBenefit)}</span></span>
-              <button
-                onClick={() => setHardOnly((v) => !v)}
-                title="Filtrar Costo y Beneficio a solo HardSaving (afecta también el beneficio por PM)"
-                className="mt-1.5 self-center rounded-full border px-3 py-1 text-[0.64rem] font-bold uppercase tracking-wide transition-colors"
-                style={hardOnly
-                  ? { borderColor: "var(--ok)", color: "var(--ok)", background: "var(--ok-bg)" }
-                  : { borderColor: "var(--border)", color: "var(--text-muted)" }}
+          {/* Confirmación (ROI): lo ya confirmado. Ahorro real con Ducafast (ROI 003) + ahorro de Clonación de Files (no tiene
+              costo: es puro ahorro). El avance es contra la meta a la fecha (meta anual ÷ 12 × meses completos del año,
+              metaRoiALaFecha en lib/controlTower.ts, la misma de la Reunión Diaria). Sin dato todavía (cargando o fallo) no se
+              muestra $0: se leería como «no hemos confirmado nada». */}
+          {(() => {
+            const { meses, meta } = metaRoiALaFecha();
+            const pct = confirmacionRoi != null ? avanceRoi(confirmacionRoi, meta) : null;
+            const tono = pct != null ? HEX_AVANCE_ROI[tonoAvanceRoi(pct)] : "var(--text-muted)";
+            return (
+              <div
+                className="flex flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5"
+                style={{ background: "var(--bg-surface)", borderColor: "var(--ok)" }}
+                title={`Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files. Meta a la fecha: meta anual ${fmtMoney(META_CONFIRMACION_ROI_ANUAL)} ÷ 12 × ${meses} ${meses === 1 ? "mes completo" : "meses completos"} = ${fmtMoney(meta)}`}
               >
-                {hardOnly ? "✓ Solo HardSaving" : "Solo HardSaving"}
-              </button>
-            </div>
-            {/* Confirmación (ROI): lo ya confirmado, destacado. Ahorro real con Ducafast (ROI 003) + ahorro de Clonación de
-                Files: no tiene costo (es puro ahorro) ni cambia con Solo HardSaving. El avance es contra la meta a la fecha
-                (meta anual ÷ 12 × meses completos del año, metaRoiALaFecha en lib/controlTower.ts, la misma de la Reunión
-                Diaria). Sin dato todavía (cargando o fallo) no se muestra $0: se leería como «no hemos confirmado nada». */}
-            {(() => {
-              const { meses, meta } = metaRoiALaFecha();
-              const pct = confirmacionRoi != null ? avanceRoi(confirmacionRoi, meta) : null;
-              const tono = pct != null ? HEX_AVANCE_ROI[tonoAvanceRoi(pct)] : "var(--text-muted)";
-              return (
-                <div
-                  className="mt-3 border-t pt-3"
-                  style={{ borderColor: "var(--border)" }}
-                  title={`Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files. Meta anual ${fmtMoney(META_CONFIRMACION_ROI_ANUAL)} ÷ 12 × ${meses} ${meses === 1 ? "mes completo" : "meses completos"} = ${fmtMoney(meta)}`}
-                >
-                  <div className="text-[0.66rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.72rem]">Confirmación (ROI)</div>
-                  {confirmacionRoi != null ? (
-                    <div className="mt-1 text-[1.2rem] font-extrabold leading-none md:text-[1.6rem]" style={{ color: "var(--ok)" }}>{fmtMoney(confirmacionRoi)}</div>
-                  ) : confirmacionRoiFallo ? (
-                    <button onClick={reintentarConfirmacionRoi} className="mt-1 text-[0.78rem] font-bold underline" style={{ color: "var(--bad)" }}
-                      title="No se pudo leer ROI (Apps Script falla de forma intermitente). Clic para volver a intentar.">
-                      No disponible · reintentar
-                    </button>
-                  ) : (
-                    <div className="mt-1 text-[1.2rem] font-extrabold leading-none md:text-[1.6rem]" style={{ color: "var(--ok)" }} title="Leyendo ROI…">…</div>
-                  )}
-                  {pct != null && (
-                    <>
-                      <div className="mx-auto mt-2 h-1.5 w-full max-w-[180px] overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
-                        <div className="h-1.5 rounded-full" style={{ width: `${Math.min(Math.round(pct * 100), 100)}%`, background: tono }} />
-                      </div>
-                      <div className="mt-1 text-[0.68rem] font-semibold text-[var(--text-muted)]">
-                        <span style={{ color: tono }}>{Math.round(pct * 100)}%</span> de la meta a la fecha {fmtMoney(meta)}
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
+                <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">Confirmación (ROI)</div>
+                {confirmacionRoi != null ? (
+                  <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: "var(--ok)" }}>{fmtMoney(confirmacionRoi)}</div>
+                ) : confirmacionRoiFallo ? (
+                  <button onClick={reintentarConfirmacionRoi} className="text-[0.82rem] font-bold underline" style={{ color: "var(--bad)" }}
+                    title="No se pudo leer ROI (Apps Script falla de forma intermitente). Clic para volver a intentar.">
+                    No disponible · reintentar
+                  </button>
+                ) : (
+                  <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: "var(--ok)" }} title="Leyendo ROI…">…</div>
+                )}
+                {pct != null && (
+                  <>
+                    <div className="mx-auto mt-3 h-2 w-full max-w-[200px] overflow-hidden rounded-full" style={{ background: "var(--bg-hover)" }}>
+                      <div className="h-2 rounded-full" style={{ width: `${Math.min(Math.round(pct * 100), 100)}%`, background: tono }} />
+                    </div>
+                    <div className="mt-1.5 text-[0.78rem] font-semibold text-[var(--text-muted)]">
+                      <span style={{ color: tono }}>{Math.round(pct * 100)}%</span> de la meta a la fecha {fmtMoney(meta)}
+                    </div>
+                  </>
+                )}
+                <div className="pt-1 text-[0.7rem] font-semibold text-[var(--text-disabled)]">Meta anual {fmtMoney(META_CONFIRMACION_ROI_ANUAL)}</div>
+              </div>
+            );
+          })()}
 
           {/* Calidad de Entregas — % REAL sin filtros: solo unidades ya seleccionadas en el
               dropdown de Reproceso ("Sin reproceso" = limpia, cualquier otra selección =
