@@ -17,7 +17,7 @@ import { authedFetch, type ActividadPeticion } from "@/lib/api";
 import { useRecargaEnVivo } from "@/components/EnVivo";
 import { escucharCambios, escucharReconexion } from "@/lib/enVivo";
 import { TABLAS_DASHBOARD } from "@/lib/enVivoTablas";
-import { msParaUnirse } from "@/lib/enVivoRecarga";
+import { copiaPorRenovar, msParaUnirse } from "@/lib/enVivoRecarga";
 import { leerActividad } from "@/lib/actividad";
 import { esCuentaEnEspera, esRolSponsor } from "@/lib/permissions";
 import { projProcess } from "@/lib/proj";
@@ -157,6 +157,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const cargar = useCallback(async (conCopia: boolean) => {
     const t = ++turno.current;
     const avisosAntes = avisos.current;
+    const inicio = Date.now();
     setLoading(true);
     setError(null);
     try {
@@ -165,6 +166,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         puesto.current = t;
         setFullData(datos);
         if (!conCopia) alDiaHasta.current = Math.max(alDiaHasta.current, avisosAntes);
+        else if (copiaPorRenovar(datos.fetchedAt.getTime(), Date.now())) {
+          // Al abrir la app llegó una copia del servidor de más de 1 min: puede no traer lo último. Queda pendiente, como si
+          // hubiera llegado un aviso al empezar esta lectura, y se lee en silencio en cuanto haya abierta una pantalla del
+          // dashboard (ver «En vivo» abajo). El servidor ya está renovando esa copia en segundo plano y la lectura se une a
+          // esa renovación (msParaUnirse), así que casi no cuesta una lectura de más.
+          avisos.current += 1;
+          ultimoAviso.current = Math.max(ultimoAviso.current, inicio);
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al cargar datos");

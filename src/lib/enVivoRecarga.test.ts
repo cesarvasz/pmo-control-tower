@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  crearRecargador, ESPERA_MAX_MS, ESPERA_MS, MAX_REINTENTOS, msParaUnirse, REINTENTO_MS, type EntornoRecarga, type OpcionesRecarga,
+  crearRecargador, ESPERA_MAX_MS, ESPERA_MS, MAX_REINTENTOS, msParaUnirse, copiaPorRenovar, COPIA_AL_DIA_MS, REINTENTO_MS, type EntornoRecarga, type OpcionesRecarga,
 } from "./enVivoRecarga";
 
 /** Un entorno de prueba: relojes de vitest, pestaña visible u oculta y guardados a mano. */
@@ -207,5 +207,18 @@ describe("msParaUnirse (varias pantallas comparten la lectura del dashboard)", (
 
   it("nunca negativa", () => {
     expect(msParaUnirse(10_000, 12_000, 0)).toBe(0);
+  });
+});
+
+describe("copiaPorRenovar (lectura fresca al abrir la app)", () => {
+  it("una copia de hasta 1 min está al día; más vieja, se vuelve a leer", () => {
+    expect(copiaPorRenovar(100_000, 100_000 + COPIA_AL_DIA_MS)).toBe(false);
+    expect(copiaPorRenovar(100_000, 100_000 + COPIA_AL_DIA_MS + 1)).toBe(true);
+    expect(copiaPorRenovar(100_000, 100_000 + 14 * 60_000)).toBe(true);
+  });
+
+  it("sin fecha válida no se renueva (y un reloj adelantado no la hace vieja)", () => {
+    expect(copiaPorRenovar(Number.NaN, 100_000)).toBe(false);
+    expect(copiaPorRenovar(200_000, 100_000)).toBe(false);
   });
 });

@@ -148,6 +148,14 @@ export function crearRecargador<T>(o: OpcionesRecarga<T>, e: EntornoRecarga): Re
  * o cuando terminó su último guardado (el aviso de un cambio propio puede llegar después), así que una lectura que empezó
  * después ya lo trae. Lo que tarda la petición en llegar al servidor solo achica la ventana. Sin avisos todavía: 0 (ninguna).
  */
+/** Hasta esta edad la copia del dashboard que sirve el servidor cuenta como al día (su `frescoMs` en lib/fuentes.ts). */
+export const COPIA_AL_DIA_MS = 60_000;
+
+/** Al abrir la app: ¿la copia del dashboard que llegó (leída en `leidaEn`) es tan vieja que hay que volver a leer en silencio? */
+export function copiaPorRenovar(leidaEn: number, ahora: number): boolean {
+  return Number.isFinite(leidaEn) && ahora - leidaEn > COPIA_AL_DIA_MS;
+}
+
 export function msParaUnirse(ahora: number, ultimoAviso: number, ultimoGuardado: number): number {
   if (!ultimoAviso) return 0;
   return Math.max(0, ahora - Math.max(ultimoAviso, ultimoGuardado));
