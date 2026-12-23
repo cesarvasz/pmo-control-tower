@@ -3,6 +3,7 @@
 // «✓ Completar» una acción del timeline (la Meeting 1 o la Meeting 2): muestra la fecha y hora que se van a anotar, pide elegir la
 // SIGUIENTE acción y confirma. Aprobarla ya NO pide la Clase (2026-12-09): solo se confirma que se quiere aprobar; la Clase la asigna
 // un Admin después en Calidad y Cumplimiento → Aprobadas. Es un panel dentro del pop-up (no otra ventana encima).
+// Sin el Tipo de iniciativa no se puede aprobar (2026-12-23): se avisa y el botón queda apagado (el servidor también lo rechaza).
 
 import { useState } from "react";
 import { Boton, Nota } from "../comun";
@@ -22,9 +23,11 @@ export const diaGT = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Ame
 
 const chip = `cursor-pointer rounded-md border px-3 py-1.5 text-[0.8rem] font-semibold transition-colors hover:bg-[var(--bg-hover)] disabled:cursor-not-allowed disabled:opacity-60 ${foco}`;
 
-export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
+export default function CompletarAccion({ accion, faltaParaAprobar = [], onConfirmar, onCancelar }: {
   /** La acción que se completa: de ella depende qué siguientes acciones se ofrecen (tras la Meeting 2 ya no está la Meeting 2). */
   accion: AccionCompletable;
+  /** Lo que le falta para poder aprobarla (el Tipo de iniciativa); vacío = se puede. */
+  faltaParaAprobar?: string[];
   /** Rechaza con el mensaje si no se pudo guardar. */
   onConfirmar(d: { siguiente: OpcionCompletar; fecha?: string }): Promise<void>;
   onCancelar(): void;
@@ -40,7 +43,8 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const listo = !!siguiente && (siguiente !== "Plan Futuro" || fechaOk);
+  const bloqueaAprobar = siguiente === "Aprobada" && faltaParaAprobar.length > 0;
+  const listo = !!siguiente && (siguiente !== "Plan Futuro" || fechaOk) && !bloqueaAprobar;
 
   async function confirmar() {
     if (!siguiente || !listo || enviando) return;
@@ -78,7 +82,13 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
         </div>
       </div>
 
-      {siguiente === "Aprobada" && (
+      {bloqueaAprobar && (
+        <Nota tono="mal">
+          Para aprobarla falta: <strong>{faltaParaAprobar.join(", ")}</strong>. Llénalo en la pestaña Datos (sección «Beneficio, presupuesto y KPI») y vuelve a intentarlo.
+        </Nota>
+      )}
+
+      {siguiente === "Aprobada" && !bloqueaAprobar && (
         <div className="flex flex-col gap-1">
           <span className={etiquetaPanel}>¿Quieres aprobar esta iniciativa?</span>
           <p className="text-[0.78rem] text-[var(--text-muted)]">
@@ -122,7 +132,7 @@ export default function CompletarAccion({ accion, onConfirmar, onCancelar }: {
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3" style={{ borderColor: "var(--border-subtle)" }}>
         {!listo && (
           <span className="mr-auto text-[0.75rem] text-[var(--text-muted)]">
-            {!siguiente ? "Elige la siguiente acción para poder completarla." : "Elige la fecha en que se retoma (posterior a hoy)."}
+            {!siguiente ? "Elige la siguiente acción para poder completarla." : bloqueaAprobar ? `Falta: ${faltaParaAprobar.join(", ")}.` : "Elige la fecha en que se retoma (posterior a hoy)."}
           </span>
         )}
         <Boton type="button" onClick={onCancelar} disabled={enviando}>Cancelar</Boton>

@@ -8,7 +8,7 @@
 
 import Modal from "@/components/Modal";
 import { ErrorBox, Loader } from "@/components/ui";
-import { PuntosRevision } from "@/components/DatosFaltantesModal";
+import { PuntosRevision } from "./PuntosRevision";
 import type { RevisionProyecto } from "../../dominio/revision-proyecto";
 import { Boton } from "../comun";
 

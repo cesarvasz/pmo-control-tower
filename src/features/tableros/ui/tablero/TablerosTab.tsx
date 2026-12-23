@@ -46,7 +46,7 @@ export default function TablerosTab() {
   const puedeCrear = tieneAccionTableros(me?.permissions, "tableros_crear");
   const esAdmin = !!me?.permissions.actions?.[ACCION_PUENTE];
   const { data, error, recargar } = useCarga<{ tableros: TableroResumen[] }>(URL_API);
-  // Un enlace /tableros?abrir=<id> (p. ej. desde «Datos faltantes» de Aprobadas) abre ese tablero directo.
+  // Un enlace /tableros?abrir=<id> (p. ej. desde un enlace compartido) abre ese tablero directo.
   const [abierto, setAbierto] = useState<string | null>(() => idDeEnlace());
   // /tableros?proyecto=<board del dashboard> (la campanita) abre el tablero de ese proyecto: el id de Monday si vino de allá, o el del
   // tablero (ver idBoardDeTablero). Se resuelve cuando llega la lista.

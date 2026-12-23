@@ -3,7 +3,8 @@
 // Pestaña «Aprobadas» de /tableros (2026-12-09; antes en Calidad & Cumplimiento): las Iniciativas ya aprobadas. Al aprobar una iniciativa en la pestaña Iniciativas ya no se
 // pregunta la Clase: queda «Aprobada» y aquí un Admin (acción «edit_clasificacion») elige una PLANTILLA; la plantilla ya trae su Clase A, B o C
 // (se le pone en Tableros → Plantillas → Editar). Eso mueve el Status de la iniciativa a PM "A"/"B"/"C" (POST /api/iniciativas/clase). Por defecto se ven las que faltan por clasificar; la Clase de una ya clasificada también se puede corregir.
-// Sin el permiso, la lista se ve igual pero sin el dropdown.
+// Sin el permiso, la lista se ve igual pero sin el dropdown. Aquí no se muestran los datos faltantes del proyecto (2026-12-23): esa advertencia
+// la ve el PM en el propio tablero (botón de alertas) mientras lo llena.
 
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/context/DataContext";
@@ -13,8 +14,6 @@ import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { ClaseAsignable } from "@/lib/claseProyecto";
 import { filasAprobadas, pasaFiltroAprobadas, type FilaAprobada, type FiltroAprobadas } from "@/lib/aprobadas";
 import { hasAction } from "@/lib/permissions";
-import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
-import DatosFaltantesModal from "@/components/DatosFaltantesModal";
 import CrearProyectoModal from "@/components/CrearProyectoModal";
 import RevisionIniciativaModal from "@/components/RevisionIniciativaModal";
 import type { DecisionRevision } from "@/features/tableros/dominio/acciones-iniciativa";
@@ -59,7 +58,6 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   /** Los proyectos que la app creó desde iniciativas (por Ini ID): se miden desde la app, no desde Monday. */
   const [proyectos, setProyectos] = useState<Record<string, ProyectoIni>>({});
   const [aviso, setAviso] = useState("");
-  const [faltantes, setFaltantes] = useState<FilaAprobada | null>(null);
   /** La iniciativa a la que se le eligió plantilla y todavía no tiene proyecto: espera que se confirme crearlo (popup). */
   const [pendiente, setPendiente] = useState<{ fila: FilaAprobada; plantillaId: string } | null>(null);
   /** La iniciativa que el Admin está rechazando o regresando (popup con el motivo opcional). */
@@ -127,7 +125,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
       if (j.proyecto?.creado) {
         setProyectos((p) => ({ ...p, [f.id]: j.proyecto! }));
-        setAviso(`Se creó el proyecto ${j.proyecto.codigo} · ${j.proyecto.nombre} desde la plantilla «${plantilla.nombre}». Revisa sus datos faltantes para que se mida bien; entra a las métricas en la próxima actualización (Actualizar, arriba).`);
+        setAviso(`Se creó el proyecto ${j.proyecto.codigo} · ${j.proyecto.nombre} desde la plantilla «${plantilla.nombre}». Entra a las métricas en la próxima actualización (Actualizar, arriba).`);
       }
     } catch (e) {
       setRecien((r) => { const n = new Set(r); n.delete(f.id); return n; });
@@ -158,7 +156,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
     <div>
       <p className="mb-4 text-[0.82rem] text-[var(--text-muted)]">
         Iniciativas ya aprobadas. Al aprobarlas en la pestaña Iniciativas no se pide la Clase: aquí un Admin elige una plantilla y la iniciativa toma la Clase de esa plantilla.
-        Si todavía no tiene proyecto, la app lo crea desde la plantilla y se mide como proyecto según su Clase; con «Datos faltantes» ves qué le falta para medirse bien.
+        Si todavía no tiene proyecto, la app lo crea desde la plantilla y se mide como proyecto según su Clase; el PM ve en su tablero lo que le falta llenar.
         Si no la apruebas, puedes <strong>Regresarla</strong> al PM (la ve y puede volver a aprobarla) o <strong>Rechazarla</strong> (queda «No aprobada»).
         {!puedeClase && " No tienes permiso para asignar la Clase."}
       </p>
@@ -253,14 +251,7 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
                   </td>
                   <td>
                     {proyectos[f.id] ? (
-                      <div className="flex items-center gap-2">
-                        <span className="whitespace-nowrap text-[0.8rem] font-semibold text-[var(--accent)]" title={proyectos[f.id].nombre}>{proyectos[f.id].codigo}</span>
-                        <button type="button" onClick={() => setFaltantes(f)}
-                          className="whitespace-nowrap rounded-lg border px-2 py-1 text-[0.74rem] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          style={{ borderColor: "var(--border)", background: "var(--bg-surface)" }}>
-                          Datos faltantes
-                        </button>
-                      </div>
+                      <span className="whitespace-nowrap text-[0.8rem] font-semibold text-[var(--accent)]" title={proyectos[f.id].nombre}>{proyectos[f.id].codigo}</span>
                     ) : sinDato}
                   </td>
                 </tr>
@@ -285,9 +276,6 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
           decision={revisando.decision} titulo={`${revisando.fila.id} · ${revisando.fila.nombre}`}
           onCerrar={() => setRevisando(null)} onConfirmar={(motivo) => revisar(revisando.fila, revisando.decision, motivo)}
         />
-      )}
-      {faltantes && (
-        <DatosFaltantesModal url={`/api/iniciativas/proyecto?iniId=${encodeURIComponent(faltantes.id)}`} etiqueta={`${faltantes.id} · ${faltantes.nombre}`} puedeAbrirTablero={tieneAccionTableros(me?.permissions, "tableros_ver")} onCerrar={() => setFaltantes(null)} />
       )}
     </div>
   );

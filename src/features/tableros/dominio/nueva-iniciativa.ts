@@ -112,6 +112,15 @@ export function faltantes(nombre: string, campos: Columna[], valores: Record<str
 }
 
 /**
+ * Lo que le falta a una iniciativa para poder APROBARLA (pedido 2026-12-23): el Tipo de iniciativa (Legal · Normativo · Estratégico).
+ * Se llena en la sección «Beneficio, presupuesto y KPI» de Datos; para crearla no se pide. Si el tablero no tiene esa columna (o no tiene
+ * opciones) no se exige. Títulos, en orden; vacío = se puede aprobar.
+ */
+export function faltaParaAprobar(k: ColumnasNuevaIni, valorDe: (c: Columna) => unknown): string[] {
+  return k.tipo && !sinOpciones(k.tipo) && vacio(valorDe(k.tipo)) ? ["Tipo de iniciativa"] : [];
+}
+
+/**
  * ¿A esta iniciativa se le piden completos los datos obligatorios (PM, CKU, Estrategia, Proceso)? Solo a las que siguen en el embudo
  * o en Plan Futuro. Las aprobadas (PM "X"), las que están en espera (Sin Valor Def) y las de Cambio estrategia se dejan como vinieron
  * de Monday: no se les pide nada.

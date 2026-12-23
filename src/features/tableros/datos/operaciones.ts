@@ -22,7 +22,7 @@ import { seMidePorItem } from "../dominio/tablero";
 import { ACCION_PUENTE, tieneAccionTableros } from "../dominio/acciones";
 import { ACCION_REVISION, buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar, planRevisar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
-import { columnasNuevaIni } from "../dominio/nueva-iniciativa";
+import { columnasNuevaIni, faltaParaAprobar } from "../dominio/nueva-iniciativa";
 import { cambioElPrincipal, conRol } from "../dominio/responsables";
 import { esRolProyecto, planReasignar, rolesDeIniciativa, type PersonasPorRol, type RolProyecto } from "../dominio/roles-proyecto";
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
@@ -813,6 +813,11 @@ const OPERACIONES: OperacionDef[] = [
         fecha: d.fecha, hoy: hoyGT,
       });
       if (!plan.ok) throw new ErrorTablero(409, plan.error);
+      // Aprobarla (también volver a aprobar una regresada) pide el Tipo de iniciativa (pedido 2026-12-23).
+      if (plan.siguiente === "Aprobada") {
+        const falta = faltaParaAprobar(k, (c) => e.valores[c.id]);
+        if (falta.length) throw new ErrorTablero(409, `Para aprobarla falta: ${falta.join(", ")}. Llénalo en la pestaña Datos.`);
+      }
       // Una Sin Beneficio Definido ya cerrada a mano con «Completar» no se completa ni se aprueba después: no se espera ninguna acción más.
       // (El cierre automático, 5 días hábiles después del 4.º recordatorio, lo oculta la pantalla: depende del registro de envíos.)
       if (accion === "Sin Beneficio Definido") {

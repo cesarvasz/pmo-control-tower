@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Columna } from "./tablero";
-import { camposDespues, camposQueLlena, columnasNuevaIni, diaDeCreacion, estaAgendada, faltantes, numeroIniId, pasosIniciativa, pideDatosCompletos, porIniIdDesc, statusIni } from "./nueva-iniciativa";
+import { camposDespues, camposQueLlena, columnasNuevaIni, diaDeCreacion, estaAgendada, faltaParaAprobar, faltantes, numeroIniId, pasosIniciativa, pideDatosCompletos, porIniIdDesc, statusIni } from "./nueva-iniciativa";
 
 let n = 0;
 const col = (titulo: string, tipo: string, extra: Partial<Columna> = {}): Columna =>
@@ -49,6 +49,25 @@ describe("columnasNuevaIni", () => {
       ["Benefit", "Beneficio $"], ["Presupuesto", "Presupuesto $"], ["KPI", "KPI"], ["Tipo de iniciativa", "Tipo de iniciativa"],
     ]);
     expect(camposDespues(columnasNuevaIni([col("PM", "persona")]))).toEqual([]);
+  });
+});
+
+describe("faltaParaAprobar", () => {
+  const tipo = col("Tipo de iniciativa", "dropdown", { config: { multiple: false, opciones: [{ id: "1", texto: "Legal" }, { id: "2", texto: "Normativo" }, { id: "3", texto: "Estratégico" }] } });
+  const k = columnasNuevaIni([col("Status", "status", { rol: "status" }), tipo]);
+
+  it("sin Tipo de iniciativa no se aprueba (null, texto en blanco o lista vacía)", () => {
+    for (const v of [null, undefined, "", "  ", []]) expect(faltaParaAprobar(k, () => v)).toEqual(["Tipo de iniciativa"]);
+  });
+
+  it("con Tipo de iniciativa elegido, sí", () => {
+    expect(faltaParaAprobar(k, (c) => (c.id === tipo.id ? ["2"] : null))).toEqual([]);
+    expect(faltaParaAprobar(k, (c) => (c.id === tipo.id ? "3" : null))).toEqual([]);
+  });
+
+  it("si el tablero no tiene la columna, o no tiene opciones, no se exige", () => {
+    expect(faltaParaAprobar(columnasNuevaIni([col("Status", "status", { rol: "status" })]), () => null)).toEqual([]);
+    expect(faltaParaAprobar(columnasNuevaIni([col("Tipo de iniciativa", "dropdown")]), () => null)).toEqual([]);
   });
 });
 

@@ -5,7 +5,8 @@
 //  · Bitácora (opcional): solo comentarios y adjuntos; se pueden escribir desde antes de crearla y se publican al crearla.
 // Status (New), grupo (Nuevas Iniciativas), Ini ID y fecha de creación los pone la app. Ya creada, arriba va el timeline:
 // Creado (verde) → Meeting 1 (amarillo mientras sea el siguiente paso, con la fecha agendada o, si no, la fecha límite).
-// Ya creada, en Datos aparece una sección aparte para llenar (opcional): Beneficio $, Presupuesto $, KPI y Tipo de iniciativa.
+// Ya creada, en Datos aparece una sección aparte para llenar: Beneficio $, Presupuesto $, KPI y Tipo de iniciativa (opcionales, salvo el Tipo:
+// sin él no se puede aprobar, 2026-12-23).
 // Ya creada, todo lo de Datos se puede editar en su lugar (si hay permiso y no es dato de Monday). Pestañas: Datos ·
 // Bitácora (solo comentarios y adjuntos) · Historial (cada cambio de un dato: quién, cuándo, antes → después).
 
@@ -30,7 +31,7 @@ import Bitacora, { CajaComentario, publicarComentario } from "../tablero/Bitacor
 import { textoCelda, type Columna } from "../../dominio/tablero";
 import { TextoEditable } from "../tablero/piezas";
 import { Historial } from "../tablero/ElementoPanel";
-import { camposDespues, camposQueLlena, columnasNuevaIni, estaAgendada, faltantes, pasosIniciativa, pideDatosCompletos, sinOpciones, tituloCampo } from "../../dominio/nueva-iniciativa";
+import { camposDespues, camposQueLlena, columnasNuevaIni, estaAgendada, faltaParaAprobar, faltantes, pasosIniciativa, pideDatosCompletos, sinOpciones, tituloCampo } from "../../dominio/nueva-iniciativa";
 
 // Tipografía: etiqueta chica y discreta; valor debajo, más grande y en medium.
 const etiqueta = "text-[0.74rem] font-medium leading-4 text-[var(--text-muted)]";
@@ -242,6 +243,8 @@ export default function NuevaIniciativa({
     ? faltantes(hecha.nombre, obligatorios, Object.fromEntries(obligatorios.map((c) => [c.id, hecha.valorDe(c)])))
     : [];
   const esReunion = siguiente?.clave === "meeting1" || siguiente?.clave === "meeting2";
+  /** Lo que le falta para poder aprobarla (el Tipo de iniciativa). */
+  const faltaAprobar = hecha ? faltaParaAprobar(k, hecha.valorDe) : [];
 
   // La reunión que agendó la app para esta etapa: de ahí salen «Reprogramar» y «Cancelar reunión» (solo si está en MI calendario)
   const tipoReunion = siguiente?.clave === "meeting1" ? "M1" : "M2";
@@ -396,7 +399,7 @@ export default function NuevaIniciativa({
                 />
               )}
               {completando && porCompletar && (
-                <CompletarAccion key={porCompletar} accion={porCompletar} onConfirmar={(d) => completar(porCompletar, d)} onCancelar={() => setCompletando(false)} />
+                <CompletarAccion key={porCompletar} accion={porCompletar} faltaParaAprobar={faltaAprobar} onConfirmar={(d) => completar(porCompletar, d)} onCancelar={() => setCompletando(false)} />
               )}
               {cambiandoFecha && enPlanFuturo && (
                 <CambiarFechaPlanFuturo actual={fechaPlanFuturo} onGuardar={cambiarPlanFuturo} onCancelar={() => setCambiandoFecha(false)} />
@@ -482,7 +485,7 @@ export default function NuevaIniciativa({
                 <section className="w-full border-t pt-3.5" style={{ borderColor: "var(--border-subtle)" }} aria-label="Beneficio, presupuesto y KPI">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <h3 className="text-[0.88rem] font-semibold leading-tight text-[var(--text-primary)]">Beneficio, presupuesto y KPI</h3>
-                    <p className="text-[0.74rem] text-[var(--text-muted)]">Se guarda al salir de cada campo.</p>
+                    <p className="text-[0.74rem] text-[var(--text-muted)]">Se guarda al salir de cada campo.{k.tipo && !sinOpciones(k.tipo) && " El Tipo de iniciativa es obligatorio para aprobarla."}</p>
                   </div>
                   <div className="mt-2.5 grid grid-cols-2 gap-2.5 md:grid-cols-4">
                     {despues.map(({ columna: c, etiqueta: et }) => campoCreada(c, et, true))}
