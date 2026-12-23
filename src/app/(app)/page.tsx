@@ -129,7 +129,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
   // Todas las derivaciones dependen solo de los datos (estáticos entre refreshes). Se memoizan para no recalcular al abrir modales o cambiar de vista.
   const {
     boardHealthMap, boardCompleteMap,
-    allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon,
+    allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon, totalCost,
     vpaActions, vpaPending, vgEnTiempo, vgHoy, vgAtrasado,
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
@@ -155,6 +155,19 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
 
   // Proyectos con Benefit Type = HardSaving (el Beneficio del KPI, más abajo).
   const hardBoardIds = new Set(projBoards.filter((b) => b.benefitType === "HardSaving").map((b) => b.id));
+
+  // ── Costo total del portafolio (REQ + Proyectos), discreto en la tarjeta Confirmación (ROI) ──
+  // Etapas evaluadas de forma DESCENDENTE (Confirmación VPC > Aprobación VPB > Validación VPA) por
+  // reqStage/resolveProjStage; el costo total = Validación + Aprobación (Confirmación no se re-suma).
+  const projItemsByBoard = new Map<string, ProjItem[]>();
+  for (const r of proj) {
+    const arr = projItemsByBoard.get(r.boardId);
+    if (arr) arr.push(r); else projItemsByBoard.set(r.boardId, [r]);
+  }
+  const totalCost = sumStageAmounts([
+    ...req.map(reqStageAmounts).filter((s): s is StageAmounts => s != null),
+    ...[...projItemsByBoard.values()].map(projStageAmounts).filter((s): s is StageAmounts => s != null),
+  ]).totalCost;
 
   // ── VPA Actions ──
   // Acciones que debe realizar el VPA, con visibilidad de su estado — toda la
@@ -220,7 +233,7 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
 
   return {
     boardHealthMap, boardCompleteMap,
-    allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon,
+    allPMs, teamPartes, vemPct, hColor, hBg, hLabel, hIcon, totalCost,
     vpaActions, vpaPending, vgEnTiempo, vgHoy, vgAtrasado,
     entOn, entLate, entTotal, entPct, entColor, entLateRows,
     mainReprocesoStats, mainReprocesoPct, mainRepColor, mainReprocesoRows,
@@ -330,7 +343,10 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
                     </div>
                   </>
                 )}
-                <div className="pt-1 text-[0.7rem] font-semibold text-[var(--text-disabled)]">Meta anual {fmtMoney(META_CONFIRMACION_ROI_ANUAL)}</div>
+                <div className="flex flex-col gap-0.5 pt-2 text-[0.7rem] font-semibold text-[var(--text-disabled)]">
+                  <span title="Costo total del portafolio (PML + Proyectos en Validación y Aprobación)">Costo <span style={{ color: "var(--info)" }}>{fmtMoney(totalCost)}</span></span>
+                  <span>Meta anual {fmtMoney(META_CONFIRMACION_ROI_ANUAL)}</span>
+                </div>
               </div>
             );
           })()}
