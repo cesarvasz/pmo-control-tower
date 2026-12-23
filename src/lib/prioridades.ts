@@ -2,7 +2,7 @@
 // /prioridades (reunión de los lunes con Gerencia General): lo que se CALCULA de cada prioridad con los datos que la app ya
 // carga (useData). Qué proyectos y PML tiene ligados lo decide el servidor (features/tableros/dominio/prioridades.ts); aquí
 // se buscan en el portafolio y se resumen. No inventa métricas:
-//  · Salud: la misma cuenta que el EVM del Portafolio filtrado a esos elementos (nota de cada Proyecto/PML promediada por
+//  · Salud: la misma cuenta que el EVM · PMO del Control Tower filtrado a esos elementos (nota de cada Proyecto/PML promediada por
 //    Clase y ponderada con los pesos del EVM; sin Iniciativas, porque esas son por PM). Sin clase no cuenta.
 //  · Hitos: los entregables (items) de sus proyectos y la fase en curso de sus PML con Limit Date en las próximas
 //    `dias` semanas, los atrasados (regla de la app: Limit Date vencida sin Done) y lo cerrado en los últimos 7 días.

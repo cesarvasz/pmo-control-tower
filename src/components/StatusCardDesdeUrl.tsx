@@ -1,7 +1,7 @@
 "use client";
 
 // Abre la ventana del Status Card cuando la dirección trae ?statusCard=<id de board>, en cualquier página de la app (lo monta el
-// layout). Así un enlace (el del bot de Google Chat, el código de un proyecto en Portafolio o Prioridades, el botón de Players)
+// layout). Así un enlace (el del bot de Google Chat, el código de un proyecto en Prioridades, el botón de Players)
 // abre el Status Card encima de la página donde está, sin una página propia. Cerrar quita el parámetro.
 
 import { useCallback, type CSSProperties, type ReactNode } from "react";

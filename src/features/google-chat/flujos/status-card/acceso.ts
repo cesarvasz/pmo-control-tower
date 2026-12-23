@@ -5,9 +5,9 @@
 import type { Permissions } from "@/lib/permissions";
 import { tieneAccionTableros } from "@/features/tableros/dominio/acciones";
 
-/** Las páginas desde las que la app abre el Status Card de un proyecto, en orden de preferencia para el enlace del bot. */
-export function paginaDelStatusCard(perms: Permissions | undefined): "portafolio" | "prioridades" | "tableros" | null {
-  if (perms?.pages?.portafolio) return "portafolio";
+/** Las páginas desde las que la app abre el Status Card de un proyecto, en orden de preferencia para el enlace del bot (Portafolio, que
+ *  era la primera, se quitó el 2026-12-23). */
+export function paginaDelStatusCard(perms: Permissions | undefined): "prioridades" | "tableros" | null {
   if (perms?.pages?.prioridades) return "prioridades";
   if (tieneAccionTableros(perms, "tableros_ver")) return "tableros";
   return null;
@@ -16,7 +16,7 @@ export function paginaDelStatusCard(perms: Permissions | undefined): "portafolio
 /** El enlace de la tarjeta: abre la ventana del Status Card encima de esa página (en Tableros, con el proyecto abierto). */
 export function enlaceStatusCard(origen: string, perms: Permissions | undefined, boardId: string): string {
   const id = encodeURIComponent(boardId);
-  const pagina = paginaDelStatusCard(perms) ?? "portafolio";
+  const pagina = paginaDelStatusCard(perms) ?? "tableros";
   return pagina === "tableros"
     ? `${origen}/tableros?proyecto=${id}&statusCard=${id}`
     : `${origen}/${pagina}?statusCard=${id}`;

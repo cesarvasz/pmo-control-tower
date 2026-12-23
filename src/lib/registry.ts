@@ -52,7 +52,6 @@ export const PAGES: PageDef[] = [
   // Informe de la reunión diaria del PMO (indicadores, necesidades de ayuda, atascos). Verla: esta página;
   // escribir y cerrar la reunión: la acción edit_reunion_diaria.
   { key: "reunion-diaria", label: "Reunión Diaria", href: "/reunion-diaria", icon: "☀" },
-  { key: "portafolio",  label: "Portafolio",    href: "/portafolio", icon: "📊" },
   // Tablero de la reunión de los lunes con Gerencia General: una pestaña por prioridad del año (tablero Estrategia, con «Año»)
   // con su Sponsor, PM, salud, hitos y CPM de lo que tiene ligado. Verla: esta página.
   { key: "prioridades", label: "Prioridades GG", href: "/prioridades", icon: "🚩" },

@@ -1,7 +1,7 @@
 "use client";
 
 // Ventana del Status Card de UN proyecto (el «Status Ejecutivo PMO», ver components/StatusReport.tsx y la skill /status-pdf). Se
-// abre desde el tablero del proyecto (botón «Status Card»), desde Players, Portafolio y Prioridades GG, y con ?statusCard=<id> en
+// abre desde el tablero del proyecto (botón «Status Card»), desde Players y Prioridades GG, y con ?statusCard=<id> en
 // cualquier página (el enlace del bot de Google Chat; ver StatusCardDesdeUrl). Reemplaza a la página /resumen-ejecutivo.
 // Alcance, responsable y motivo de cada atraso se editan aquí solo si quien la abre puede «Editar valores» en el tablero del
 // proyecto (Admin, su PM y el backup del PM: /api/status-card/permiso); los demás la ven en solo lectura.

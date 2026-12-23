@@ -156,7 +156,7 @@ describe("buildTodoNotifications", () => {
     expect(b.hoy).toHaveLength(1);
     expect(b.hoy[0].board).toBe("Iniciativas");
     expect(b.hoy[0].status).toBe("Meeting 1");
-    expect(b.hoy[0].href).toBe(`/portafolio?vista=iniciativas&pm=${encodeURIComponent("Ana Pérez")}`);
+    expect(b.hoy[0].href).toBe(`/tableros?pestana=iniciativas&pm=${encodeURIComponent("Ana Pérez")}`);
   });
 
   it("PML: un requerimiento Cerrado nunca se muestra", () => {

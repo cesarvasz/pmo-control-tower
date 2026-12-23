@@ -81,7 +81,3 @@ export const HEALTH_CFG: Record<HealthStatus, { color: string; bg: string; label
   "off-track": { color: "#ef4444", bg: "var(--health-off-track-bg)", label: "Off Track", icon: "✕" },
 };
 
-/** Config visual a partir de un índice VEM numérico (atajo para tarjetas/pills). */
-export function vemCfg(v: number) {
-  return HEALTH_CFG[healthStatusFromIndex(v) ?? "off-track"];
-}

@@ -117,7 +117,7 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, anio, trimestr
         <div className={s.card} title={pmDeLoLigado ? "Sin PM en el tablero Estrategia: se muestran los PM de lo ligado" : undefined}>
           <div className={s.lbl}>PM</div><div className={s.val}>{pms.join(", ") || "—"}</div>
         </div>
-        <div className={s.card} title="EVM por Clase de lo ligado, como el Portafolio: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
+        <div className={s.card} title="EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
           <div className={s.lbl}>Salud (EVM)</div>
           <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} /></div>
         </div>

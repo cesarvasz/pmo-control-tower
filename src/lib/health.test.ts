@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcVem, healthStatusFromIndex, pmHealthStatus, vemCfg, weightedEvm, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, VEM_RANGOS_TXT, VEM_THRESHOLDS } from "./health";
+import { calcVem, healthStatusFromIndex, pmHealthStatus, weightedEvm, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, VEM_RANGOS_TXT, VEM_THRESHOLDS } from "./health";
 
 describe("calcVem", () => {
   it("promedia SPI, CPI y Scope", () => {
@@ -87,10 +87,3 @@ describe("pmHealthStatus (estado del PM = el de su nota EVM)", () => {
   });
 });
 
-describe("vemCfg", () => {
-  it("mapea el índice a la config visual de salud", () => {
-    expect(vemCfg(1).label).toBe("On Track");
-    expect(vemCfg(0.9).label).toBe("At Risk");
-    expect(vemCfg(0.5).label).toBe("Off Track");
-  });
-});

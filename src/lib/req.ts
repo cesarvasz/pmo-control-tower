@@ -42,7 +42,7 @@ export const REQ_COLS = {
 };
 
 // Nombre del grupo en Monday → label interno de la fase, usado en TODA la
-// lógica de negocio de abajo (REQ_ACTIVE_GRUPOS, REQ_PIPELINE, REQ_GROUP_COLOR,
+// lógica de negocio de abajo (REQ_ACTIVE_GRUPOS,
 // deadlines/costos por fase en reqProcess). El label interno ("Desarrollo")
 // NO cambia — solo el nombre del grupo en Monday, que ya se renombró de
 // "Launch | Desarrollo" a "Launch | Lanzamiento" (verificado en vivo contra
@@ -57,17 +57,6 @@ export const REQ_GROUP_LABEL: Record<string, string> = {
   "En espera +Info CKU": "En Espera",
 };
 
-export const REQ_GROUP_COLOR: Record<string, string> = {
-  "Valuación": "#6c63ff",
-  "Aprobación": "#3b82f6",
-  "Desarrollo": "#f59e0b",
-  "Operación": "#10b981",
-  "Cierre ROI": "#14b8a6",
-  "Cerrados": "#9ca3af",
-  "En Espera": "#ef4444",
-};
-
-export const REQ_PIPELINE = ["Valuación", "Aprobación", "Desarrollo", "Operación", "Cierre ROI", "Cerrados", "En Espera"];
 export const REQ_ACTIVE_GRUPOS = new Set(["Valuación", "Aprobación", "Desarrollo", "Operación", "Cierre ROI"]);
 
 /**

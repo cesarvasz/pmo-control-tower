@@ -39,16 +39,6 @@ const mismoStatus = (a: string, b: string) => (a ?? "").trim().toLowerCase() ===
 export const esRegresada = (status: string): boolean => mismoStatus(status, STATUS_REGRESADA);
 export const esNoAprobada = (status: string): boolean => mismoStatus(status, STATUS_NO_APROBADA);
 
-export const INI_SEC_ORDER = ["New", "Meeting 1", STATUS_APROBADA, 'PM "A"', 'PM "B"', 'PM "C"', "Sin Valor Def"];
-export const INI_SEC_LABEL: Record<string, string> = {
-  New: "Meeting 1",
-  "Meeting 1": "Meeting 2",
-  [STATUS_APROBADA]: "Aprobada · por clasificar",
-  'PM "A"': "Aprobada · Clase A",
-  'PM "B"': "Aprobada · Clase B",
-  'PM "C"': "Aprobada · Clase C",
-  "Sin Valor Def": "En Espera +Info CKU",
-};
 export const INI_ACTIVE_STS = new Set(["New", "Meeting 1"]);
 
 const INI_COL = {

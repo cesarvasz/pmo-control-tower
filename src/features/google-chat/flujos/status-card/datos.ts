@@ -15,7 +15,7 @@ import type { DashboardData, ProjBoard } from "@/types";
 import { AvisoChat, cuentaDe, type UsuarioChat } from "../../nucleo/flujo";
 import { paginaDelStatusCard } from "./acceso";
 
-/** Puede pedirla al bot quien la abre en la app desde Portafolio, Prioridades GG o Tableros (ver acceso.ts). */
+/** Puede pedirla al bot quien la abre en la app desde Prioridades GG o Tableros (ver acceso.ts). */
 export const puedeVerStatusCard = (me: AppUser) => paginaDelStatusCard(me.permissions) !== null;
 
 async function armarDashboard(): Promise<DashboardData> {

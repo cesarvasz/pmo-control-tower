@@ -5,9 +5,9 @@ import { enlaceStatusCard, paginaDelStatusCard } from "./acceso";
 const perms = (pages: Record<string, boolean>, actions: Record<string, boolean> = {}): Permissions => ({ pages, actions, groups: {} });
 
 describe("paginaDelStatusCard", () => {
-  it("prefiere Portafolio, luego Prioridades GG y al final Tableros", () => {
-    expect(paginaDelStatusCard(perms({ portafolio: true, prioridades: true }, { tableros_ver: true }))).toBe("portafolio");
+  it("prefiere Prioridades GG y luego Tableros; Portafolio (quitada) ya no cuenta", () => {
     expect(paginaDelStatusCard(perms({ prioridades: true }, { tableros_ver: true }))).toBe("prioridades");
+    expect(paginaDelStatusCard(perms({ portafolio: true }))).toBeNull();
     expect(paginaDelStatusCard(perms({}, { tableros_ver: true }))).toBe("tableros");
   });
 
@@ -23,7 +23,7 @@ describe("paginaDelStatusCard", () => {
 
 describe("enlaceStatusCard", () => {
   it("abre la ventana encima de la página que puede ver", () => {
-    expect(enlaceStatusCard("https://app", perms({ portafolio: true }), "123")).toBe("https://app/portafolio?statusCard=123");
+    expect(enlaceStatusCard("https://app", perms({ prioridades: true }), "123")).toBe("https://app/prioridades?statusCard=123");
     expect(enlaceStatusCard("https://app", perms({}, { tableros_ver: true }), "123")).toBe("https://app/tableros?proyecto=123&statusCard=123");
   });
 });

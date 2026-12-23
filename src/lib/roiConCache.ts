@@ -1,6 +1,6 @@
 // src/lib/roiConCache.ts
 // SOLO SERVIDOR. Las hojas de ROI (Apps Script: 003, Clonación, Implementación y 008) con la caché del servidor (cacheServidor).
-// Tardan de 2 a 25 s y las piden varias pantallas (ROI, Control Tower, Players, Portafolio, Reunión Diaria) cada vez que se abren.
+// Tardan de 2 a 25 s y las piden varias pantallas (ROI, Control Tower, Players, Reunión Diaria) cada vez que se abren.
 // Cada Apps Script rehace su propia copia cada 30 min (REFRESCO_MIN en sus .gs). Aquí:
 //  · Una copia de hasta 5 min se sirve tal cual.
 //  · Más vieja (hasta 24 h) se sirve AL INSTANTE y se renueva en segundo plano; /roi, si la copia que recibió tiene más de

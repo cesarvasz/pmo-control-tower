@@ -51,6 +51,8 @@ export default function TablerosTab() {
   // /tableros?proyecto=<board del dashboard> (la campanita) abre el tablero de ese proyecto: el id de Monday si vino de allá, o el del
   // tablero (ver idBoardDeTablero). Se resuelve cuando llega la lista.
   const [proyectoPedido, setProyectoPedido] = useState<string | null>(() => paramDeEnlace("proyecto"));
+  // /tableros?pml=1 (Control Tower y la campanita; antes iban a /portafolio → «PML») abre el tablero del PML.
+  const [pmlPedido, setPmlPedido] = useState(() => paramDeEnlace("pml") === "1");
   const [creando, setCreando] = useState(false);
   const [nombre, setNombre] = useState("");
   const [codigo, setCodigo] = useState("");
@@ -72,9 +74,12 @@ export default function TablerosTab() {
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const plantillas = useCarga<{ plantillas: PlantillaResumen[] }>(puedeCrear && nuevoAbierto ? "/api/tableros/plantillas" : "").data?.plantillas ?? [];
 
-  const pedido = !abierto && proyectoPedido && data ? data.tableros.find((t) => idBoardDeTablero(t) === proyectoPedido)?.id ?? null : null;
+  const pedido = abierto || !data ? null
+    : proyectoPedido ? data.tableros.find((t) => idBoardDeTablero(t) === proyectoPedido)?.id ?? null
+    : pmlPedido ? data.tableros.find((t) => t.categoria === "pml")?.id ?? null
+    : null;
   const vista = abierto ?? pedido;
-  if (vista) return <TableroVista id={vista} onVolver={() => { setAbierto(null); setProyectoPedido(null); void recargar(); }} />;
+  if (vista) return <TableroVista id={vista} onVolver={() => { setAbierto(null); setProyectoPedido(null); setPmlPedido(false); void recargar(); }} />;
   if (!data) return error ? <ErrorBox msg={error} /> : <Loader />;
 
   async function crear() {

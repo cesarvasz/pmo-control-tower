@@ -22,7 +22,7 @@ describe("canSeePage — páginas públicas", () => {
 });
 
 describe("buildNav", () => {
-  const portafolios: Group = { id: "g1", name: "Portafolios", icon: "📁", pageKeys: ["portafolio", "visor"] };
+  const portafolios: Group = { id: "g1", name: "Portafolios", icon: "📁", pageKeys: ["encuestas", "visor"] };
 
   it("un rol con solo Players + ROI y las públicas desmarcadas ve solo esas dos", () => {
     const nav = buildNav(

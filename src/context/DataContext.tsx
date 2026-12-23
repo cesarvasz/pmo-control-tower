@@ -397,7 +397,7 @@ export function useData(): DataContextValue {
   return ctx;
 }
 
-/** Lo llama cada pantalla que muestra el dashboard (Control Tower, Players, Portafolio…): mientras haya una abierta, el
+/** Lo llama cada pantalla que muestra el dashboard (Control Tower, Players, Prioridades…): mientras haya una abierta, el
  *  dashboard se mantiene al día con los avisos en vivo. Las demás pantallas no lo recargan (leerlo cuesta 3–4 s). */
 export function useDashboardEnVivo(): void {
   const { registrarVista } = useData();

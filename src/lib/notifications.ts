@@ -13,6 +13,7 @@
 
 import { today } from "@/lib/business";
 import { splitBoardName } from "@/lib/proj";
+import { ENLACE_PML, enlaceIniciativasDePm } from "@/lib/enlacesTableros";
 import type { DashboardData, DirectorioEntry } from "@/types";
 
 export type TodoBoardLabel = "Iniciativas" | "PML" | "Proyectos";
@@ -84,7 +85,7 @@ export function buildTodoNotifications(data: DashboardData, me: MeIdentity, now:
     if (!it.deadline || !isMe(it.pm, me, directorio)) continue;
     add({
       key: `ini-${it.id}`, board: "Iniciativas", name: it.name, status: it.status,
-      date: it.deadline, href: `/portafolio?vista=iniciativas&pm=${encodeURIComponent(it.pm)}`,
+      date: it.deadline, href: enlaceIniciativasDePm(it.pm),
     });
   }
 
@@ -92,7 +93,7 @@ export function buildTodoNotifications(data: DashboardData, me: MeIdentity, now:
     if (!it.deadline || it.estado === "CERRADO" || !isMe(it.pm, me, directorio)) continue;
     add({
       key: `req-${it.id}`, board: "PML", name: it.name, status: it.status,
-      date: it.deadline, href: `/portafolio?vista=pml&pm=${encodeURIComponent(it.pm)}`,
+      date: it.deadline, href: ENLACE_PML,
     });
   }
 

@@ -1,5 +1,5 @@
 // ADAPTADOR de métricas: tablero de la app → la MISMA forma que hoy entrega Monday (BoardItem[]),
-// para pasarla por el mismo projProcess que usan Control Tower, Players, Portafolio, EVM y los
+// para pasarla por el mismo projProcess que usan Control Tower, Players, Prioridades, EVM y los
 // reportes. Así las métricas no se reescriben: un proyecto mide igual esté en Monday o en la app.
 //
 // Se lee por ROL, nunca por el título que el usuario le puso a la columna: cada rol se emite con el

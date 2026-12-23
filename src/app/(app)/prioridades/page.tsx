@@ -4,7 +4,7 @@
 // MISMO diseño que el HTML de la PMO (piezas en components/prioridades/Tablero.tsx, estilos en tablero.module.css).
 // Las prioridades son los objetivos del tablero Estrategia con ese «Año»; lo que tiene ligado cada una (proyectos, PML e
 // iniciativas) lo arma el servidor (features/tableros/dominio/prioridades.ts). Lo calculado sale de los mismos datos que el
-// Portafolio y el Status Card (lib/prioridades.ts), así que los números coinciden con esas páginas. Lo que está en On Hold
+// Control Tower y el Status Card (lib/prioridades.ts), así que los números coinciden con esas pantallas. Lo que está en On Hold
 // no cuenta (`data` ya viene sin eso). Resumen, metas, riesgos y acuerdos todavía no tienen dónde guardarse: se muestran
 // vacíos en su lugar del diseño hasta los pasos 3 y 4.
 
@@ -41,7 +41,7 @@ function Prioridades({ data, enPausa }: { data: DashboardData; enPausa: EnOnHold
   const [elegida, setElegida] = useState<string | null>(null);
   const [hoy] = useState(today);
 
-  // Salud y fase de cada Proyecto/PML: lo mismo que el Portafolio (y, por ende, el Control Tower).
+  // Salud y fase de cada Proyecto/PML: lo mismo que el Control Tower.
   const elementos = useMemo(() => {
     const { boardHealthMap } = buildBoardMaps(data.proj, data.projBoards, data.projItemBaselines);
     return elementosPortafolio(data, boardHealthMap);

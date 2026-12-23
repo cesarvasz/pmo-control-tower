@@ -137,7 +137,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {allowed ? (
             <ErrorBoundary key={pathname}>
               {children}
-              {/* ?statusCard=<id>: la ventana del Status Card encima de la página (enlaces de Players, Portafolio, Prioridades y del bot). */}
+              {/* ?statusCard=<id>: la ventana del Status Card encima de la página (enlaces de Players, Prioridades y del bot). */}
               <Suspense fallback={null}><StatusCardDesdeUrl /></Suspense>
             </ErrorBoundary>
           ) : (

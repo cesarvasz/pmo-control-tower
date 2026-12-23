@@ -107,7 +107,11 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
 
   // Filtros: etapa (al entrar, solo Nuevas Iniciativas y Plan Futuro), buscar por nombre o IN-ID y elegir PM, Sponsor o CKU
   // por nombre (ver dominio/filtro-iniciativas).
-  const [filtro, setFiltro] = useState<FiltroIniciativas>(FILTRO_INICIATIVAS_POR_DEFECTO);
+  // /tableros?pestana=iniciativas&pm=<nombre> (la tarjeta del PM en Control Tower y la campanita) entra con ese PM elegido.
+  const [filtro, setFiltro] = useState<FiltroIniciativas>(() => {
+    const pm = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("pm") ?? "";
+    return pm ? { ...FILTRO_INICIATIVAS_POR_DEFECTO, pm } : FILTRO_INICIATIVAS_POR_DEFECTO;
+  });
   const personasDe = (e: Elemento, c?: Columna) => (c ? nombresDeCelda(valorDe(e, c), texto(e, c), ctx.nombrePersona) : []);
   const paraFiltro = new Map<string, IniParaFiltro>(todas.map((e) => [e.id, {
     nombre: e.nombre, iniId: texto(e, k.iniId), grupo: grupoDeEtapa(etapa(e)?.texto ?? ""),

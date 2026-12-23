@@ -1,7 +1,7 @@
 "use client";
 
 // Gráficas del análisis de tiempos ROI 008 (pestaña «Ducafast SV» de ROI).
-// Recharts, igual que /portafolio, con los colores del tema: cada tramo tiene su
+// Recharts, igual que el resto de la app, con los colores del tema: cada tramo tiene su
 // color fijo de .viz-etapas (T1 azul · T2 aqua · T3 naranja — la misma paleta
 // validada de los tramos de 003) y se usa igual en todas las gráficas.
 
