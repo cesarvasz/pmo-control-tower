@@ -1014,7 +1014,8 @@ tiene su botón «🤝 Backup»; al PM elegido le aparece y lo ve marcado para r
   ser el PM mismo ni elegir otro backup. API `/api/backups` (GET el mapa; PUT `{ tableroId | elementoId, backup }`).
 - Dónde: tarjetas de proyecto en /tableros, encabezado del tablero y columna «Backup» de la lista de Iniciativas
   (`ui/BackupPm.tsx`). A quien es backup, la tarjeta / fila le sale en azul (`var(--info)`) con «🤝 Eres backup de …».
-- No da lo que va fuera de Tableros por ser el PM (Status Card, /proyectos, avisos, métricas).
+- La **Status Card** del proyecto también la edita el backup (Alcance, responsable y motivo de cada atraso): `puedeEditarStatusCard`
+  usa la misma regla del tablero. No da lo demás que va fuera de Tableros por ser el PM (/proyectos, avisos, métricas).
 
 **Archivar de la lista.** Decisiones del usuario: solo un Admin; el tablero **sigue contando** en el dashboard y las métricas.
 - `tableros.oculto_at` (no es `archivado_at`, que lo saca de todo). Operación `tablero.ocultar { oculto }`, solo Admin, con historial.

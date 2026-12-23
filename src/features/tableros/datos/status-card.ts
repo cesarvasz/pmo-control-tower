@@ -1,6 +1,6 @@
 // SOLO SERVIDOR. Quién edita el Status Card de un proyecto (su Alcance y el responsable y motivo de cada atraso): quien puede
 // «Editar valores» en el tablero del proyecto, con la misma regla del tablero (dominio/permisos.ts): Admin, el PM del proyecto
-// (tableros_usuario) y un rol al que una regla le dé ese nivel. Verlo no pide nada más: lo abre quien llega a él desde su página.
+// (tableros_usuario), el backup del PM de ese proyecto (botón «🤝 Backup», 2026-12-23) y un rol al que una regla le dé ese nivel. Verlo no pide nada más: lo abre quien llega a él desde su página.
 
 import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";

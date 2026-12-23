@@ -4,7 +4,7 @@
 // abre desde el tablero del proyecto (botón «Status Card»), desde Players, Portafolio y Prioridades GG, y con ?statusCard=<id> en
 // cualquier página (el enlace del bot de Google Chat; ver StatusCardDesdeUrl). Reemplaza a la página /resumen-ejecutivo.
 // Alcance, responsable y motivo de cada atraso se editan aquí solo si quien la abre puede «Editar valores» en el tablero del
-// proyecto (Admin y su PM: /api/status-card/permiso); los demás la ven en solo lectura.
+// proyecto (Admin, su PM y el backup del PM: /api/status-card/permiso); los demás la ven en solo lectura.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
