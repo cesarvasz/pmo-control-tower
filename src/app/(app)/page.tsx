@@ -319,19 +319,19 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
             return (
               <div
                 className="flex flex-col justify-center rounded-xl border-2 p-3 text-center md:p-5"
-                style={{ background: "var(--bg-surface)", borderColor: "var(--ok)" }}
+                style={{ background: "var(--bg-surface)", borderColor: pct != null ? tono : "var(--border)" }}
                 title={`Ahorro real con Ducafast (ROI 003) + Ahorro $ de Clonación de Files. Meta a la fecha: meta anual ${fmtMoney(META_CONFIRMACION_ROI_ANUAL)} ÷ 12 × ${meses} ${meses === 1 ? "mes completo" : "meses completos"} = ${fmtMoney(meta)}`}
               >
                 <div className="mb-2 text-[0.7rem] font-bold uppercase tracking-wider text-[var(--text-secondary)] md:text-[0.82rem]">Confirmación (ROI)</div>
                 {confirmacionRoi != null ? (
-                  <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: "var(--ok)" }}>{fmtMoney(confirmacionRoi)}</div>
+                  <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: tono }}>{fmtMoney(confirmacionRoi)}</div>
                 ) : confirmacionRoiFallo ? (
                   <button onClick={reintentarConfirmacionRoi} className="text-[0.82rem] font-bold underline" style={{ color: "var(--bad)" }}
                     title="No se pudo leer ROI (Apps Script falla de forma intermitente). Clic para volver a intentar.">
                     No disponible · reintentar
                   </button>
                 ) : (
-                  <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: "var(--ok)" }} title="Leyendo ROI…">…</div>
+                  <div className="text-[1.35rem] font-extrabold leading-none md:text-[2rem]" style={{ color: tono }} title="Leyendo ROI…">…</div>
                 )}
                 {pct != null && (
                   <>
