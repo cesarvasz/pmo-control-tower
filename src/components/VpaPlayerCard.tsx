@@ -8,7 +8,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { canSeePage, pageByKey } from "@/lib/registry";
 import { colorIndicadorCku, kpiColorFor } from "@/lib/kpi";
 import { etiquetaMesLargo } from "@/lib/players";
@@ -32,6 +33,12 @@ export default function VpaPlayerCard() {
   const meses = useMemo(() => vpaMeses().reverse(), []);   // el más reciente primero
   const [mes, setMes] = useState<string>(meses[0]);
 
+  // En vivo: las notas que ponga un Admin se reflejan sin recargar.
+  useRecargaEnVivo<{ califs: VpaCalifs }>({
+    url: puede && califs ? "/api/vpa" : null,
+    cargar: () => pedirJson<{ califs: VpaCalifs }>("/api/vpa", "silenciosa"),
+    aplicar: (d) => setCalifs(d.califs),
+  });
   useEffect(() => {
     if (!puede) return;
     let vivo = true;

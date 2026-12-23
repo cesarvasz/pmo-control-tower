@@ -7,7 +7,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Modal from "@/components/Modal";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { fmtDateWithWeekday, today } from "@/lib/business";
 import { NOMBRES_BUENAS_NOTICIAS, listaDeSemanas, nombreVisibleHoy } from "@/lib/buenasNoticias";
 
@@ -26,6 +27,12 @@ export default function BuenasNoticias() {
       .then((d: { suplentes: Record<string, string> }) => setSuplentes(d.suplentes))
       .catch((e) => console.warn("Buenas noticias: no se pudieron cargar los suplentes:", e));
   }, []);
+  // En vivo: los suplentes que otro asigne se ven sin recargar.
+  useRecargaEnVivo<{ suplentes: Record<string, string> }>({
+    url: "/api/buenas-noticias",
+    cargar: () => pedirJson<{ suplentes: Record<string, string> }>("/api/buenas-noticias", "silenciosa"),
+    aplicar: (d) => setSuplentes(d.suplentes),
+  });
 
   const semanas = useMemo(() => listaDeSemanas(hoy, suplentes), [hoy, suplentes]);
   const visible = nombreVisibleHoy(hoy, suplentes);

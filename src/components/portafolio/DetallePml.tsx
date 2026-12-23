@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
 import { hasAction } from "@/lib/permissions";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { businessDays, fmtDate, fmtMoney, today } from "@/lib/business";
 import { HEALTH_CFG, healthStatusFromIndex, vemCfg } from "@/lib/health";
 import { REQ_ACTIVE_GRUPOS, REQ_GROUP_COLOR, REQ_PIPELINE } from "@/lib/req";
@@ -44,6 +45,16 @@ function benefitTypeBadge(bt: string) {
   return <span className="pill" style={{ fontSize: ".66rem", color, background: color + "22", whiteSpace: "nowrap" }}>{bt}</span>;
 }
 
+/** Las encuestas agrupadas por PML (reqId), para los badges de la tabla. */
+function porReq(lista: SurveyDoc[]): Map<string, SurveyDoc[]> {
+  const byReq = new Map<string, SurveyDoc[]>();
+  for (const s of lista) {
+    const arr = byReq.get(s.reqId);
+    if (arr) arr.push(s); else byReq.set(s.reqId, [s]);
+  }
+  return byReq;
+}
+
 export default function DetallePml({ pmInicial }: { pmInicial?: string }) {
   // `data` ya no trae los PML en On Hold (no cuentan en ninguna métrica); `enPausa` sí los
   // trae, para listarlos aparte y poder reactivarlos.
@@ -68,17 +79,17 @@ export default function DetallePml({ pmInicial }: { pmInicial?: string }) {
     try {
       const res = await authedFetch("/api/surveys");
       if (!res.ok) return;
-      const list = (await res.json()) as SurveyDoc[];
-      const byReq = new Map<string, SurveyDoc[]>();
-      for (const s of list) {
-        const arr = byReq.get(s.reqId);
-        if (arr) arr.push(s); else byReq.set(s.reqId, [s]);
-      }
-      setSurveys(byReq);
+      setSurveys(porReq((await res.json()) as SurveyDoc[]));
     } catch { /* silencioso: los badges simplemente no aparecen */ }
   }, []);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial de encuestas (sistema externo)
   useEffect(() => { loadSurveys(); }, [loadSurveys]);
+  // En vivo: las encuestas que otro envía o contestan se reflejan en los badges sin recargar.
+  useRecargaEnVivo<SurveyDoc[]>({
+    url: "/api/surveys",
+    cargar: () => pedirJson<SurveyDoc[]>("/api/surveys", "silenciosa"),
+    aplicar: (lista) => setSurveys(porReq(lista)),
+  });
 
   const reqData = data?.req ?? [];
 

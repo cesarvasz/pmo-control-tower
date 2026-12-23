@@ -10,7 +10,8 @@
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import Modal from "@/components/Modal";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { enlaceEncuestaCku, type CkuSurveyDoc } from "@/lib/surveyCku";
 
 interface Ctx {
@@ -34,6 +35,12 @@ export function CkuEncuestasProvider({ children }: { children: ReactNode }) {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (sistema externo)
   useEffect(() => { cargar(); }, [cargar]);
+  // En vivo: si otro crea o elimina la encuesta de un entregable, el botón lo refleja sin recargar.
+  useRecargaEnVivo<CkuSurveyDoc[]>({
+    url: "/api/surveys-cku",
+    cargar: () => pedirJson<CkuSurveyDoc[]>("/api/surveys-cku", "silenciosa"),
+    aplicar: setLista,
+  });
 
   const ctx = useMemo<Ctx>(() => ({
     de: (cku, itemId) => lista.find((s) => s.cku === cku && s.entregableId === itemId),

@@ -150,8 +150,31 @@ export const leerActividad = (): EstadoActividad => estado;
 /** El aviso que toca mostrar ahora (lo recalcula el almacén; null = nada que decir). */
 export const leerAviso = (): Aviso | null => aviso;
 
+// Para los avisos en vivo (lib/enVivo.ts): una pantalla no se recarga en medio de un guardado de esta pestaña, y descarta
+// lo que leyó si empezó uno mientras leía (lo leído podría no traer ese cambio y lo borraría de la pantalla).
+let guardadosIniciados = 0;
+
+/** Cuántos guardados han empezado en esta pestaña desde que se abrió. */
+export const leerGuardadosIniciados = (): number => guardadosIniciados;
+
+/** Llama `f` una vez, cuando no quede ningún guardado en curso (si ya no hay, enseguida pero no en la misma llamada).
+ *  Devuelve con qué cancelarlo. */
+export function alTerminarGuardados(f: () => void): () => void {
+  let hecho = false;
+  const revisar = () => {
+    if (hecho || estado.guardado > 0) return;
+    hecho = true;
+    quitar();
+    f();
+  };
+  const quitar = suscribirActividad(revisar);
+  if (estado.guardado === 0) queueMicrotask(revisar);
+  return () => { hecho = true; quitar(); };
+}
+
 /** Marca que empezó algo. Devuelve con qué terminarlo (una sola vez): sin argumento = bien; con un mensaje = falló. */
 export function empezarActividad(tipo: TipoActividad): (fallo?: string | null) => void {
+  if (tipo === "guardado") guardadosIniciados += 1;
   emitir(alEmpezar(estado, tipo, Date.now()));
   let terminada = false;
   return (fallo = null) => {

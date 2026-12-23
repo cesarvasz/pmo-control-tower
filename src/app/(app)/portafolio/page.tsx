@@ -15,8 +15,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { useData } from "@/context/DataContext";
-import { authedFetch } from "@/lib/api";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { fmtDate, fmtMoney, isoWeekNumber, today } from "@/lib/business";
 import { RESPONSIBLE_COLOR } from "@/lib/delay";
 import { EVM_WEIGHTS, FUENTE_EVM_LABEL, FUENTES_EVM, HEALTH_CFG, healthStatusFromIndex, vemCfg, weightedEvm, type HealthStatus } from "@/lib/health";
@@ -89,6 +90,7 @@ function PortafolioConVistas() {
 
 function ResumenPortafolio() {
   const { data, dataTodo, enPausa, loading, error } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   if (loading && !data) return <Loader />;
   if (error) return <ErrorBox msg={error} />;
   if (!data || !dataTodo) return null;
@@ -268,6 +270,12 @@ function useSnapshots(): WeeklySnapshotDoc[] {
       .catch(() => {});
     return () => { vivo = false; };
   }, []);
+  // En vivo: el corte del lunes (cron) aparece sin recargar.
+  useRecargaEnVivo<WeeklySnapshotDoc[]>({
+    url: "/api/weekly-snapshots",
+    cargar: () => pedirJson<WeeklySnapshotDoc[]>("/api/weekly-snapshots", "silenciosa"),
+    aplicar: setSnaps,
+  });
   return snaps;
 }
 

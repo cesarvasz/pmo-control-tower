@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmtMoney, fmtMoneyShort, fmtDateWithWeekday, today, parseYMD, businessDays } from "@/lib/business";
-import { authedFetch } from "@/lib/api";
-import { useData } from "@/context/DataContext";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
 import { calcIniPMHealth, countPlanFuturoDue, iniSaludDelPM } from "@/lib/ini";
 import type { BoardHealthData } from "@/lib/proj";
@@ -53,6 +54,7 @@ const INI_HEALTH_CFG = HEALTH_CFG;
 
 export default function ControlTowerPage() {
   const { data, enPausa, loading, error } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   if (loading && !data) return <Loader />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -117,6 +119,12 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
       .then((d: { dates: string[] }) => setPreprodDates(d.dates))
       .catch((err) => console.warn("Fechas de restauración Pre-producción: no se pudo cargar:", err));
   }, []);
+  // En vivo: las fechas que otro cambie en el popup se ven sin recargar.
+  useRecargaEnVivo<{ dates: string[] }>({
+    url: preprodDates ? "/api/preprod-restore-dates" : null,
+    cargar: () => pedirJson<{ dates: string[] }>("/api/preprod-restore-dates", "silenciosa"),
+    aplicar: (d) => setPreprodDates(d.dates),
+  });
   const nextPreprodDate = useMemo(() => {
     if (!preprodDates) return null;
     const todayMs = today().getTime();

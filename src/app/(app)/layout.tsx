@@ -12,6 +12,7 @@ import Sidebar from "@/components/Sidebar";
 import Topbar from "@/components/Topbar";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AvisoAlSalir, BarraProgreso } from "@/components/Actividad";
+import { ConexionEnVivo } from "@/components/EnVivo";
 import InstalarApp from "@/components/InstalarApp";
 import StatusCardDesdeUrl from "@/components/StatusCardDesdeUrl";
 import { Loader } from "@/components/ui";
@@ -115,6 +116,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <div className="flex">
       <BarraProgreso />
       <AvisoAlSalir />
+      {/* Avisos en vivo: lo que otros usuarios cambien aparece solo en las pantallas abiertas (components/EnVivo.tsx). */}
+      {me && <ConexionEnVivo />}
       <div className="print:hidden">
         <Sidebar
           mobileOpen={mobileSidebarOpen}

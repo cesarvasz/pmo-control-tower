@@ -16,11 +16,13 @@ import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
 const claseInput = "w-full rounded border px-2 py-1 text-[0.82rem] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]";
 const estiloInput = { borderColor: "var(--border)", background: "var(--bg-base)" };
 
-/** Editor de una línea que guarda al salir o con Enter, y cancela con Escape. */
+/** Editor de una línea que guarda al salir o con Enter, y cancela con Escape. Salir sin haber cambiado nada no guarda: si
+ *  mientras estaba abierto otro usuario cambió la celda (llega en vivo), no se le pisa con lo que había antes. */
 function EnLinea({ inicial, tipo, onGuardar, onCancelar }: {
   inicial: string; tipo: "text" | "number"; onGuardar(s: string): void; onCancelar(): void;
 }) {
   const [borrador, setBorrador] = useState(inicial);
+  const [alAbrir] = useState(inicial);
   const tecla = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") e.currentTarget.blur();
     if (e.key === "Escape") onCancelar();
@@ -28,7 +30,7 @@ function EnLinea({ inicial, tipo, onGuardar, onCancelar }: {
   return (
     <input
       autoFocus type={tipo} value={borrador} step="any"
-      onChange={(e) => setBorrador(e.target.value)} onBlur={() => onGuardar(borrador)} onKeyDown={tecla}
+      onChange={(e) => setBorrador(e.target.value)} onBlur={() => (borrador === alAbrir ? onCancelar() : onGuardar(borrador))} onKeyDown={tecla}
       className={claseInput} style={estiloInput}
     />
   );
@@ -37,15 +39,22 @@ function EnLinea({ inicial, tipo, onGuardar, onCancelar }: {
 export function CeldaTexto({ valor, config, editable, onCambiar }: PropsCelda<string, ConfigTexto>) {
   const [editando, setEditando] = useState(false);
   const [ancla, setAncla] = useState<DOMRect | null>(null);
+  /** El texto que tenía al abrir el editor de varias líneas: sin cambios, salir no guarda (ver EnLinea). */
+  const [alAbrir, setAlAbrir] = useState<string>("");
   if (config.multilinea) {
     return (
       <>
-        <BotonCelda editable={editable} onClick={(e) => setAncla(anclaDe(e))} title={valor ?? undefined}>{valor || vacio}</BotonCelda>
+        <BotonCelda editable={editable} onClick={(e) => { setAncla(anclaDe(e)); setAlAbrir(valor ?? ""); }} title={valor ?? undefined}>{valor || vacio}</BotonCelda>
         {ancla && (
           <Popover ancla={ancla} onCerrar={() => setAncla(null)} ancho={320}>
             <textarea
-              autoFocus defaultValue={valor ?? ""} rows={5} className={claseInput} style={estiloInput}
-              onBlur={(e) => { const s = e.target.value.trim() || null; setAncla(null); if (s !== valor) onCambiar(s); }}
+              autoFocus defaultValue={alAbrir} rows={5} className={claseInput} style={estiloInput}
+              onBlur={(e) => {
+                const texto = e.target.value;
+                setAncla(null);
+                const s = texto.trim() || null;
+                if (texto !== alAbrir && s !== valor) onCambiar(s);
+              }}
             />
           </Popover>
         )}

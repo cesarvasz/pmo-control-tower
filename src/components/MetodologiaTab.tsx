@@ -33,6 +33,11 @@ function NotaInput({ persona, mes, califs }: { persona: string; mes: string; cal
   const actual = guardada ?? METODOLOGIA_NOTA_DEFECTO;
   const [draft, setDraft] = useState<string>(String(actual));
   const [saving, setSaving] = useState(false);
+  const [prev, setPrev] = useState(actual);
+  if (actual !== prev) { // realinea si cambió por fuera (Actualizar / otro usuario, en vivo): así salir del campo no la pisa
+    setPrev(actual);
+    setDraft(String(actual));
+  }
 
   const save = async () => {
     const trimmed = draft.trim();

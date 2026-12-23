@@ -9,10 +9,14 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMe } from "@/context/PermissionsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, type ActividadPeticion } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
+import { escucharCambios, escucharReconexion } from "@/lib/enVivo";
+import { TABLAS_DASHBOARD } from "@/lib/enVivoTablas";
 import { esCuentaEnEspera, esRolSponsor } from "@/lib/permissions";
 import { projProcess } from "@/lib/proj";
 import { buildDashboardData } from "@/lib/dashboardData";
@@ -77,7 +81,27 @@ interface DataContextValue {
   quitarEncuestaCku: (token: string) => void;
   /** Marca (local) una respuesta de una encuesta NPS de CKU como invalidada o la devuelve a las métricas. */
   marcarRespuestaCku: (token: string, email: string, invalidated: boolean) => void;
+  /** Una pantalla que muestra el dashboard está abierta (ver useDashboardEnVivo). Devuelve con qué quitarla. */
+  registrarVista: () => () => void;
 }
+
+/** Lee el dashboard y lo arma. `conCopia`: acepta la copia del servidor (al abrir la app); si no, lo último (?fresco=1). */
+async function leerDashboard(conCopia: boolean, actividad?: ActividadPeticion): Promise<DashboardData> {
+  // authedFetch adjunta el token de la sesión y avisa de la carga (barra de progreso de arriba), salvo la silenciosa.
+  const res = await authedFetch(conCopia ? "/api/dashboard" : "/api/dashboard?fresco=1", { actividad });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `HTTP ${res.status}`);
+  }
+  const raw = (await res.json()) as DashboardRaw;
+  // Procesamiento en cliente (zona horaria del usuario) — misma función que usa el cron del histórico semanal server-side
+  // (dashboardData.ts).
+  return buildDashboardData(raw);
+}
+
+// En vivo: leer el dashboard cuesta 3–4 s en el servidor y ~4 MB, así que los avisos se juntan más que en las demás
+// pantallas y hay menos recargas por minuto.
+const EN_VIVO_DASHBOARD = { esperaMs: 2_000, esperaMaxMs: 8_000, maxPorMinuto: 4 } as const;
 
 const DataContext = createContext<DataContextValue | undefined>(undefined);
 
@@ -85,8 +109,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { me } = useMe();
   // Estado COMPLETO: todas las mutaciones optimistas y los refrescos trabajan sobre él.
-  const [fullData, setData] = useState<DashboardData | null>(null);
+  const [fullData, setFullData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(false);
+  // Orden entre lecturas: cada lectura completa toma un turno al empezar y solo se pone si es más nueva que la última puesta
+  // (una vieja que llegue tarde no pisa a otra más nueva). `versionLocal` sube con cada cambio local (las actualizaciones
+  // optimistas, el refresco de un board): una recarga en vivo que empezó antes ya no se pone (traería lo de antes) y se repite.
+  const turno = useRef(0);
+  const puesto = useRef(0);
+  const versionLocal = useRef(0);
+  const setData = useCallback((cambio: SetStateAction<DashboardData | null>) => {
+    versionLocal.current += 1;
+    setFullData(cambio);
+  }, []);
 
   // Rol "Sponsor": solo ve lo ligado a su nombre, que se saca de su correo (Directorio RH).
   const alcance = useMemo<DataContextValue["alcance"]>(
@@ -106,23 +140,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const fetchedOnce = useRef(false);
 
+  // Avisos en vivo de tablas del dashboard (de esta pestaña o de otras) y hasta cuál ya está al día lo que se ve: con
+  // `avisos > alDiaHasta` el dashboard quedó pendiente (llegaron avisos sin ninguna pantalla suya abierta) y se recarga al
+  // abrir una. Ver useDashboardEnVivo.
+  const avisos = useRef(0);
+  const alDiaHasta = useRef(0);
+
   // Al abrir la app se acepta la copia del servidor (de hasta 15 min, que se renueva sola; ver fetchDashboardRaw): carga al
   // instante. Todo lo demás — «Actualizar», la recarga tras guardar algo — pide ?fresco=1 y ve lo último.
   const cargar = useCallback(async (conCopia: boolean) => {
+    const t = ++turno.current;
+    const avisosAntes = avisos.current;
     setLoading(true);
     setError(null);
     try {
-      // authedFetch adjunta el token de la sesión y avisa de la carga (barra de progreso de arriba).
-      const res = await authedFetch(conCopia ? "/api/dashboard" : "/api/dashboard?fresco=1");
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || `HTTP ${res.status}`);
+      const datos = await leerDashboard(conCopia);
+      if (t > puesto.current) {
+        puesto.current = t;
+        setFullData(datos);
+        if (!conCopia) alDiaHasta.current = Math.max(alDiaHasta.current, avisosAntes);
       }
-      const raw = (await res.json()) as DashboardRaw;
-
-      // Procesamiento en cliente (zona horaria del usuario) — misma función
-      // que usa el cron del histórico semanal server-side (dashboardData.ts).
-      setData(buildDashboardData(raw));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al cargar datos");
     } finally {
@@ -141,6 +178,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // scoreboard y el Resumen Ejecutivo se recalculan solos al re-renderizar.
   const refreshBoard = useCallback(async (boardId: string) => {
     setRefreshingBoards((s) => new Set(s).add(boardId));
+    const turnoAlEmpezar = turno.current;
     try {
       const res = await authedFetch(`/api/dashboard/board/${boardId}`);
       if (!res.ok) {
@@ -150,6 +188,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const body = (await res.json()) as BoardRefreshResponse;
       const items = projProcess(body.projRaw.name, body.projRaw.id, body.projRaw.items_page.items);
 
+      // Si mientras tanto se puso una lectura completa que empezó después, ya trae este board más nuevo.
+      if (puesto.current > turnoAlEmpezar) return;
       setData((prev) => {
         if (!prev) return prev;
         return {
@@ -162,7 +202,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     } finally {
       setRefreshingBoards((s) => { const n = new Set(s); n.delete(boardId); return n; });
     }
-  }, []);
+  }, [setData]);
 
   // Actualización optimista del responsable (atraso o reproceso); evita un refetch completo.
   const setAttribution = useCallback((kind: AttributionKind, itemId: string, responsible: DelayResponsible | null) => {
@@ -177,7 +217,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       else delete map[itemId];
       return { ...prev, [field]: map };
     });
-  }, []);
+  }, [setData]);
 
   // Actualización optimista de la nota de Metodología VALOR de una fase (y,
   // opcionalmente, su explicación); evita un refetch completo. Sin `comentario`
@@ -190,7 +230,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       else map[phaseKey] = { score, at: new Date().toISOString(), comentario: comentario ?? map[phaseKey]?.comentario };
       return { ...prev, metodologiaCalifs: map };
     });
-  }, []);
+  }, [setData]);
 
   // Actualización optimista del detalle de un atraso (tabla Atrasos); evita un refetch completo.
   const setAtrasoDetalle = useCallback((itemId: string, patch: { reparto?: AtrasoReparto[]; motivo?: string }) => {
@@ -204,7 +244,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       else map[itemId] = { reparto, motivo, at: new Date().toISOString() }; // suelta `responsable` legacy
       return { ...prev, atrasoDetalles: map };
     });
-  }, []);
+  }, [setData]);
 
   // Actualización optimista del Alcance de un proyecto (Status Card); evita un refetch completo.
   const setBoardAlcance = useCallback((boardId: string, alcance: string) => {
@@ -215,7 +255,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       else map[boardId] = { alcance, at: new Date().toISOString() };
       return { ...prev, boardAlcance: map };
     });
-  }, []);
+  }, [setData]);
 
   // Actualización optimista de On Hold; evita un refetch completo. Todas las métricas se
   // recalculan solas porque `data` se vuelve a derivar de `fullData`.
@@ -224,34 +264,35 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (!prev) return prev;
       return { ...prev, onHold: conOnHold(prev.onHold, tipo, id, activo, { by, at: new Date().toISOString(), motivo }) };
     });
-  }, []);
+  }, [setData]);
 
   const setMotivoOnHold = useCallback((tipo: OnHoldTipo, id: string, motivo: string) => {
     setData((prev) => (prev ? { ...prev, onHold: conMotivoOnHold(prev.onHold, tipo, id, motivo) } : prev));
-  }, []);
+  }, [setData]);
 
   // Actualización optimista de la Clase de un Proyecto o PML; evita un refetch completo.
   const setClase = useCallback((id: string, clase: ClaseAsignable, by = "") => {
     setData((prev) => (prev ? { ...prev, clases: { ...prev.clases, [id]: { clase, by, at: new Date().toISOString() } } } : prev));
-  }, []);
+  }, [setData]);
 
   const setClaseIni = useCallback((iniId: string, clase: ClaseAsignable) => {
     setData((prev) => (prev ? { ...prev, ini: prev.ini.map((i) => (i.id === iniId ? { ...i, clase, status: `PM "${clase}"` } : i)) } : prev));
-  }, []);
+  }, [setData]);
 
   // Encuestas NPS de CKU (/encuestas): eliminar una o invalidar una respuesta solo toca sus NpsRecord; evita el refetch
   // completo (que tapa la pantalla con el loader mientras vuelve a leer Monday).
   const quitarEncuestaCku = useCallback((token: string) => {
     setData((prev) => (prev ? { ...prev, npsRecords: sinEncuestaCku(prev.npsRecords, token) } : prev));
-  }, []);
+  }, [setData]);
   const marcarRespuestaCku = useCallback((token: string, email: string, invalidated: boolean) => {
     setData((prev) => (prev ? { ...prev, npsRecords: conRespuestaCkuInvalidada(prev.npsRecords, token, email, invalidated) } : prev));
-  }, []);
+  }, [setData]);
 
   // Carga inicial una sola vez, en cuanto hay sesión: arranca JUNTO con /api/me en vez de esperarlo (ahorra una vuelta
   // completa al servidor al entrar). Si al llegar el perfil resulta que la cuenta no puede ver datos (en espera o con
   // contraseña temporal pendiente), no se pide; si ya se había pedido, el layout muestra su pantalla y el 403 no se ve.
-  // Los datos NO se refrescan solos: solo al entrar/recargar la página o con el botón "Actualizar" del Topbar.
+  // Después se mantienen al día solos mientras haya abierta una pantalla que los muestre (ver abajo, «En vivo»); también con
+  // el botón "Actualizar" del Topbar.
   const puedeCargar = !!user && !(me && (esCuentaEnEspera(me) || me.mustChangePassword));
   useEffect(() => {
     if (puedeCargar && !fetchedOnce.current) {
@@ -262,18 +303,70 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (!user) {
       fetchedOnce.current = false;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- limpieza al cambiar el estado de sesión (sistema externo)
-      setData(null);
+      setFullData(null);
     }
   }, [user, puedeCargar, cargar]);
+
+  // ── En vivo ──────────────────────────────────────────────────────────────
+  // Cuando otro usuario cambia algo que entra al dashboard (un tablero, una atribución, On Hold, una encuesta…), la base avisa
+  // (lib/enVivo.ts) y se vuelve a leer en silencio, sin el «Cargando…» ni la pantalla atenuada. Solo mientras haya abierta una
+  // pantalla que lo muestre (useDashboardEnVivo): con ninguna, el aviso solo lo deja pendiente y se lee al abrir una. Los
+  // cambios de esta misma pestaña no recargan lo que se ve (la pantalla que los hizo ya los puso), pero sí lo dejan pendiente.
+  const [vistas, setVistas] = useState(0);
+  const registrarVista = useCallback(() => {
+    setVistas((n) => n + 1);
+    let quitada = false;
+    return () => {
+      if (quitada) return;
+      quitada = true;
+      setVistas((n) => n - 1);
+    };
+  }, []);
+  const enVista = vistas > 0 && puedeCargar && !!fullData;
+
+  useEffect(() => {
+    if (!puedeCargar) return;
+    const dejarCambios = escucharCambios((c) => { if (TABLAS_DASHBOARD.has(c.tabla)) avisos.current += 1; });
+    const dejarReconexion = escucharReconexion(() => { avisos.current += 1; }); // pudieron perderse avisos
+    return () => { dejarCambios(); dejarReconexion(); };
+  }, [puedeCargar]);
+
+  const { avisar } = useRecargaEnVivo<{ t: number; version: number; avisosAntes: number; datos: DashboardData }>({
+    url: enVista ? "/api/dashboard" : null,
+    cargar: async () => {
+      const t = ++turno.current;
+      const version = versionLocal.current;
+      const avisosAntes = avisos.current;
+      return { t, version, avisosAntes, datos: await leerDashboard(false, "silenciosa") };
+    },
+    aplicar: ({ t, version, avisosAntes, datos }) => {
+      // Un cambio local mientras se leía: lo leído podría no traerlo y lo borraría de la pantalla. Se vuelve a leer.
+      if (version !== versionLocal.current) return false;
+      // Ya se puso una lectura que empezó después (p. ej. «Actualizar»): trae esto y más.
+      if (t <= puesto.current) return;
+      puesto.current = t;
+      setFullData(datos);
+      setError(null);
+      alDiaHasta.current = Math.max(alDiaHasta.current, avisosAntes);
+    },
+    ...EN_VIVO_DASHBOARD,
+  });
+
+  // Se abrió una pantalla del dashboard y quedó pendiente (avisos que llegaron sin ninguna abierta): a ponerse al día.
+  useEffect(() => {
+    if (enVista && avisos.current > alDiaHasta.current) avisar();
+  }, [enVista, avisar]);
 
   // Un solo objeto mientras nada cambie: si el proveedor se vuelve a pintar por otra razón (p. ej. se renovó el perfil), las
   // pantallas que leen useData() no se recalculan de gusto.
   const valor = useMemo<DataContextValue>(() => ({
     data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setAttribution,
     setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku,
+    registrarVista,
   }), [
     data, dataTodo, dataCompleto, enPausa, alcance, loading, error, refresh, refreshBoard, refreshingBoards, setAttribution,
     setMetodologiaCalif, setAtrasoDetalle, setBoardAlcance, setOnHold, setMotivoOnHold, setClase, setClaseIni, quitarEncuestaCku, marcarRespuestaCku,
+    registrarVista,
   ]);
 
   return <DataContext.Provider value={valor}>{children}</DataContext.Provider>;
@@ -283,4 +376,11 @@ export function useData(): DataContextValue {
   const ctx = useContext(DataContext);
   if (!ctx) throw new Error("useData debe usarse dentro de <DataProvider>");
   return ctx;
+}
+
+/** Lo llama cada pantalla que muestra el dashboard (Control Tower, Players, Portafolio…): mientras haya una abierta, el
+ *  dashboard se mantiene al día con los avisos en vivo. Las demás pantallas no lo recargan (leerlo cuesta 3–4 s). */
+export function useDashboardEnVivo(): void {
+  const { registrarVista } = useData();
+  useEffect(() => registrarVista(), [registrarVista]);
 }

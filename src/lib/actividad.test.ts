@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  alEmpezar, alTerminar, avisoDe, conActividad, DURACION_ERROR_MS, DURACION_OK_MS, empezarActividad, ESTADO_INICIAL, hayActividad,
-  leerActividad, leerAviso, proximoCambio, RETARDO_CARGA_MS, suscribirActividad,
+  alEmpezar, alTerminar, alTerminarGuardados, avisoDe, conActividad, DURACION_ERROR_MS, DURACION_OK_MS, empezarActividad, ESTADO_INICIAL,
+  hayActividad, leerActividad, leerAviso, leerGuardadosIniciados, proximoCambio, RETARDO_CARGA_MS, suscribirActividad,
 } from "./actividad";
 
 describe("actividad · estado", () => {
@@ -97,5 +97,41 @@ describe("actividad · almacén", () => {
     expect(leerAviso()?.tono).toBe("guardado");
     await expect(conActividad("guardado", async () => 7)).resolves.toBe(7);
     expect(leerActividad().ultimoGuardado).toMatchObject({ ok: true });
+  });
+});
+
+describe("actividad · guardados para los avisos en vivo", () => {
+  it("cuenta los guardados que empiezan (las cargas no)", () => {
+    const antes = leerGuardadosIniciados();
+    const t1 = empezarActividad("guardado");
+    const t2 = empezarActividad("carga");
+    expect(leerGuardadosIniciados()).toBe(antes + 1);
+    t1();
+    t2();
+  });
+
+  it("alTerminarGuardados avisa una sola vez, cuando ya no queda ninguno en curso", () => {
+    const terminarA = empezarActividad("guardado");
+    const terminarB = empezarActividad("guardado");
+    let llamadas = 0;
+    alTerminarGuardados(() => { llamadas++; });
+    terminarA();
+    expect(llamadas).toBe(0);
+    terminarB();
+    expect(llamadas).toBe(1);
+    empezarActividad("guardado")();
+    expect(llamadas).toBe(1);
+  });
+
+  it("sin guardados en curso avisa enseguida (no en la misma llamada); cancelado, no avisa", async () => {
+    let llamadas = 0;
+    alTerminarGuardados(() => { llamadas++; });
+    expect(llamadas).toBe(0);
+    await Promise.resolve();
+    expect(llamadas).toBe(1);
+    const cancelar = alTerminarGuardados(() => { llamadas++; });
+    cancelar();
+    await Promise.resolve();
+    expect(llamadas).toBe(1);
   });
 });

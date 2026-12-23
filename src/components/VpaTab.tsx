@@ -9,7 +9,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, type ActividadPeticion } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { hasAction } from "@/lib/permissions";
 import { etiquetaMesCorta } from "@/lib/metodologia";
 import {
@@ -23,8 +24,8 @@ const colorLogro = (logro: number) => (logro >= 0.9 ? "var(--ok)" : logro >= 0.7
 /** 85 → «85», 85.5 → «85.5», 85.25 → «85.3». */
 const num1 = (n: number) => String(Math.round(n * 10) / 10);
 
-async function pedirCalifs(): Promise<VpaCalifs> {
-  const res = await authedFetch("/api/vpa");
+async function pedirCalifs(actividad?: ActividadPeticion): Promise<VpaCalifs> {
+  const res = await authedFetch("/api/vpa", { actividad });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
   return ((await res.json()) as { califs: VpaCalifs }).califs;
 }
@@ -33,6 +34,11 @@ async function pedirCalifs(): Promise<VpaCalifs> {
 function NotaInput({ nota, etiqueta, onGuardar }: { nota: number | undefined; etiqueta: string; onGuardar: (n: number | null) => void }) {
   const texto = nota == null ? "" : String(nota);
   const [draft, setDraft] = useState(texto);
+  const [prev, setPrev] = useState(texto);
+  if (texto !== prev) { // realinea si cambió por fuera (otro Admin, en vivo): así salir del campo no la pisa
+    setPrev(texto);
+    setDraft(texto);
+  }
 
   const confirmar = () => {
     const t = draft.trim();
@@ -76,6 +82,12 @@ export default function VpaTab() {
       .catch((err) => { if (vivo) setError(err instanceof Error ? err.message : "No se pudo cargar la calificación del VPA"); });
     return () => { vivo = false; };
   }, []);
+  // En vivo: las notas que ponga otro Admin se ven sin recargar.
+  useRecargaEnVivo<VpaCalifs>({
+    url: califs ? "/api/vpa" : null,
+    cargar: () => pedirCalifs("silenciosa"),
+    aplicar: (c) => { setCalifs(c); setError(""); },
+  });
 
   const guardar = async (mes: string, indicador: string, nota: number | null) => {
     setFallo("");

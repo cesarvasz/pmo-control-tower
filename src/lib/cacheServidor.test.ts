@@ -28,7 +28,7 @@ describe("cacheServidor · conCache", () => {
     vi.restoreAllMocks();
   });
 
-  const opciones = (traer: () => Promise<string>, extra: { forzar?: boolean } = {}) =>
+  const opciones = (traer: () => Promise<string>, extra: { forzar?: boolean; unirseMs?: number } = {}) =>
     ({ clave: "prueba", frescoMs: 5 * MINUTO, vigenteMs: 30 * MINUTO, traer, ...extra });
 
   it("sin copia va a la fuente; con copia fresca ya no", async () => {
@@ -80,6 +80,34 @@ describe("cacheServidor · conCache", () => {
     const traer = vi.fn().mockResolvedValueOnce("v1").mockResolvedValueOnce("v2");
     await conCache(opciones(traer));
     expect(await conCache(opciones(traer, { forzar: true }))).toBe("v2");
+  });
+
+  it("forzar con unirseMs no se une a una lectura que empezó antes; al terminar, la vieja no pisa la copia de la nueva", async () => {
+    const soltar: ((v: string) => void)[] = [];
+    const traer = vi.fn(() => new Promise<string>((r) => { soltar.push(r); }));
+    const vieja = conCache(opciones(traer));
+    vi.setSystemTime(1_000);
+    // P. ej. la recarga tras guardar: la lectura que iba empezó antes del cambio y podría no traerlo.
+    const nueva = conCache(opciones(traer, { forzar: true, unirseMs: 0 }));
+    expect(traer).toHaveBeenCalledTimes(2);
+    soltar[1]("nueva");
+    expect(await nueva).toBe("nueva");
+    soltar[0]("vieja");
+    expect(await vieja).toBe("vieja");
+    vi.setSystemTime(2_000);
+    expect(await conCache(opciones(traer))).toBe("nueva");
+    expect(traer).toHaveBeenCalledTimes(2);
+  });
+
+  it("forzar se une a la lectura en camino si empezó hace menos de unirseMs", async () => {
+    let soltar: (v: string) => void = () => {};
+    const traer = vi.fn(() => new Promise<string>((r) => { soltar = r; }));
+    const a = conCache(opciones(traer));
+    vi.setSystemTime(500);
+    const b = conCache(opciones(traer, { forzar: true, unirseMs: 1_000 }));
+    soltar("v1");
+    expect(await Promise.all([a, b])).toEqual(["v1", "v1"]);
+    expect(traer).toHaveBeenCalledTimes(1);
   });
 });
 

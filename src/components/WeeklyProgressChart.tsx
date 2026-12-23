@@ -9,7 +9,8 @@
 
 import { useEffect, useState } from "react";
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { fmtMoney, isoWeekNumber, parseYMD } from "@/lib/business";
 import type { WeeklySnapshotDoc } from "@/types";
 
@@ -112,6 +113,12 @@ export default function WeeklyProgressChart() {
     })();
     return () => { cancelled = true; };
   }, []);
+  // En vivo: el corte del lunes (cron) aparece sin recargar.
+  useRecargaEnVivo<WeeklySnapshotDoc[]>({
+    url: snapshots ? "/api/weekly-snapshots" : null,
+    cargar: () => pedirJson<WeeklySnapshotDoc[]>("/api/weekly-snapshots", "silenciosa"),
+    aplicar: setSnapshots,
+  });
 
   if (error) return null; // sección opcional: si falla, no interrumpe el resto de Control Tower
   if (snapshots === null) return null; // cargando en silencio, sin spinner propio

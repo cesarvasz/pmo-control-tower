@@ -33,6 +33,8 @@ export interface OpcionesFuente {
   /** Solo el dashboard: sin SU copia (el botón «Actualizar», la recarga tras guardar algo), pero con las copias de los
    *  Apps Script, que tienen su propio ritmo. */
   sinCopia?: boolean;
+  /** Con `sinCopia`: a una lectura que ya va en camino solo se une si empezó hace a lo más esto (ms; ver conCache). */
+  unirseMs?: number;
 }
 
 /** Web App de Google (Apps Script) TAL CUAL: calendario + hoja, sin las reuniones de la app ni caché. Lo usa la importación del histórico.
@@ -116,7 +118,7 @@ const COPIA_DASHBOARD = { clave: "dashboard-raw", frescoMs: MINUTO, vigenteMs: 1
 /** Single Fetch con la copia de arriba. `fresco` (el cron del histórico semanal): todo de la fuente, sin ninguna copia. */
 export async function fetchDashboardRaw(opciones: OpcionesFuente = {}): Promise<DashboardRaw> {
   if (opciones.fresco) return fetchDashboardRawUncached(opciones);
-  return conCache({ ...COPIA_DASHBOARD, forzar: opciones.sinCopia, traer: () => fetchDashboardRawUncached() });
+  return conCache({ ...COPIA_DASHBOARD, forzar: opciones.sinCopia, unirseMs: opciones.unirseMs, traer: () => fetchDashboardRawUncached() });
 }
 
 /** Lo que el route handler llena desde Supabase (bases, atribuciones, On Hold…). */

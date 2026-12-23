@@ -5,7 +5,7 @@
 // Proyectos vinculados a él (ver buildCkuScope).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useData } from "@/context/DataContext";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
 import { authedFetch } from "@/lib/api";
 import { calcPmMetrics, confirmacionRoiPorCku, entregablesDelCku, type ConfirmacionRoiPm } from "@/lib/dashboard";
@@ -28,6 +28,7 @@ export default function PlayersPage() {
   // Todo el portafolio, también para un Sponsor: aquí ve a todos los CKUs con sus métricas completas
   // (y su Beneficio vía ROI), no solo lo ligado a su nombre.
   const { dataCompleto: data, loading, error } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   if (loading && !data) return <Loader />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;

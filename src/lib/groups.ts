@@ -23,6 +23,15 @@ export function invalidateGroupsCache(): void {
   groupsCache = null;
 }
 
+/** GET con ?fresco=1 (la recarga por un aviso en vivo, ver components/EnVivo.tsx): olvida el caché en memoria de grupos y
+ *  roles. En Vercel cada instancia tiene el suyo (hasta 60 s): sin esto, otra instancia respondería con lo de antes del cambio.
+ *  Llámala después de verificar la sesión, para que nadie sin sesión pueda vaciar el caché. */
+export function sinCacheSiFresco(request: Request): void {
+  if (new URL(request.url).searchParams.get("fresco") !== "1") return;
+  invalidateGroupsCache();
+  invalidateRolesCache();
+}
+
 function rowToGroup(r: Tables<"menu_groups">): Group {
   return {
     id: r.id,

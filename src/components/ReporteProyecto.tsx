@@ -5,7 +5,7 @@
 // (refreshBoard) para no mostrar lo que había antes de un cambio hecho en el tablero.
 
 import { useEffect } from "react";
-import { useData } from "@/context/DataContext";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { datosReporteProyecto } from "@/lib/reporteProyecto";
 import ProjectReportModal from "@/components/ProjectReportModal";
 import Modal from "@/components/Modal";
@@ -13,6 +13,7 @@ import { Loader } from "@/components/ui";
 
 export default function ReporteProyecto({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const { dataTodo, refreshBoard, refreshingBoards } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   useEffect(() => { refreshBoard(boardId).catch(() => {}); }, [boardId, refreshBoard]);
 
   const datos = dataTodo ? datosReporteProyecto(dataTodo, boardId) : null;

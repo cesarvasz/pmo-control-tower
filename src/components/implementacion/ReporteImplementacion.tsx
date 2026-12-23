@@ -19,7 +19,8 @@ import { useEffect, useMemo, useState } from "react";
 import { FilterReset, SectionHeader } from "@/components/ui";
 import MultiSelect, { type MSOption } from "@/components/MultiSelect";
 import { useMe } from "@/context/PermissionsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { hasAction } from "@/lib/permissions";
 import TimelineImplementacion from "@/components/implementacion/TimelineImplementacion";
 import TablaClienteMes from "@/components/implementacion/TablaClienteMes";
@@ -92,6 +93,12 @@ export default function ReporteImplementacion({ rows }: { rows: ImplementacionRo
     })();
     return () => { vivo = false; };
   }, []);
+  // En vivo: las metas que otro cambie se ven sin recargar.
+  useRecargaEnVivo<MetasImplementacionDoc>({
+    url: "/api/roi/implementacion/metas",
+    cargar: () => pedirJson<MetasImplementacionDoc>("/api/roi/implementacion/metas", "silenciosa"),
+    aplicar: (doc) => { setMetas(doc.metas); setObjetivos(doc.objetivos); setErrorMetas(""); },
+  });
 
   const metasPorCliente = useMemo(() => indexarMetas(metas, objetivos), [metas, objetivos]);
 

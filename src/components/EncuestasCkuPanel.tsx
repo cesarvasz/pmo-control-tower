@@ -4,7 +4,8 @@
 // las gestiona; un CKU ve solo las suyas (el servidor lo garantiza). El NPS de cada una sale de sus respuestas válidas.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { useData } from "@/context/DataContext";
 import { calcNpsFromRecords, npsCfg } from "@/lib/nps";
 import { enlaceEncuestaCku, type CkuSurveyDoc } from "@/lib/surveyCku";
@@ -45,6 +46,12 @@ export default function EncuestasCkuPanel({ puedeGestionar, esAdmin }: {
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (sistema externo)
   useEffect(() => { load(); }, [load]);
+  // En vivo: una respuesta que llega o una encuesta que otro envía o elimina se ve sin recargar.
+  useRecargaEnVivo<CkuSurveyDoc[]>({
+    url: surveys ? "/api/surveys-cku" : null,
+    cargar: () => pedirJson<CkuSurveyDoc[]>("/api/surveys-cku", "silenciosa"),
+    aplicar: (lista) => { setSurveys(lista); setError(null); },
+  });
 
   // Las respuestas de CKU del dashboard, por encuesta (token): para el NPS de cada una.
   const recordsPorToken = useMemo(() => {

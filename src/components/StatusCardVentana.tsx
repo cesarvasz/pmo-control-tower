@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { useData } from "@/context/DataContext";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { authedFetch } from "@/lib/api";
 import { splitBoardName } from "@/lib/proj";
 import { GRID } from "@/lib/reportTheme";
@@ -41,6 +41,7 @@ const botonCls = "rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold tex
 
 export default function StatusCardVentana({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const { data, refreshBoard, refreshingBoards } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   const [now] = useState(() => Date.now());
   const [errorActualizar, setErrorActualizar] = useState(false);
   const editar = usePuedeEditar(boardId);

@@ -11,7 +11,15 @@ import {
 } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { authedFetch } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { AppUser } from "@/lib/permissions";
+
+/** Lo mismo que /api/me, sin el caché de roles del servidor (?fresco=1) y sin avisar de la carga: la recarga en vivo. */
+async function leerMeFresco(): Promise<AppUser> {
+  const res = await authedFetch("/api/me?fresco=1", { actividad: "silenciosa" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as AppUser;
+}
 
 interface PermissionsContextValue {
   me: AppUser | null;
@@ -57,6 +65,15 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       setMe(null);
     }
   }, [user, refreshMe]);
+
+  // En vivo: si un Admin cambia el rol de este usuario, los permisos de su rol o los grupos del menú, el menú y lo que puede
+  // hacer se ponen al día solos (también si el cambio lo hizo él mismo, en /roles o /usuarios). Sin cambios, ni re-render.
+  useRecargaEnVivo<AppUser>({
+    url: me ? "/api/me" : null,
+    cargar: leerMeFresco,
+    aplicar: (nuevo) => setMe((antes) => (antes && JSON.stringify(antes) === JSON.stringify(nuevo) ? antes : nuevo)),
+    propios: true,
+  });
 
   return (
     <PermissionsContext.Provider value={{ me, loading, error, refreshMe }}>

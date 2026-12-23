@@ -4,7 +4,9 @@
 // anon/authenticated). Nunca importar desde un componente "use client".
 
 import { createClient, type PostgrestError, type SupabaseClient, type SupabaseClientOptions } from "@supabase/supabase-js";
+import { headers } from "next/headers";
 import WebSocket from "ws";
+import { FORMATO_ORIGEN } from "@/lib/enVivoTablas";
 
 type RealtimeTransport = NonNullable<SupabaseClientOptions<"public">["realtime"]>["transport"];
 import type { Database } from "@/types/supabase";
@@ -12,6 +14,36 @@ import type { Database } from "@/types/supabase";
 export type Db = SupabaseClient<Database>;
 
 let cached: Db | null = null;
+
+/** La pestaña que pidió el cambio: la cabecera x-pmo-origen que manda authedFetch (lib/origenPestana.ts). null fuera de
+ *  una petición de Next (cron por dentro, scripts: headers() lanza) o si no vino. */
+async function origenDeLaPeticion(): Promise<string | null> {
+  try {
+    const origen = (await headers()).get("x-pmo-origen");
+    return origen && FORMATO_ORIGEN.test(origen) ? origen : null;
+  } catch {
+    return null;
+  }
+}
+
+const urlDe = (input: RequestInfo | URL) =>
+  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+/**
+ * fetch del cliente: a las ESCRITURAS de PostgREST (y las funciones, que van por POST) les pasa x-pmo-origen. PostgREST
+ * la deja en `request.headers` y el trigger de avisos en vivo la copia en el aviso
+ * (supabase/migrations/20261222170000_avisos_en_vivo.sql), para que la pestaña que hizo el cambio no se recargue por él.
+ * Las lecturas no avisan nada: van tal cual (y así una página del servidor que solo lee no toca headers()).
+ */
+const fetchConOrigen: typeof fetch = async (input, init) => {
+  const metodo = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+  if (metodo === "GET" || metodo === "HEAD" || !urlDe(input).includes("/rest/v1/")) return fetch(input, init);
+  const origen = await origenDeLaPeticion();
+  if (!origen) return fetch(input, init);
+  const cabeceras = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  cabeceras.set("x-pmo-origen", origen);
+  return fetch(input, { ...init, headers: cabeceras });
+};
 
 export function getSupabaseAdmin(): Db {
   if (cached) return cached;
@@ -22,8 +54,10 @@ export function getSupabaseAdmin(): Db {
   }
   cached = createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch: fetchConOrigen },
     // supabase-js arma el cliente de Realtime al crearse y en Node 20 (sin WebSocket nativo)
-    // lanza error. No usamos Realtime, pero se le da `ws` como transporte para que arranque.
+    // lanza error. El servidor no usa Realtime (los avisos en vivo los escucha el navegador, lib/enVivo.ts),
+    // pero se le da `ws` como transporte para que arranque.
     // Se puede quitar cuando todo (local, CI, Docker, Vercel) esté en Node ≥ 22.
     realtime: { transport: WebSocket as unknown as NonNullable<RealtimeTransport> },
   });

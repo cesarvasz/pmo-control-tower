@@ -14,7 +14,7 @@
 // (reutiliza ResponsibleSelect — misma atribución que REQ/Proyectos).
 
 import { Fragment, useMemo, useState } from "react";
-import { useData } from "@/context/DataContext";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
 import { fmtDate } from "@/lib/business";
 import { buildEntregaRows, buildReprocesoRows, calidadProjectStatus, type FechasEntregable, type ReprocesoCascade, type CalidadProjectStatus, type PendingCalidadItem } from "@/lib/dashboard";
@@ -37,6 +37,7 @@ export default function CalidadCumplimientoPage() {
   // `data` no trae lo que está en On Hold (no cuenta en ninguna métrica): las tres pestañas de
   // medición lo usan. La pestaña «Clasificación» necesita verlo todo para poder pausar y reactivar.
   const { data, dataTodo, loading, error } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   const { me } = useMe();
   const [tab, setTab] = useState<"entrega" | "reproceso" | "metodologia" | "vpa" | "clasificacion">("entrega");
 

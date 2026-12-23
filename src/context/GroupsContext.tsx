@@ -11,7 +11,15 @@ import {
 } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { authedFetch } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { Group } from "@/lib/permissions";
+
+/** Lo mismo que /api/groups, sin el caché del servidor (?fresco=1) y sin avisar de la carga: la recarga en vivo. */
+async function leerGruposFresco(): Promise<Group[]> {
+  const res = await authedFetch("/api/groups?fresco=1", { actividad: "silenciosa" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as Group[];
+}
 
 interface GroupsContextValue {
   groups: Group[];
@@ -57,6 +65,14 @@ export function GroupsProvider({ children }: { children: ReactNode }) {
       setGroups([]);
     }
   }, [user, refreshGroups]);
+
+  // En vivo: los grupos del menú que cambie un Admin (también desde esta pestaña) se ven solos. Sin cambios, ni re-render.
+  useRecargaEnVivo<Group[]>({
+    url: user ? "/api/groups" : null,
+    cargar: leerGruposFresco,
+    aplicar: (nuevos) => setGroups((antes) => (JSON.stringify(antes) === JSON.stringify(nuevos) ? antes : nuevos)),
+    propios: true,
+  });
 
   return (
     <GroupsContext.Provider value={{ groups, loading, error, refreshGroups }}>

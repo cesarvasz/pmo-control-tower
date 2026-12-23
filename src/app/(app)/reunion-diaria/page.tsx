@@ -15,8 +15,9 @@
 // Toda la lógica está en lib/reunionDiaria.ts; lo que se escribe se guarda vía /api/reunion-diaria.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useData } from "@/context/DataContext";
-import { authedFetch } from "@/lib/api";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
+import { authedFetch, type ActividadPeticion } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { fmtDateWithWeekday, mondayOfWeek, parseYMD, today, ymd } from "@/lib/business";
 import { asignacionDeSemana, BACKUPS_REUNION_DIARIA } from "@/lib/buenasNoticias";
 import {
@@ -47,6 +48,7 @@ const ESPERA_GUARDAR_MS = 800;
 
 export default function ReunionDiariaPage() {
   const { data, loading, error, refresh } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   // Mientras el dashboard carga (en frío tarda varios segundos), se adelanta lo que no depende de él.
   const esperandoDatos = loading && !data;
   useEffect(() => { if (esperandoDatos) adelantarCarga(); }, [esperandoDatos]);
@@ -56,11 +58,18 @@ export default function ReunionDiariaPage() {
   return <ReunionDiaria data={data} refresh={refresh} cargandoDatos={loading} />;
 }
 
-async function pedirDia(f: string): Promise<EstadoServidor> {
-  const res = await authedFetch(`/api/reunion-diaria?fecha=${f}`);
+async function pedirDia(f: string, actividad?: ActividadPeticion): Promise<EstadoServidor> {
+  const res = await authedFetch(`/api/reunion-diaria?fecha=${f}`, { actividad });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((j as { error?: string }).error || `HTTP ${res.status}`);
   return j as EstadoServidor;
+}
+
+/** Los suplentes de la rotación de Buenas noticias (por semana). */
+async function pedirSuplentes(actividad?: ActividadPeticion): Promise<Record<string, string>> {
+  const res = await authedFetch("/api/buenas-noticias", { actividad });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return ((await res.json()) as { suplentes: Record<string, string> }).suplentes;
 }
 
 async function pedirRoiValor(): Promise<number> {
@@ -159,11 +168,9 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
   //    semana, si lo hay) o el backup de ese día ──
   const [suplentes, setSuplentes] = useState<Record<string, string>>({});
   useEffect(() => {
-    authedFetch("/api/buenas-noticias")
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((d: { suplentes: Record<string, string> }) => setSuplentes(d.suplentes))
-      .catch(() => {});
+    pedirSuplentes().then(setSuplentes).catch(() => {});
   }, []);
+  useRecargaEnVivo<Record<string, string>>({ url: "/api/buenas-noticias", cargar: () => pedirSuplentes("silenciosa"), aplicar: setSuplentes });
   const titular = asignacionDeSemana(mondayOfWeek(hoy), suplentes).asignado;
   const backups = useMemo(() => srv?.backups ?? {}, [srv]);
   const informaHoy = quienInforma(titular, backups[hoyStr] ?? "");
@@ -239,6 +246,13 @@ function ReunionDiaria({ data, refresh, cargandoDatos }: { data: DashboardData; 
     const t = setTimeout(() => guardarBn(bn), ESPERA_GUARDAR_MS);
     return () => clearTimeout(t);
   }, [bn, bnGuardado, editable, guardarBn]);
+  // En vivo: lo que otros agreguen o cambien en la reunión (filas, planes de acción, Buenas noticias, el cierre) se ve sin
+  // recargar. Un borrador de Buenas noticias que todavía no se guardó no se pisa. Ver components/EnVivo.tsx.
+  useRecargaEnVivo<EstadoServidor>({
+    url: srv ? `/api/reunion-diaria?fecha=${fecha}` : null,
+    cargar: () => pedirDia(fecha, "silenciosa"),
+    aplicar: (e) => { aplicar(e, bn !== bnGuardado); setCargaErr(""); },
+  });
 
   // Backup de «Quien lo informa» para un día ("" = lo quita: informa el titular de la semana).
   const guardarBackup = (dia: string, nombre: string) => void conAviso(async () => {

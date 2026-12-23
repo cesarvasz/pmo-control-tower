@@ -9,7 +9,7 @@
 // vacíos en su lugar del diseño hasta los pasos 3 y 4.
 
 import { useMemo, useState } from "react";
-import { useData } from "@/context/DataContext";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { today } from "@/lib/business";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio, type ElementoPortafolio } from "@/lib/portafolio";
@@ -28,6 +28,7 @@ import type { EnOnHold } from "@/lib/onHold";
 
 export default function PrioridadesPage() {
   const { data, enPausa, loading, error } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   if (loading && !data) return <Loader />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;

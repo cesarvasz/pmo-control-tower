@@ -159,11 +159,14 @@ function Burbuja({ mensajes }: { mensajes: number }) {
   );
 }
 
+const tableroLigadosDe = (d: Datos) => Object.keys(d.ligados);
+
 /** `pagina`: un tablero como página propia del menú, sin la barra de Tableros (volver, nombre, categoría…):
  *  Iniciativas (Gestión de Iniciativas) muestra solo la lista y el pop-up; Estrategia, sus vistas normales. */
 export default function TableroVista({ id, onVolver = () => {}, pagina = false }: { id: string; onVolver?(): void; pagina?: boolean }) {
   const url = `/api/tableros/tableros/${id}`;
-  const { data, error, recargar, setData } = useCarga<Datos>(url);
+  // En vivo: también le tocan los cambios de los tableros ligados (sus fórmulas y espejos los muestran).
+  const { data, error, recargar, setData } = useCarga<Datos>(url, { relacionados: tableroLigadosDe });
   const [fallo, setFallo] = useState<string | null>(null);
   const [editorCol, setEditorCol] = useState<{ columna: Columna | null; nivel: Nivel } | null>(null);
   const [panel, setPanel] = useState<string | null>(null);

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useGroups } from "@/context/GroupsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { Permissions, Role } from "@/lib/permissions";
 import { ACTIONS, canSeePage, PAGES, resolvePermissions, withCatalog, type PageDef } from "@/lib/registry";
 import Modal from "@/components/Modal";
@@ -48,6 +49,12 @@ export default function RolesPage() {
   useEffect(() => {
     (async () => { await load(); })();
   }, [load]);
+  // En vivo: los roles que otro Admin cree, cambie o borre se ven sin recargar (el que se está editando no se toca).
+  useRecargaEnVivo<Role[]>({
+    url: loading ? null : "/api/roles",
+    cargar: () => pedirJson<Role[]>("/api/roles?fresco=1", "silenciosa"),
+    aplicar: (lista) => { setRoles(lista); setError(null); },
+  });
 
   const openNew = () => { setFormError(null); setDraft(emptyDraft()); };
   const openEdit = (r: Role) => {

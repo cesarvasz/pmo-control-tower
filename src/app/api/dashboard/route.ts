@@ -116,9 +116,12 @@ export async function GET(request: Request) {
   try {
     let tFuentes = 0, tApp = 0;
     const desde = performance.now();
+    const fresco = new URL(request.url).searchParams.get("fresco") === "1";
     const [data, [reqBaselines, projBaselines, npsRecords, delayAttributions, reprocesoAttributions, ckuDelayAttributions, ckuReprocesoAttributions, metodologiaCalifs, atrasoDetalles, boardAlcance, onHold, clases]] = await Promise.all([
-      // ?fresco=1 («Actualizar», la recarga tras guardar): sin la copia del dashboard (ver fetchDashboardRaw).
-      fetchDashboardRaw({ sinCopia: new URL(request.url).searchParams.get("fresco") === "1" }).finally(() => { tFuentes = performance.now() - desde; }),
+      // ?fresco=1 («Actualizar», la recarga tras guardar, la recarga en vivo): sin la copia del dashboard (ver fetchDashboardRaw)
+      // y sin unirse a una lectura que ya iba en camino: pudo empezar antes de lo que se acaba de guardar y no traerlo.
+      fetchDashboardRaw({ sinCopia: fresco, unirseMs: fresco ? 0 : undefined })
+        .finally(() => { tFuentes = performance.now() - desde; }),
       Promise.all([
         getReqBaselines(),
         getProjItemBaselines(),

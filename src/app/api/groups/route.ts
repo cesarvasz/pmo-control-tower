@@ -4,7 +4,7 @@
 
 import { NextResponse } from "next/server";
 import { verifyRequest } from "@/lib/auth-server";
-import { createGroup, listGroups } from "@/lib/groups";
+import { createGroup, listGroups, sinCacheSiFresco } from "@/lib/groups";
 import { requireAction } from "@/lib/users";
 import { apiError } from "@/lib/api-errors";
 
@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     await verifyRequest(request.headers.get("authorization"));
+    sinCacheSiFresco(request); // ?fresco=1: la recarga por un aviso en vivo
     return NextResponse.json(await listGroups());
   } catch (err) {
     return apiError(err);

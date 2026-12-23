@@ -34,18 +34,29 @@ export interface OpcionesCache<T> {
   comprimir?: boolean;
   /** Ir a la fuente aunque la copia esté fresca (p. ej. el botón «Actualizar» de la página). */
   forzar?: boolean;
+  /** Con `forzar`: a una lectura de la fuente que ya va en camino solo se une si empezó hace a lo más esto (ms); si empezó
+   *  antes, pudo no ver un cambio que se guardó después y se pide otra. Sin valor = se une a cualquiera. Lo usa el dashboard:
+   *  tras guardar algo o al llegar un aviso en vivo, la lectura tiene que traer ese cambio. */
+  unirseMs?: number;
   traer: () => Promise<T>;
 }
 
 interface Copia {
   datos: unknown;
   at: number;
+  /** Cuándo empezó la lectura que la trajo (solo las de este proceso): de dos lecturas traslapadas gana la que empezó después. */
+  desde?: number;
+}
+
+interface EnVuelo {
+  p: Promise<unknown>;
+  desde: number;
 }
 
 // En globalThis: Next puede cargar este módulo por separado en cada ruta (y lo recarga en desarrollo); así todas las rutas del
 // mismo proceso comparten la copia y la petición en vuelo.
-const compartido = globalThis as typeof globalThis & { __cacheServidor?: { memoria: Map<string, Copia>; enVuelo: Map<string, Promise<unknown>> } };
-const { memoria, enVuelo } = (compartido.__cacheServidor ??= { memoria: new Map(), enVuelo: new Map() });
+const compartido = globalThis as typeof globalThis & { __cacheServidor2?: { memoria: Map<string, Copia>; enVuelo: Map<string, EnVuelo> } };
+const { memoria, enVuelo } = (compartido.__cacheServidor2 ??= { memoria: new Map(), enVuelo: new Map() });
 
 /** Corre `tarea` después de responder (en Vercel, la función sigue viva hasta que termine). Fuera de una petición
  *  (scripts, pruebas) se corre al momento sin esperarla. Nunca lanza. */
@@ -87,24 +98,30 @@ async function guardarPersistida(clave: string, copia: Copia, comprimir = false)
   if (error) console.warn(`[cache ${clave}] no se pudo guardar la copia:`, error.message);
 }
 
-/** Va a la fuente (una sola vez a la vez por clave) y deja la copia en memoria y, si se pide, en Supabase. */
-function renovar<T>(o: OpcionesCache<T>): Promise<T> {
+/** Va a la fuente (una sola vez a la vez por clave, salvo que la que va en camino haya empezado hace más de `unirseMs`) y
+ *  deja la copia en memoria y, si se pide, en Supabase. */
+function renovar<T>(o: OpcionesCache<T>, unirseMs = Infinity): Promise<T> {
   const ya = enVuelo.get(o.clave);
-  if (ya) return ya as Promise<T>;
-  const p = (async () => {
+  if (ya && Date.now() - ya.desde <= unirseMs) return ya.p as Promise<T>;
+  const vuelo = { desde: Date.now() } as EnVuelo;
+  enVuelo.set(o.clave, vuelo); // antes de llamar a traer: si lanzara al momento, el finally ya la encuentra
+  vuelo.p = (async () => {
     try {
       const datos = await o.traer();
-      const copia = { datos, at: Date.now() };
-      memoria.set(o.clave, copia);
-      if (o.persistir && o.comprimir) enSegundoPlano(() => guardarPersistida(o.clave, copia, true), `cache ${o.clave}`);
-      else if (o.persistir) await guardarPersistida(o.clave, copia);
+      const copia: Copia = { datos, at: Date.now(), desde: vuelo.desde };
+      // Dos lecturas traslapadas (una forzada no quiso unirse a la que iba): la que empezó antes no pisa a la otra.
+      const actual = memoria.get(o.clave);
+      if (!actual || (actual.desde ?? -Infinity) <= vuelo.desde) {
+        memoria.set(o.clave, copia);
+        if (o.persistir && o.comprimir) enSegundoPlano(() => guardarPersistida(o.clave, copia, true), `cache ${o.clave}`);
+        else if (o.persistir) await guardarPersistida(o.clave, copia);
+      }
       return datos;
     } finally {
-      enVuelo.delete(o.clave);
+      if (enVuelo.get(o.clave) === vuelo) enVuelo.delete(o.clave);
     }
   })();
-  enVuelo.set(o.clave, p);
-  return p;
+  return vuelo.p as Promise<T>;
 }
 
 export async function conCache<T>(o: OpcionesCache<T>): Promise<T> {
@@ -120,7 +137,7 @@ export async function conCache<T>(o: OpcionesCache<T>): Promise<T> {
     return copia.datos as T;
   }
   try {
-    return await renovar(o);
+    return await renovar(o, o.forzar ? o.unirseMs : undefined);
   } catch (e) {
     if (!copia) throw e;
     console.warn(`[cache ${o.clave}] la fuente falló; se sirve la copia de hace ${Math.round((Date.now() - copia.at) / MINUTO)} min:`,

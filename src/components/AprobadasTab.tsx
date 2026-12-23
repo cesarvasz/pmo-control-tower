@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, type ActividadPeticion } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { ClaseAsignable } from "@/lib/claseProyecto";
 import { filasAprobadas, pasaFiltroAprobadas, type FilaAprobada, type FiltroAprobadas } from "@/lib/aprobadas";
 import { hasAction } from "@/lib/permissions";
@@ -30,6 +31,15 @@ const SIN_FILTROS: Record<Dimension, string[]> = { pm: [], cku: [], sponsor: [] 
 interface PlantillaConClase { id: string; nombre: string; clase: ClaseAsignable }
 /** El proyecto que la app creó para una iniciativa al clasificarla. */
 interface ProyectoIni { id: string; codigo: string; nombre: string }
+interface PlantillasYProyectos { plantillas: PlantillaConClase[]; proyectos: Record<string, ProyectoIni> }
+
+/** Las plantillas con Clase y los proyectos ya creados desde una iniciativa (GET /api/iniciativas/clase). */
+async function leerPlantillasYProyectos(actividad?: ActividadPeticion): Promise<PlantillasYProyectos> {
+  const r = await authedFetch("/api/iniciativas/clase", { actividad });
+  const j = (await r.json().catch(() => ({}))) as Partial<PlantillasYProyectos> & { error?: string };
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return { plantillas: j.plantillas ?? [], proyectos: j.proyectos ?? {} };
+}
 
 const sinDato = <span className="text-[var(--text-disabled)]">—</span>;
 
@@ -60,15 +70,17 @@ export default function AprobadasTab({ ini }: { ini: IniItem[] }) {
   useEffect(() => {
     if (!puedeClase) return;
     let vivo = true;
-    authedFetch("/api/iniciativas/clase")
-      .then(async (r) => {
-        const j = (await r.json().catch(() => ({}))) as { plantillas?: PlantillaConClase[]; proyectos?: Record<string, ProyectoIni>; error?: string };
-        if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-        if (vivo) { setPlantillas(j.plantillas ?? []); setProyectos(j.proyectos ?? {}); }
-      })
+    leerPlantillasYProyectos()
+      .then((d) => { if (vivo) { setPlantillas(d.plantillas); setProyectos(d.proyectos); } })
       .catch((e) => { if (vivo) { setPlantillas([]); setError(`No se pudieron cargar las plantillas: ${e instanceof Error ? e.message : "error"}`); } });
     return () => { vivo = false; };
   }, [puedeClase]);
+  // En vivo: si otro Admin crea el proyecto de una iniciativa (o cambia una plantilla), se ve aquí sin recargar.
+  useRecargaEnVivo<PlantillasYProyectos>({
+    url: puedeClase ? "/api/iniciativas/clase" : null,
+    cargar: () => leerPlantillasYProyectos("silenciosa"),
+    aplicar: (d) => { setPlantillas(d.plantillas); setProyectos(d.proyectos); },
+  });
 
   const filas = useMemo(() => filasAprobadas(ini).filter((f) => !revisadas.has(f.id)), [ini, revisadas]);
 

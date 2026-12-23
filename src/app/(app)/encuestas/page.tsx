@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, type ActividadPeticion } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import { useMe } from "@/context/PermissionsContext";
-import { useData } from "@/context/DataContext";
+import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { esRolCku, hasAction } from "@/lib/permissions";
 import type { SurveyDoc } from "@/lib/survey";
 import { listPMs } from "@/lib/players";
@@ -14,6 +15,15 @@ import NpsCommentsReport from "@/components/NpsCommentsReport";
 import NpsDimensionsChart from "@/components/NpsDimensionsChart";
 import EncuestasPorEnviar from "@/components/EncuestasPorEnviar";
 import { EmptyRow, ErrorBox, Loader, SectionHeader, StatCard } from "@/components/ui";
+
+/** Las encuestas NPS de PM, de la más nueva a la más vieja. */
+async function leerEncuestas(actividad?: ActividadPeticion): Promise<SurveyDoc[]> {
+  const res = await authedFetch("/api/surveys", { actividad });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+  const list = (await res.json()) as SurveyDoc[];
+  list.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+  return list;
+}
 
 export default function EncuestasPage() {
   const [surveys, setSurveys] = useState<SurveyDoc[] | null>(null);
@@ -30,6 +40,7 @@ export default function EncuestasPage() {
   const isAdmin = hasAction(me?.permissions, "manage_roles");
   const esCku = esRolCku(me?.roleName);
   const { data } = useData();
+  useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   const allPMs = data ? listPMs(data.ini, data.req) : [];
   const npsFiltered = data ? calcNpsFromRecords(data.npsRecords, pmFilter || undefined) : null;
   const npsColor = npsCfg(npsFiltered?.nps ?? null)?.color ?? "var(--card-value-total)";
@@ -37,11 +48,7 @@ export default function EncuestasPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await authedFetch("/api/surveys");
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-      const list = (await res.json()) as SurveyDoc[];
-      list.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
-      setSurveys(list);
+      setSurveys(await leerEncuestas());
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al cargar encuestas");
     }
@@ -50,6 +57,12 @@ export default function EncuestasPage() {
   // A un CKU no se le cargan las encuestas de PM: solo ve las suyas (ver EncuestasCkuPanel).
   // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial (sistema externo)
   useEffect(() => { if (me && (!esCku || isAdmin)) load(); }, [load, me, esCku, isAdmin]);
+  // En vivo: una respuesta que llega o una encuesta que otro envía, cancela o invalida se ve sin recargar.
+  useRecargaEnVivo<SurveyDoc[]>({
+    url: surveys && (!esCku || isAdmin) ? "/api/surveys" : null,
+    cargar: () => leerEncuestas("silenciosa"),
+    aplicar: (list) => { setSurveys(list); setError(null); },
+  });
 
   const patch = async (token: string, body: { invalidated?: boolean; reopen?: boolean }) => {
     setBusyToken(token);

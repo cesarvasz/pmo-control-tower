@@ -12,6 +12,7 @@ import { instalacionActual } from "@/components/InstalarApp";
 import { APK_URL } from "@/lib/instalarApp";
 import { CambiarPasswordForm } from "@/components/CuentaPantallas";
 import { IndicadorActividad } from "@/components/Actividad";
+import { IndicadorEnVivo } from "@/components/EnVivo";
 
 const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   "/": { title: "Control Tower", subtitle: "Resumen de portafolios PMO" },
@@ -105,6 +106,8 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
       <div className="flex flex-shrink-0 items-center gap-2 text-[0.8rem] text-[var(--text-muted)] md:gap-3">
         {/* «Guardando… → ✓ Guardado / ✕ No se guardó» y «Cargando…» de toda la app (lib/actividad.ts). */}
         <IndicadorActividad />
+        {/* Punto «En vivo»: si los cambios de otros usuarios están llegando solos (components/EnVivo.tsx). */}
+        <IndicadorEnVivo />
         {lastUpdate && (
           <span className="hidden text-[var(--text-muted)] md:inline">{lastUpdate}</span>
         )}

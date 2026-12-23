@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
 import { useGroups } from "@/context/GroupsContext";
-import { authedFetch } from "@/lib/api";
+import { authedFetch, pedirJson } from "@/lib/api";
+import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { AppUser, Role } from "@/lib/permissions";
 import { ACTIONS, canSeePage, PAGES, resolvePermissions } from "@/lib/registry";
 import { ErrorBox, Loader, SectionHeader } from "@/components/ui";
@@ -37,6 +38,25 @@ export default function UsuariosPage() {
       }
     })();
   }, []);
+  // En vivo: cuentas nuevas en espera, roles que otro Admin asigna, roles que cambian… se ven sin recargar. Las filas con
+  // cambios sin guardar (rol o página principal elegidos aquí) se quedan como están.
+  useRecargaEnVivo<{ usuarios: AppUser[]; roles: Role[] }>({
+    url: loading ? null : "/api/users",
+    cargar: async () => {
+      const [usuarios, listaRoles] = await Promise.all([
+        pedirJson<AppUser[]>("/api/users?fresco=1", "silenciosa"),
+        pedirJson<Role[]>("/api/roles?fresco=1", "silenciosa"),
+      ]);
+      return { usuarios, roles: listaRoles };
+    },
+    aplicar: ({ usuarios, roles: listaRoles }) => {
+      setUsers((actuales) => {
+        const locales = new Map(actuales.map((u) => [u.uid, u]));
+        return usuarios.map((u) => (dirty.has(u.uid) ? locales.get(u.uid) ?? u : u));
+      });
+      setRoles(listaRoles);
+    },
+  });
 
   const rolesById = useMemo(() => new Map(roles.map((r) => [r.id, r])), [roles]);
   // Las cuentas en espera (sin rol) van primero: son las que el Admin tiene que atender.
