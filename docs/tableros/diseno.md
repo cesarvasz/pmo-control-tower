@@ -1002,6 +1002,20 @@ fuera él (lo cubre en vacaciones o ausencias). No cambia quién es el PM ni a q
 - Se elige en Gestión de Iniciativas (botón «🤝 Backup: …» arriba a la derecha; muestra también «Cubres a: …»). Un PM elige solo los
   suyos; un Admin, los de cualquier PM. Candidatos: personas ligadas a un usuario con el rol «PM». API `/api/iniciativas/backups`.
 
+**Cambio 2026-12-23: el backup es por proyecto o por iniciativa, ya no general.** Pedido del usuario: cada proyecto y cada iniciativa
+tiene su botón «🤝 Backup»; al PM elegido le aparece y lo ve marcado para reconocerlo como backup.
+- Misma tabla `pm_backups` (sigue avisando en vivo), ahora con `tablero_id` (un proyecto) **o** `elemento_id` (una iniciativa) y
+  **un** backup por cada uno (índices únicos parciales). Se borró `pm_persona_id` y los backups generales que había. Migración
+  `20261223120000_backups_por_tablero_o_iniciativa.sql`.
+- `tableros_usuario` devuelve `backup_tableros` y `backup_elementos` (ya no `cubre_a`) → `UsuarioTableros.backupTableros` /
+  `backupElementos`. En un proyecto del que es backup tiene lo mismo que el PM (al menos «Editar valores», `porSerBackup`); en Iniciativas,
+  «solo lo mío» cuenta como suya la iniciativa de la que es backup.
+- Quién lo elige: el PM de eso (proyecto: `pmDe`; iniciativa: su responsable) o un Admin (`dominio/backups-pm.ts`). El backup no puede
+  ser el PM mismo ni elegir otro backup. API `/api/backups` (GET el mapa; PUT `{ tableroId | elementoId, backup }`).
+- Dónde: tarjetas de proyecto en /tableros, encabezado del tablero y columna «Backup» de la lista de Iniciativas
+  (`ui/BackupPm.tsx`). A quien es backup, la tarjeta / fila le sale en azul (`var(--info)`) con «🤝 Eres backup de …».
+- No da lo que va fuera de Tableros por ser el PM (Status Card, /proyectos, avisos, métricas).
+
 **Archivar de la lista.** Decisiones del usuario: solo un Admin; el tablero **sigue contando** en el dashboard y las métricas.
 - `tableros.oculto_at` (no es `archivado_at`, que lo saca de todo). Operación `tablero.ocultar { oculto }`, solo Admin, con historial.
 - /tableros: los archivados no salen; el botón «🗄 Archivados (N)» muestra solo esos. Un Admin archiva o desarchiva desde la tarjeta

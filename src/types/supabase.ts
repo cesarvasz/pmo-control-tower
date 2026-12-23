@@ -1103,19 +1103,25 @@ export type Database = {
           backup_persona_id: string
           creado_at: string
           creado_por: string | null
-          pm_persona_id: string
+          elemento_id: string | null
+          id: string
+          tablero_id: string | null
         }
         Insert: {
           backup_persona_id: string
           creado_at?: string
           creado_por?: string | null
-          pm_persona_id: string
+          elemento_id?: string | null
+          id?: string
+          tablero_id?: string | null
         }
         Update: {
           backup_persona_id?: string
           creado_at?: string
           creado_por?: string | null
-          pm_persona_id?: string
+          elemento_id?: string | null
+          id?: string
+          tablero_id?: string | null
         }
         Relationships: [
           {
@@ -1126,10 +1132,17 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "pm_backups_pm_persona_id_fkey"
-            columns: ["pm_persona_id"]
+            foreignKeyName: "pm_backups_elemento_id_fkey"
+            columns: ["elemento_id"]
             isOneToOne: false
-            referencedRelation: "personas"
+            referencedRelation: "elementos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pm_backups_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
             referencedColumns: ["id"]
           },
         ]
@@ -2059,7 +2072,8 @@ export type Database = {
           persona_id: string
           pm_de: string[]
           pm_filas: string[]
-          cubre_a: string[]
+          backup_tableros: string[]
+          backup_elementos: string[]
         }[]
       }
     }

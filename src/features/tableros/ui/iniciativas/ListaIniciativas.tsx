@@ -4,6 +4,8 @@
 // Proceso, Status (On Track / Off Track / Plan Futuro) y Próxima acción (la fecha de lo que sigue). Solo lectura: al dar clic en una fila se abre su pop-up (timeline, datos y bitácora).
 // Filtros (dominio/filtro-iniciativas): Etapa — al entrar solo «Nueva Iniciativa» y «Plan Futuro»; las demás, marcándolas —, buscar por nombre
 // o IN-ID, y PM / Sponsor / CKU por nombre. «Vista inicial» vuelve a ese filtro de entrada.
+// Columna «Backup» (2026-12-23): el PM de la iniciativa (o un Admin) le elige un PM de backup con el botón «🤝 Backup»; al backup su fila le
+// sale marcada en azul («🤝 Eres backup de …»).
 
 import type { PersonaCorta } from "../celdas";
 import { textoCelda, type Columna, type Elemento } from "../../dominio/tablero";
@@ -15,6 +17,8 @@ import { claseDeAprobacion } from "@/lib/ini";
 import { Fragment, useState } from "react";
 import { estiloControl } from "../comun";
 import MultiSelect from "@/components/MultiSelect";
+import { BotonBackup, COLOR_BACKUP, FONDO_BACKUP, MarcaBackup, quienAsigna, soyBackup, useBackups } from "../BackupPm";
+import { puedeAsignarBackupIniciativa } from "../../dominio/backups-pm";
 import {
   FILTRO_INICIATIVAS_POR_DEFECTO, GRUPO_APROBADAS, GRUPO_NUEVA, GRUPO_PLAN_FUTURO, GRUPO_REGRESADA, GRUPO_SIN_STATUS, difiereDelPorDefecto,
   grupoDeEtapa, hayFiltroIniciativas, nombresDeCelda, opcionesPersona, pasaFiltroIniciativas,
@@ -36,6 +40,8 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
   onEliminarVarias?(ids: string[]): Promise<void>;
 }) {
   const k = columnasNuevaIni(columnas);
+  const backups = useBackups();
+  const asigna = quienAsigna(backups.data);
   // Grupos colapsados (acordeón); todos abiertos al entrar
   const [cerrados, setCerrados] = useState<Set<string>>(new Set());
   /** Iniciativas marcadas con la casilla (solo si quien mira puede eliminar). */
@@ -202,7 +208,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
         </p>
       ) : (
       <div className="overflow-x-auto rounded-xl border" style={{ borderColor: "var(--border)" }}>
-        <table className="w-full min-w-[980px] border-collapse">
+        <table className="w-full min-w-[1100px] border-collapse">
           <thead style={{ background: "var(--bg-base)" }}>
             <tr>
               {conCasillas && (
@@ -217,6 +223,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
               <th className={`${th} w-[90px]`}>IN-ID</th>
               <th className={th}>Nombre</th>
               <th className={th}>PM</th>
+              <th className={`${th} w-[130px]`}>Backup</th>
               <th className={th}>Sponsor</th>
               <th className={th}>CKU</th>
               <th className={th}>Proceso</th>
@@ -233,7 +240,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
                   className="cursor-pointer select-none focus-visible:outline-none focus-visible:brightness-95"
                 >
                   <td
-                    colSpan={conCasillas ? 9 : 8} className="border-t px-3 py-3 text-[0.95rem] font-bold uppercase tracking-wide"
+                    colSpan={conCasillas ? 10 : 9} className="border-t px-3 py-3 text-[0.95rem] font-bold uppercase tracking-wide"
                     style={{
                       borderColor: "var(--border)", borderLeft: `4px solid ${colorGrupo(etapaTexto)}`,
                       background: `color-mix(in srgb, ${colorGrupo(etapaTexto)} 16%, var(--bg-base))`,
@@ -252,11 +259,15 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
                     {nombreGrupo(etapaTexto)} <span className="font-normal opacity-70">· {items.length}</span>
                   </td>
                 </tr>
-                {!cerrados.has(etapaTexto) && items.map((e) => (
+                {!cerrados.has(etapaTexto) && items.map((e) => {
+              const objetivo = { tipo: "elemento", id: e.id } as const;
+              const deBackup = soyBackup(backups.data, objetivo);
+              return (
               <tr
                 key={e.id} tabIndex={0} onClick={() => onAbrir(e.id)} onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onAbrir(e.id); } }}
                 className="cursor-pointer border-t hover:bg-[var(--bg-hover)] focus-visible:bg-[var(--bg-hover)] focus-visible:outline-none"
-                style={{ borderColor: "var(--border-subtle)" }} title="Ver la iniciativa (timeline, datos y bitácora)"
+                style={{ borderColor: "var(--border-subtle)", ...(deBackup ? { background: FONDO_BACKUP, boxShadow: `inset 4px 0 0 ${COLOR_BACKUP}` } : {}) }}
+                title={deBackup ? "Eres el backup del PM: la ves y la editas como el PM" : "Ver la iniciativa (timeline, datos y bitácora)"}
               >
                 {conCasillas && (
                   <td className="px-2 text-center" onClick={(ev) => ev.stopPropagation()}>
@@ -271,6 +282,7 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
                 <td className={`${td} whitespace-nowrap font-semibold tabular-nums text-[var(--text-secondary)]`}>{celda(texto(e, k.iniId))}</td>
                 <td className={`${td} min-w-[220px]`}>
                   {e.nombre || vacio}
+                  {deBackup && <span className="ml-2"><MarcaBackup pm={texto(e, k.pm)} /></span>}
                   {faltan(e).length > 0 && (
                     <span className="ml-2 inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1.5 py-px text-[0.66rem] font-semibold align-middle"
                       style={{ background: "color-mix(in srgb, var(--warn) 16%, transparent)", color: "color-mix(in srgb, var(--warn) 55%, var(--text-primary))" }}
@@ -280,13 +292,20 @@ export default function ListaIniciativas({ columnas, elementos, personas, valorD
                   )}
                 </td>
                 <td className={td}>{celda(texto(e, k.pm))}</td>
+                <td className={td}>
+                  <BotonBackup
+                    objetivo={objetivo} datos={backups.data} nombre={e.nombre} pmNombre={texto(e, k.pm)} excluir={e.responsables}
+                    puedeAsignar={puedeAsignarBackupIniciativa(asigna, e.responsables)} alGuardar={backups.recargar}
+                  />
+                </td>
                 <td className={td}>{celda(texto(e, k.sponsor))}</td>
                 <td className={td}>{celda(texto(e, k.cku))}</td>
                 <td className={td}>{celda(texto(e, k.proceso))}</td>
                 <td className={td}><StatusIniciativa salud={k.salud ? valorDe(e, k.salud) : null} etapa={etapa(e)} /></td>
                 <td className={`${td} whitespace-nowrap`}>{proxima(e)}</td>
               </tr>
-                ))}
+              );
+                })}
               </Fragment>
             ))}
           </tbody>

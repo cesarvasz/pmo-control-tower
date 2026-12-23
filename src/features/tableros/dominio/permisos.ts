@@ -10,8 +10,10 @@
 // rol dé menos (2026-12-21): así agrega entregables en sus proyectos sin abrir los de otros.
 // En el PML (un solo tablero, una fila por PML con su PM en la columna «PM») el PM edita valores de SUS filas (pmFilas) aunque su rol
 // solo vea el tablero (2026-12-21, al cortarlo de Monday): ve todo el PML y cambia solo lo suyo. No crea filas ni cambia la estructura.
-// BACKUP de PM (2026-12-21): un PM elige a otro como su backup; en el tablero de Iniciativas, para «solo lo mío», las iniciativas de los PM
-// que cubre (cubreA) cuentan como suyas: las ve y las edita como el PM. No cambia quién es el PM ni a quién se le miden.
+// BACKUP de PM, por proyecto o por iniciativa (2026-12-23; antes era general, por PM): el PM de un proyecto o de una iniciativa elige a
+// otro PM como backup de ESO. En un proyecto del que es backup (backupTableros) tiene lo mismo que el PM (al menos «Editar valores»); en
+// Iniciativas, para «solo lo mío», las iniciativas de las que es backup (backupElementos) cuentan como suyas. No cambia quién es el PM ni a
+// quién se le miden.
 
 export const NIVELES = ["ninguno", "ver", "editar_valores", "editar_estructura", "administrar"] as const;
 export type Nivel = (typeof NIVELES)[number];
@@ -49,6 +51,8 @@ export interface ReglaPermiso {
   soloLoMio: boolean;
   /** No es una regla guardada: la da ser el PM del proyecto (ver reglaQueAplica) o de la fila del PML (ver evaluar). */
   porSerPm?: boolean;
+  /** No es una regla guardada: la da ser el backup del PM del proyecto (ver reglaQueAplica). */
+  porSerBackup?: boolean;
 }
 
 export interface UsuarioTableros {
@@ -60,8 +64,10 @@ export interface UsuarioTableros {
   pmDe?: string[];
   /** Ids de las filas (elementos) del PML donde es el PM: ahí edita valores aunque su rol solo vea el tablero. */
   pmFilas?: string[];
-  /** personas.id de los PM de quienes es backup: en Iniciativas, lo de ellos cuenta como suyo («solo lo mío»). */
-  cubreA?: string[];
+  /** Ids de los tableros de proyecto de los que es backup del PM: ahí tiene lo mismo que el PM. */
+  backupTableros?: string[];
+  /** Ids de las iniciativas (elementos del tablero de Iniciativas) de las que es backup del PM: cuentan como suyas («solo lo mío»). */
+  backupElementos?: string[];
 }
 
 export interface TableroRef { id: string; categoria: string }
@@ -73,22 +79,24 @@ const RANGO_OPERACION: Record<Operacion, number> = { ver: 1, editar_valor: 2, ed
 
 export interface Resultado { permitido: boolean; motivo: string; regla: ReglaPermiso | null }
 
-/** La regla que aplica a este usuario en este tablero: la del tablero, si no la de su categoría. En un proyecto donde es el PM, al menos
- *  «Editar valores» de todo el tablero (sin «solo lo mío» ni columnas limitadas); si su regla ya da más, queda la suya. */
+/** La regla que aplica a este usuario en este tablero: la del tablero, si no la de su categoría. En un proyecto donde es el PM (o su
+ *  backup), al menos «Editar valores» de todo el tablero (sin «solo lo mío» ni columnas limitadas); si su regla ya da más, queda la suya. */
 export function reglaQueAplica(u: UsuarioTableros, t: TableroRef, reglas: ReglaPermiso[]): ReglaPermiso | null {
   if (!u.rolId) return null;
   const delRol = reglas.filter((r) => r.rolId === u.rolId);
   const regla = delRol.find((r) => r.tableroId === t.id) ?? delRol.find((r) => !r.tableroId && r.categoria === t.categoria) ?? null;
-  if (t.categoria === "proyecto" && u.pmDe?.includes(t.id) && RANGO[regla?.nivel ?? "ninguno"] < RANGO.editar_valores) {
-    return { rolId: u.rolId, tableroId: t.id, categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: false, porSerPm: true };
+  if (t.categoria === "proyecto" && RANGO[regla?.nivel ?? "ninguno"] < RANGO.editar_valores) {
+    const base: ReglaPermiso = { rolId: u.rolId, tableroId: t.id, categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: false };
+    if (u.pmDe?.includes(t.id)) return { ...base, porSerPm: true };
+    if (u.backupTableros?.includes(t.id)) return { ...base, porSerBackup: true };
   }
   return regla;
 }
 
-/** ¿Es suyo para «solo lo mío»? Si es responsable o, en Iniciativas, si lo es un PM de quien es backup. */
+/** ¿Es suyo para «solo lo mío»? Si es responsable o, en Iniciativas, si es el backup del PM de esa iniciativa. */
 function esDeLoMio(u: UsuarioTableros, t: TableroRef, e: ElementoRef): boolean {
   if (u.personaId && e.responsables.includes(u.personaId)) return true;
-  return t.categoria === "iniciativas" && !!u.cubreA?.some((pm) => e.responsables.includes(pm));
+  return t.categoria === "iniciativas" && !!e.id && !!u.backupElementos?.includes(e.id);
 }
 
 /** PML: editar valores de una fila donde es el PM (se usa solo si su regla da menos). Solo con la fila dada (editar_valor): sin fila no da nada. */
@@ -109,7 +117,8 @@ export function evaluar(
   const base = reglaQueAplica(u, t, reglas);
   const regla = RANGO[base?.nivel ?? "ninguno"] < RANGO.editar_valores ? reglaDeLaFila(u, op, t, donde.elemento) ?? base : base;
   if (!regla) return { permitido: false, motivo: "Su rol no tiene regla para este tablero ni para su categoría.", regla };
-  const origen = regla.porSerPm ? (t.categoria === "pml" ? "regla de PM de la fila" : "regla de PM del proyecto") : regla.tableroId ? "regla del tablero" : `regla de la categoría «${regla.categoria}»`;
+  const origen = regla.porSerPm ? (t.categoria === "pml" ? "regla de PM de la fila" : "regla de PM del proyecto")
+    : regla.porSerBackup ? "regla de backup del PM del proyecto" : regla.tableroId ? "regla del tablero" : `regla de la categoría «${regla.categoria}»`;
 
   if (RANGO[regla.nivel] < RANGO_OPERACION[op]) {
     return { permitido: false, motivo: `Su ${origen} da «${NIVEL_ETIQUETA[regla.nivel]}», no alcanza.`, regla };

@@ -158,25 +158,39 @@ describe("permisos", () => {
     });
   });
 
-  describe("backup de PM: en Iniciativas, lo del PM cubierto cuenta como suyo (2026-12-21)", () => {
+  describe("backup de PM por iniciativa: la iniciativa de la que es backup cuenta como suya (2026-12-23)", () => {
     const ini = { id: "tini", categoria: "iniciativas" };
     const luisId = "22222222-2222-4222-8222-222222222222";
-    const otroPm = "33333333-3333-4333-8333-333333333333";
     const soloLoMio: ReglaPermiso[] = [{ rolId: "pmrol", tableroId: "tini", categoria: null, nivel: "editar_valores", columnasEditables: [], soloLoMio: true }];
-    const daniela: UsuarioTableros = { rolId: "pmrol", esAdmin: false, personaId: ana, cubreA: [luisId] };
-    const deLuis = { id: "i1", responsables: [luisId] };
-    const deOtro = { id: "i2", responsables: [otroPm] };
+    const daniela: UsuarioTableros = { rolId: "pmrol", esAdmin: false, personaId: ana, backupElementos: ["i1"] };
+    const deLuisConBackup = { id: "i1", responsables: [luisId] };
+    const otraDeLuis = { id: "i2", responsables: [luisId] };
     const suya = { id: "i3", responsables: [ana] };
 
-    it("ve y edita las iniciativas del PM que cubre, además de las suyas; no las de otros PM", () => {
-      expect(filtrarVisibles(daniela, ini, soloLoMio, [deLuis, deOtro, suya])).toEqual([deLuis, suya]);
-      expect(puede(daniela, "editar_valor", ini, soloLoMio, { elemento: deLuis })).toBe(true);
-      expect(puede(daniela, "editar_valor", ini, soloLoMio, { elemento: deOtro })).toBe(false);
+    it("ve y edita la iniciativa de la que es backup, además de las suyas; no las demás del mismo PM", () => {
+      expect(filtrarVisibles(daniela, ini, soloLoMio, [deLuisConBackup, otraDeLuis, suya])).toEqual([deLuisConBackup, suya]);
+      expect(puede(daniela, "editar_valor", ini, soloLoMio, { elemento: deLuisConBackup })).toBe(true);
+      expect(puede(daniela, "editar_valor", ini, soloLoMio, { elemento: otraDeLuis })).toBe(false);
     });
-    it("sin backup, solo lo suyo; y el backup no se extiende a otros tableros con «solo lo mío»", () => {
-      expect(puede({ ...daniela, cubreA: [] }, "ver", ini, soloLoMio, { elemento: deLuis })).toBe(false);
+    it("sin backup, solo lo suyo; y el backup de iniciativa no se extiende a otros tableros con «solo lo mío»", () => {
+      expect(puede({ ...daniela, backupElementos: [] }, "ver", ini, soloLoMio, { elemento: deLuisConBackup })).toBe(false);
       const proy: ReglaPermiso[] = [{ ...soloLoMio[0], tableroId: "t1" }];
-      expect(puede(daniela, "ver", proyecto, proy, { elemento: deLuis })).toBe(false);
+      expect(puede(daniela, "ver", proyecto, proy, { elemento: { ...deLuisConBackup, id: "x" } })).toBe(false);
+    });
+  });
+
+  describe("backup de PM por proyecto: tiene lo mismo que el PM en ese tablero (2026-12-23)", () => {
+    const rolPm: ReglaPermiso[] = [{ rolId: "pmrol", tableroId: null, categoria: "proyecto", nivel: "ver", columnasEditables: [], soloLoMio: false }];
+    const luis: UsuarioTableros = { rolId: "pmrol", esAdmin: false, personaId: ana, backupTableros: ["t1"] };
+
+    it("edita valores del proyecto del que es backup, pero no la estructura; en otro proyecto, lo de su rol", () => {
+      expect(puede(luis, "editar_valor", proyecto, rolPm, { elemento: ajeno, columna: { id: "c2", rol: "costo" } })).toBe(true);
+      expect(evaluar(luis, "editar_valor", proyecto, rolPm).motivo).toMatch(/backup del PM/);
+      expect(puede(luis, "editar_estructura", proyecto, rolPm)).toBe(false);
+      expect(puede(luis, "editar_valor", otro, rolPm)).toBe(false);
+    });
+    it("solo en tableros de proyecto", () => {
+      expect(puede({ ...luis, backupTableros: ["t3"] }, "editar_valor", { id: "t3", categoria: "pml" }, rolPm)).toBe(false);
     });
   });
 

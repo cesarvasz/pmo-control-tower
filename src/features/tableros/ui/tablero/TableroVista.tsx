@@ -22,6 +22,8 @@ import ElementoPanel from "./ElementoPanel";
 import FormularioAlta from "./FormularioAlta";
 import NuevaIniciativa from "../iniciativas/NuevaIniciativa";
 import ListaIniciativas from "../iniciativas/ListaIniciativas";
+import { BotonBackup, MarcaBackup, quienAsigna, useBackups } from "../BackupPm";
+import { puedeAsignarBackupTablero } from "../../dominio/backups-pm";
 import ColumnasMenu from "./ColumnasMenu";
 import MenuAdministrar, { type AccionMenu } from "./MenuAdministrar";
 import { altaConFormulario, columnasDelFormulario, grupoInicialId, valoresDeAlta } from "../../dominio/formulario-alta";
@@ -245,6 +247,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const calc = useMemo(() => (data ? calcularTablero(data, {
     personas: new Map(data.personas.map((p) => [p.id, p])), ligados: data.ligados, archivos: data.archivos, valoresApp: data.valoresApp,
   }) : null), [data]);
+  // Backup del PM de este proyecto (2026-12-23): el botón en el encabezado y la marca azul para quien es el backup.
+  const backups = useBackups(data?.tablero.categoria === "proyecto" && !pagina);
   const tablerosLista = useCarga<{ tableros: { id: string; nombre: string }[] }>(editorCol ? "/api/tableros/tableros" : "").data?.tableros ?? [];
 
   const subsPorPadre = useMemo(() => {
@@ -650,8 +654,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             onGuardar={(nombre) => { if (nombre) hacer({ op: "tablero.editar", nombre }); }}
           />
         </div>
+        {!enIni && tablero.categoria === "proyecto" && u.backupTableros?.includes(tablero.id) && <MarcaBackup />}
         {!enIni && (<>
         <span className="flex-1" />
+        {tablero.categoria === "proyecto" && (
+          <BotonBackup
+            objetivo={{ tipo: "tablero", id: tablero.id }} datos={backups.data} nombre={`${tablero.codigo ? `${tablero.codigo} · ` : ""}${tablero.nombre}`}
+            puedeAsignar={puedeAsignarBackupTablero(quienAsigna(backups.data), tablero.id)} alGuardar={backups.recargar}
+            excluir={u.pmDe?.includes(tablero.id) && u.personaId ? [u.personaId] : []} className="py-1.5 text-[0.8rem]"
+          />
+        )}
         {/* Informe del proyecto (antes solo en /proyectos): EVM, Calidad y Cumplimiento, Dev Timeliness, NPS, Status Card. Y su
             Status Card (antes en /resumen-ejecutivo), donde Admin y el PM editan el Alcance y el responsable y motivo de cada atraso. */}
         {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("informe")}>📊 Informe</Boton>}

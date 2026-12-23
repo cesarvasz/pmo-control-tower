@@ -91,7 +91,7 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   { patron: /^\/api\/tableros\/personas\/campos$/, tablas: T("directorio_campos") },
   { patron: /^\/api\/tableros\/personas$/, tablas: T("personas", "app_users", "directorio_campos", "directorio_costos_rol") },
   { patron: /^\/api\/tableros\/permisos$/, tablas: T("tablero_permisos", "roles", "tableros") },
-  { patron: /^\/api\/iniciativas\/backups$/, tablas: T("pm_backups", "personas", "app_users", "roles") },
+  { patron: /^\/api\/backups$/, tablas: T("pm_backups", "personas", "app_users", "roles", "tableros") },
   { patron: /^\/api\/iniciativas\/clase$/, tablas: T("plantillas", "tableros") },
   { patron: /^\/api\/aprobaciones$/, tablas: T("tablero_solicitudes_fecha", "tableros", "personas") },
   { patron: /^\/api\/prioridades$/, tablas: T("tableros", "tablero_grupos", "tablero_columnas", "elementos", "personas") },

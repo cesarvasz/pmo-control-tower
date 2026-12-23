@@ -55,9 +55,9 @@ export async function exigirVerDirectorio(request: Request): Promise<AppUser> {
 }
 
 /** El usuario como lo ve el motor de permisos: su rol, si es Admin, su persona del directorio, los proyectos donde es el PM, las filas
- *  del PML (cortado) donde es el PM y los PM de quienes es backup (una sola vuelta a la base: función tableros_usuario). */
+ *  del PML donde es el PM y los proyectos e iniciativas de los que es backup (una sola vuelta a la base: función tableros_usuario). */
 export async function usuarioTableros(me: AppUser): Promise<UsuarioTableros> {
   const [fila] = unwrap(await getSupabaseAdmin().rpc("tableros_usuario", { p_usuario: me.uid })) ?? [];
   return { rolId: me.roleId, esAdmin: !!me.permissions.actions[ACCION_PUENTE], personaId: fila?.persona_id ?? null, pmDe: fila?.pm_de ?? [],
-    pmFilas: fila?.pm_filas ?? [], cubreA: fila?.cubre_a ?? [] };
+    pmFilas: fila?.pm_filas ?? [], backupTableros: fila?.backup_tableros ?? [], backupElementos: fila?.backup_elementos ?? [] };
 }

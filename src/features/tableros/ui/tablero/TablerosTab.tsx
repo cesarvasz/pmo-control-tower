@@ -2,6 +2,7 @@
 
 // Pestaña Tableros: la lista de tableros que el usuario puede ver, crear uno nuevo y abrirlo. Un Admin archiva DE LA LISTA los que ya no se
 // trabajan (2026-12-21): salen de aquí pero siguen en el dashboard y las métricas; el botón «Archivados» los muestra para desarchivarlos.
+// Cada proyecto tiene su botón «🤝 Backup» (2026-12-23): su PM (o un Admin) elige un PM de backup, y al backup la tarjeta le sale en azul.
 
 import { useMemo, useState } from "react";
 import { useMe } from "@/context/PermissionsContext";
@@ -19,6 +20,8 @@ import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import TableroVista from "./TableroVista";
 import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import type { PlantillaResumen } from "../../datos/plantillas";
+import { BotonBackup, COLOR_BACKUP, MarcaBackup, quienAsigna, soyBackup, useBackups } from "../BackupPm";
+import { puedeAsignarBackupTablero } from "../../dominio/backups-pm";
 
 const URL_API = "/api/tableros/tableros";
 const CATEGORIAS_CON_PAGINA = ["iniciativas", "estrategia"];
@@ -62,6 +65,8 @@ export default function TablerosTab() {
   const [archivando, setArchivando] = useState<string | null>(null);
   const [falloArchivo, setFalloArchivo] = useState<string | null>(null);
   const { dataTodo } = useData();
+  const backups = useBackups();
+  const asigna = quienAsigna(backups.data);
   const pmPorBoard = useMemo(() => new Map<string, RolesDeBoard>((dataTodo?.projBoards ?? []).map((b) => [b.id, b])), [dataTodo]);
   // El pop-up de «Nuevo tablero» (la lista de plantillas se pide al abrirlo).
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
@@ -197,12 +202,19 @@ export default function TablerosTab() {
               ["PM", roles.pms], [roles.ckus.length > 1 ? "CKUs" : "CKU", roles.ckus], ["Sponsor", roles.sponsors],
             ] as const).filter(([, n]) => n.length > 0);
             const archivado = estaArchivado(t);
+            const esProyecto = t.categoria === "proyecto";
+            const objetivo = { tipo: "tablero", id: t.id } as const;
+            const deBackup = esProyecto && soyBackup(backups.data, objetivo);
             return (
               <div key={t.id} className="group relative">
               <button
                 type="button" onClick={() => setAbierto(t.id)}
-                className={`w-full rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5 ${archivado ? "opacity-70" : ""} ${esAdmin ? "pr-24" : ""}`}
-                style={{ background: "var(--bg-surface)", borderColor: "var(--border)" }}
+                className={`h-full w-full rounded-xl border p-4 text-left transition-transform hover:-translate-y-0.5 ${archivado ? "opacity-70" : ""} ${esAdmin ? "pr-24" : ""} ${esProyecto && backups.data ? "pb-10" : ""}`}
+                style={{
+                  background: deBackup ? `color-mix(in srgb, ${COLOR_BACKUP} 8%, var(--bg-surface))` : "var(--bg-surface)",
+                  borderColor: deBackup ? COLOR_BACKUP : "var(--border)", ...(deBackup ? { boxShadow: `inset 4px 0 0 ${COLOR_BACKUP}` } : {}),
+                }}
+                title={deBackup ? "Eres el backup del PM: lo ves y lo editas como el PM" : undefined}
               >
                 <div className="flex items-baseline gap-2">
                   {t.codigo && <span className="text-[0.75rem] font-semibold text-[var(--accent)]">{t.codigo}</span>}
@@ -228,6 +240,16 @@ export default function TablerosTab() {
                 )}
                 {archivado && <span className="sr-only">Archivado de la lista</span>}
               </button>
+              {esProyecto && backups.data && (
+                <div className="pointer-events-none absolute bottom-3 left-4 right-3 flex items-center justify-end gap-2 [&>*]:pointer-events-auto">
+                  {deBackup && <span className="mr-auto"><MarcaBackup pm={roles.pms.join(", ")} /></span>}
+                  <BotonBackup
+                    objetivo={objetivo} datos={backups.data} nombre={`${t.codigo ? `${t.codigo} · ` : ""}${t.nombre}`} pmNombre={roles.pms.join(", ")}
+                    puedeAsignar={puedeAsignarBackupTablero(asigna, t.id)} alGuardar={backups.recargar}
+                    excluir={backups.data.pms.filter((p) => roles.pms.includes(p.nombre)).map((p) => p.id)}
+                  />
+                </div>
+              )}
               {esAdmin && (
                 <button
                   type="button" disabled={archivando === t.id}
