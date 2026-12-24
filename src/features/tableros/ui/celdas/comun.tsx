@@ -2,7 +2,8 @@
 
 // Lo que comparten los editores de celda: sus props y un popover simple.
 
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { posicionPopover } from "./posicion-popover";
 import type { Columna } from "../../dominio/tablero";
 import type { Traslape } from "../../dominio/carga";
 
@@ -70,7 +71,8 @@ export const anclaDe = (e: MouseEvent<HTMLElement>) => e.currentTarget.getBoundi
  * Panel flotante junto a la celda. Va en posición fija (no lo recorta el scroll de la tabla);
  * se cierra con clic afuera, Escape o al desplazar la página.
  */
-/** `alto`: lo que mide el contenido, para decidir si se abre hacia arriba cuando abajo no cabe. */
+/** `alto`: lo que mide el contenido más o menos; al abrirse se mide el real y el panel se acomoda para quedar ENTERO dentro de la
+ *  ventana (abajo, arriba o pegado al borde; con scroll propio si no cabe), ver posicion-popover.ts. */
 export function Popover({ ancla, onCerrar, children, ancho = 240, alto = 320 }: { ancla: DOMRect; onCerrar: () => void; children: ReactNode; ancho?: number; alto?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -86,18 +88,26 @@ export function Popover({ ancla, onCerrar, children, ancho = 240, alto = 320 }: 
       window.removeEventListener("scroll", scroll, true);
     };
   }, [onCerrar]);
-  const arriba = ancla.bottom + alto > window.innerHeight && ancla.top > alto;
-  const left = Math.max(8, Math.min(ancla.left, window.innerWidth - ancho - 8));
+  // El alto REAL del contenido (cambia si el contenido cambia, p. ej. Desde → Hasta en el CPM); mientras no se mide, el estimado.
+  const contenido = useRef<HTMLDivElement>(null);
+  const [medido, setMedido] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = contenido.current;
+    if (!el) return;
+    const medir = () => setMedido(el.offsetHeight + 2); // + el borde de arriba y de abajo
+    medir();
+    const obs = new ResizeObserver(medir);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  const pos = posicionPopover(ancla, medido ?? alto, ancho, { ancho: window.innerWidth, alto: window.innerHeight });
   return (
     <div
       ref={ref}
-      className="fixed z-[9500] rounded-lg border p-2 shadow-lg"
-      style={{
-        width: ancho, left, background: "var(--bg-surface)", borderColor: "var(--border)",
-        ...(arriba ? { bottom: window.innerHeight - ancla.top + 4 } : { top: ancla.bottom + 4 }),
-      }}
+      className="fixed z-[9500] overflow-y-auto rounded-lg border shadow-lg"
+      style={{ width: ancho, left: pos.left, top: pos.top, maxHeight: pos.maxHeight, background: "var(--bg-surface)", borderColor: "var(--border)" }}
     >
-      {children}
+      <div ref={contenido} className="p-2">{children}</div>
     </div>
   );
 }
