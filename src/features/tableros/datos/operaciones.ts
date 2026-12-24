@@ -18,7 +18,7 @@ import {
   COLORES_GRUPO, errorColumna, FASES_VALOR, limpiarTexto, MAX_NOMBRE, MAX_TITULO, normalizarColumnaNueva, siguienteOrden,
   validarValor, valoresIniciales, vecino, categoriaValida, textoCelda, type Columna, type Elemento, type Tablero,
 } from "../dominio/tablero";
-import { seMidePorItem } from "../dominio/tablero";
+import { porOrden, seMidePorItem } from "../dominio/tablero";
 import { ACCION_PUENTE, tieneAccionTableros } from "../dominio/acciones";
 import { ACCION_REVISION, buscarEtiqueta, esAccionCompletable, ETAPA_MEETING2_HECHA, planCambiarFechaPlanFuturo, planClasificar, planCompletar, planRevisar } from "../dominio/acciones-iniciativa";
 import { claveNombre } from "../dominio/personas";
@@ -588,6 +588,7 @@ const OPERACIONES: OperacionDef[] = [
     },
   },
   // Cambia el lugar de un elemento entre sus hermanos (los subelementos de un item, o los items de un grupo): una posición arriba o abajo.
+  // Los hermanos se ordenan igual que en pantalla (porOrden: orden y, si empatan, id): así la flecha mueve con el vecino que se ve.
   {
     clave: "elemento.reordenar",
     async ejecutar(ctx, d) {
@@ -595,9 +596,9 @@ const OPERACIONES: OperacionDef[] = [
       exigir(ctx, "editar_valor", { elemento: e });
       const dir = direccion(d);
       const hermanos = unwrap(await (e.parentId
-        ? db().from("elementos").select("id, orden, creado_at").eq("parent_id", e.parentId).is("archivado_at", null)
-        : db().from("elementos").select("id, orden, creado_at").eq("grupo_id", e.grupoId!).is("parent_id", null).is("archivado_at", null))) ?? [];
-      const lista = hermanos.sort((a, b) => a.orden - b.orden || a.creado_at.localeCompare(b.creado_at));
+        ? db().from("elementos").select("id, orden").eq("parent_id", e.parentId).is("archivado_at", null)
+        : db().from("elementos").select("id, orden").eq("grupo_id", e.grupoId!).is("parent_id", null).is("archivado_at", null))) ?? [];
+      const lista = hermanos.sort(porOrden);
       const i = lista.findIndex((x) => x.id === e.id);
       const j = i + dir;
       if (i < 0 || j < 0 || j >= lista.length) return;

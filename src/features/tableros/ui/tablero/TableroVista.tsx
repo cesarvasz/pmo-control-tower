@@ -95,6 +95,9 @@ const tdCelda = { padding: 0, borderLeft: "1px solid var(--border-subtle)" } as 
 const thDatos = { padding: "10px 8px", whiteSpace: "normal", lineHeight: 1.2, overflowWrap: "anywhere" } as const;
 /** Ancho de la columna del «ojito» (ver toda la fila), al final de cada fila. */
 const ANCHO_OJO = 36;
+/** Ancho de la primera columna de los items: solo «▸» (ver subelementos), o con las flechas ↑↓ para reordenar. */
+const ANCHO_TOGGLE = 36;
+const ANCHO_CON_FLECHAS = 84;
 
 /**
  * Ancho (px) de cada columna de datos, para que la tabla quepa SIN scroll horizontal en una pantalla normal (pedido 2026-12-11).
@@ -381,7 +384,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   /** Los subelementos marcados (de cualquier elemento): comparten columnas, así que un cambio en uno se aplica a todos. */
   const marcadosSub = elementos.filter((e) => e.parentId && seleccion.has(e.id));
   const conMarcas = puedeCrear;
-  const anchoItems = tablaPareja(colsItem, [...(conMarcas ? [30] : []), 36], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
+  // El ancho no cambia con el buscador (las flechas se esconden, la columna se queda) para que la tabla no brinque al escribir.
+  const anchoPrimera = puedeCrear && !soloLoMio ? ANCHO_CON_FLECHAS : ANCHO_TOGGLE;
+  const anchoItems = tablaPareja(colsItem, [...(conMarcas ? [30] : []), anchoPrimera], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
 
   // ── Resumen de arriba: Plan Cost / Final Cost totales (tableros con costo por CPM) y el botón general de alertas ──
   /** La columna de costo de los items de un modo (aunque esté oculta): su título nombra la cifra del resumen. */
@@ -487,8 +492,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     });
   }
 
-  /** ¿Se puede reordenar este elemento entre sus hermanos? */
+  /** ¿Se puede reordenar este elemento entre sus hermanos? Items y subelementos, en cualquier tablero (2026-12-24: antes solo los
+   *  subelementos). Los items no se mueven con el buscador puesto ni viendo «solo lo mío»: la flecha cambiaría el lugar con un vecino que no se ve. */
   const puedeReordenar = (e: Elemento) => puede(u, "editar_valor", tablero, R, { elemento: e });
+  const flechasItems = puedeCrear && !busca.trim() && !soloLoMio;
   /** Pasos de un entregable de desarrollo: solo en tableros creados desde una plantilla. */
   const conEntregables = !!tablero.plantillaId && puedeCrear && !formulario;
 
@@ -845,7 +852,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                           />
                         </th>
                       )}
-                      <th style={{ width: 36 }} />
+                      <th style={{ width: anchoPrimera }} />
                       <th>{tablero.categoria === "proyecto" ? "Step Project" : "Elemento"}</th>
                       {colsItem.map((c) => <th key={c.id} style={thDatos}>{encabezado(c, colsItem)}</th>)}
                       <th style={{ width: ANCHO_OJO }}><span className="sr-only">Detalle</span></th>
@@ -857,7 +864,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((e) => {
+                    {items.map((e, i) => {
                       const subs = subsPorPadre.get(e.id) ?? [];
                       const abierto = abiertos.has(e.id);
                       return (
@@ -872,7 +879,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                                 />
                               </td>
                             )}
-                            <td style={{ padding: "2px 4px", textAlign: "center" }}>
+                            <td style={{ padding: "2px 2px", textAlign: "center", whiteSpace: "nowrap" }}>
+                              {flechasItems && puedeReordenar(e) && (
+                                <>
+                                  <button type="button" className={botonMini} disabled={i === 0} onClick={() => hacer({ op: "elemento.reordenar", elementoId: e.id, direccion: -1 })} aria-label={`Subir ${e.nombre}`} title="Subir">↑</button>
+                                  <button type="button" className={botonMini} disabled={i === items.length - 1} onClick={() => hacer({ op: "elemento.reordenar", elementoId: e.id, direccion: 1 })} aria-label={`Bajar ${e.nombre}`} title="Bajar">↓</button>
+                                </>
+                              )}
                               <button type="button" className={botonMini} onClick={() => { if (abierto) setSeleccion((sel) => { const n = new Set(sel); for (const x of subs) n.delete(x.id); return n; }); setAbiertos((s) => alternar(s, e.id)); }} aria-label={abierto ? "Ocultar subelementos" : "Ver subelementos"} title="Subelementos">
                                 {abierto ? "▾" : "▸"}{subs.length > 0 && <span className="ml-0.5 text-[0.7rem]">{subs.length}</span>}
                               </button>
