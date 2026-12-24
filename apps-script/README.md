@@ -89,6 +89,7 @@ En ambos casos:
 - El correo se envía **desde la cuenta que ejecuta el script** (o el alias del manager, según arriba).
 - Los **días hábiles** saltan sábado, domingo y los **asuetos oficiales de Guatemala** (misma
   lista que `src/lib/holidays.ts`). Al cambiar de año, actualizar el objeto `FERIADOS` en el `.gs`.
+  El 24 y el 31 de diciembre (asueto solo desde el mediodía) **no** van en `FERIADOS`: cuentan como días hábiles (desde 2026-12-24).
 - El **registro** (hoja `Envios`) es la única fuente de verdad: el nº de correo y la fecha del
   último envío se derivan de sus filas. No borres filas si no quieres reiniciar la cuenta.
 - Si una iniciativa sale de "Sin Valor Def" o le marcan PKU, deja de recibir correos.

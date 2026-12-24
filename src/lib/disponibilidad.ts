@@ -1,8 +1,11 @@
 // src/lib/disponibilidad.ts
 // Módulo PURO. Sugiere huecos para una reunión: de lunes a viernes, sin asuetos, de 8:00 a 18:00 hora de Guatemala (UTC-6 todo el
 // año, sin horario de verano), en los que NADIE de los consultados está ocupado. No toca red: recibe los intervalos ocupados.
+// En un asueto de medio día (24 y 31 de diciembre) la ventana cierra al mediodía.
 
 export const VENTANA = { desde: 8, hasta: 18 } as const;
+/** Hora en que cierra la ventana en un asueto de medio día. */
+export const CIERRE_MEDIO_DIA = 12;
 /** Guatemala = UTC-6 fijo. */
 const OFFSET = "-06:00";
 const MIN = 60_000;
@@ -18,6 +21,8 @@ export interface OpcionesHuecos {
   ocupados: Intervalo[];
   /** yyyy-mm-dd de asuetos. */
   asuetos: ReadonlySet<string>;
+  /** yyyy-mm-dd de asuetos de medio día: solo se sugieren horarios que terminen antes del mediodía. */
+  mediosDias?: ReadonlySet<string>;
   /** Cada cuántos minutos puede empezar un hueco (por defecto 30). */
   pasoMin?: number;
   /** Nunca se sugiere nada que empiece antes (ms). Por defecto, ahora. */
@@ -66,7 +71,7 @@ export function huecosLibres(o: OpcionesHuecos): Intervalo[] {
   const ocupado = unirOcupados(o.ocupados);
   const huecos: Intervalo[] = [];
   for (const dia of diasLaborales(o.desde, o.hasta, o.asuetos)) {
-    const abre = aMs(dia, VENTANA.desde), cierra = aMs(dia, VENTANA.hasta);
+    const abre = aMs(dia, VENTANA.desde), cierra = aMs(dia, o.mediosDias?.has(dia) ? CIERRE_MEDIO_DIA : VENTANA.hasta);
     for (let ini = abre; ini + dur <= cierra; ini += paso) {
       if (ini < ahora) continue;
       const fin = ini + dur;

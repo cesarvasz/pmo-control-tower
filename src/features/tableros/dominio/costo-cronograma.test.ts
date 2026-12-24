@@ -15,8 +15,9 @@ describe("diasHabiles", () => {
     expect(diasHabiles("2026-12-12", "2026-12-13", SIN_ASUETOS)).toBe(0);
     expect(diasHabiles("2026-12-21", "2026-12-25", new Set(["2026-12-24", "2026-12-25"]))).toBe(3);
   });
-  it("usa los asuetos de la app por defecto (Navidad 2026)", () => {
-    expect(diasHabiles("2026-12-24", "2026-12-25")).toBe(0);
+  it("usa los asuetos de la app por defecto: Navidad 2026 no cuenta; Nochebuena (medio día) sí", () => {
+    expect(diasHabiles("2026-12-25", "2026-12-25")).toBe(0);
+    expect(diasHabiles("2026-12-24", "2026-12-25")).toBe(1);
   });
   it("hasta antes de desde = 0", () => {
     expect(diasHabiles("2026-12-11", "2026-12-07", SIN_ASUETOS)).toBe(0);

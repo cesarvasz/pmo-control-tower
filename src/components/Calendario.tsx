@@ -111,10 +111,10 @@ export default function Calendario({ valor, onElegir, onVaciar, rango, mesInicia
           return (
             <button
               key={iso} type="button" className="cal-dia" data-iso={iso}
-              data-finde={finde ? "" : undefined} data-festivo={asueto ? "" : undefined} data-hoy={iso === hoy ? "" : undefined} data-enrango={enRango ? "" : undefined}
+              data-finde={finde ? "" : undefined} data-festivo={asueto && !asueto.medioDia ? "" : undefined} data-hoy={iso === hoy ? "" : undefined} data-enrango={enRango ? "" : undefined}
               data-borde={col <= 1 ? "izq" : col >= 5 ? "der" : undefined}
               aria-pressed={elegido} tabIndex={iso === tabulable ? 0 : -1}
-              aria-label={`${SEMANA_LARGA[col]} ${dia} de ${nombreMes(primero)} de ${vista.a}${nombre ? `, festivo: ${nombre}` : finde ? ", fin de semana" : ""}${iso === hoy ? ", hoy" : ""}`}
+              aria-label={`${SEMANA_LARGA[col]} ${dia} de ${nombreMes(primero)} de ${vista.a}${nombre ? `, ${asueto?.medioDia ? "medio día" : "festivo"}: ${nombre}` : finde ? ", fin de semana" : ""}${iso === hoy ? ", hoy" : ""}`}
               onClick={() => { setFoco(iso); onElegir(iso); }} onKeyDown={(e) => teclado(e, iso)} onFocus={() => setFoco(iso)}
             >
               {dia}

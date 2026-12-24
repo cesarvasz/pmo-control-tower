@@ -98,7 +98,7 @@ export default function AsuetosModal({ onClose }: { onClose: () => void }) {
           style={{ borderColor: "var(--border)" }}
         >
           Asuetos según el Art. 127 del Código de Trabajo. Estos días se excluyen de los
-          cálculos de días hábiles en Iniciativas. No incluye fiestas patronales fuera de la Ciudad de Guatemala.
+          cálculos de días hábiles; los de medio día (24 y 31 dic) sí cuentan como hábiles. No incluye fiestas patronales fuera de la Ciudad de Guatemala.
         </div>
     </Modal>
   );

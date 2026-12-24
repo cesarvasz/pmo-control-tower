@@ -36,6 +36,12 @@ describe("huecosLibres", () => {
     expect(h[h.length - 1]).toEqual({ inicio: z(LUN, 17), fin: "2026-11-17T00:00:00.000Z" });
     expect(h).toHaveLength(19);
   });
+  it("asueto de medio día: solo horarios que terminan antes del mediodía", () => {
+    const h = huecosLibres({ ...base, ocupados: [], max: 100, mediosDias: new Set([LUN]) });
+    expect(h[0]).toEqual({ inicio: z(LUN, 8), fin: z(LUN, 9) });
+    expect(h[h.length - 1]).toEqual({ inicio: z(LUN, 11), fin: z(LUN, 12) });
+    expect(h).toHaveLength(7);
+  });
   it("respeta lo ocupado (un hueco no puede rozar un evento)", () => {
     const h = huecosLibres({ ...base, ocupados: [{ inicio: z(LUN, 9), fin: z(LUN, 10) }], max: 100 }).map((x) => x.inicio);
     expect(h).toContain(z(LUN, 8));

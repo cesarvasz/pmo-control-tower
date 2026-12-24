@@ -7,7 +7,7 @@
 import { NextResponse } from "next/server";
 import { requireAction } from "@/lib/users";
 import { apiError } from "@/lib/api-errors";
-import { HOLIDAY_SET } from "@/lib/holidays";
+import { HOLIDAY_SET, MEDIO_DIA_SET } from "@/lib/holidays";
 import { añosSinAsuetos, diasLaborales, huecosLibres } from "@/lib/disponibilidad";
 import { accessTokenDe, consultarOcupacion, MAX_CALENDARIOS } from "@/lib/googleCalendar";
 import { listarPersonas } from "@/features/tableros/datos/personas";
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     const token = await accessTokenDe(me.uid);
     // Un día de margen a cada lado: la ventana de Guatemala (UTC-6) cruza el día UTC
     const ocupacion = await consultarOcupacion(token, `${desde}T00:00:00-06:00`, `${hasta}T23:59:59-06:00`, correos);
-    const huecos = huecosLibres({ desde, hasta, duracionMin: duracionMin!, ocupados: ocupacion.ocupados, asuetos: HOLIDAY_SET });
+    const huecos = huecosLibres({ desde, hasta, duracionMin: duracionMin!, ocupados: ocupacion.ocupados, asuetos: HOLIDAY_SET, mediosDias: MEDIO_DIA_SET });
     const sinAsuetos = añosSinAsuetos(desde, hasta, HOLIDAY_SET);
     return NextResponse.json({
       // porCalendario: lo ocupado de cada quien (el organizador = «primary»), para pintarlo por persona en el panel

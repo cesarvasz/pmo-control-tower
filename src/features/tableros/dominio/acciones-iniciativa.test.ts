@@ -133,8 +133,8 @@ describe("recordatorioPlanFuturo · 5 días hábiles antes", () => {
     expect(recordatorioPlanFuturo("2026-12-11")).toBe("2026-12-04"); // viernes → viernes anterior
   });
 
-  it("salta los asuetos (Nochebuena, Navidad)", () => {
-    expect(recordatorioPlanFuturo("2026-12-28")).toBe("2026-12-17");
+  it("salta la Navidad; Nochebuena (medio día) cuenta como hábil", () => {
+    expect(recordatorioPlanFuturo("2026-12-28")).toBe("2026-12-18"); // 24, 23, 22, 21, 18 (sin el 25 ni el fin de semana)
   });
 
   it("fecha inválida: null", () => {
@@ -197,7 +197,7 @@ describe("planCompletar · Sin Beneficio Definido: Completar o Aprobada", () => 
 describe("cierreAutomaticoEspera · 5 días hábiles después del 4.º recordatorio", () => {
   it("con los 4 enviados: el último + 5 días hábiles", () => {
     expect(cierreAutomaticoEspera(4, new Date(2026, 10, 16))).toBe("2026-11-23"); // lunes → lunes
-    expect(cierreAutomaticoEspera(4, new Date(2026, 11, 18))).toBe("2026-12-29"); // viernes 18 dic: salta el fin de semana y los asuetos (24 y 25) → martes 29
+    expect(cierreAutomaticoEspera(4, new Date(2026, 11, 18))).toBe("2026-12-28"); // viernes 18 dic: 21, 22, 23, 24 (medio día, hábil) y salta Navidad y el fin de semana → lunes 28
   });
 
   it("mientras falte algún recordatorio, o sin saber cuándo se mandó el último: null", () => {

@@ -47,12 +47,13 @@ var FIRMA = [
 var STATUS_OBJETIVO = "Sin Valor Def";
 
 // Asuetos oficiales de Guatemala 2026 (misma lista que src/lib/holidays.ts de la app).
-// Se excluyen del cálculo de días hábiles. Actualizar al cambiar de año.
+// Se excluyen del cálculo de días hábiles. Actualizar al cambiar de año. El 24 y el 31 de diciembre NO van: son asueto
+// solo desde el mediodía y cuentan como días hábiles (2026-12-24).
 var FERIADOS = {
   "2026-01-01": 1, "2026-04-02": 1, "2026-04-03": 1, "2026-04-04": 1,
   "2026-05-01": 1, "2026-05-10": 1, "2026-06-29": 1, "2026-08-15": 1,
-  "2026-09-15": 1, "2026-10-20": 1, "2026-11-01": 1, "2026-12-24": 1,
-  "2026-12-25": 1, "2026-12-31": 1,
+  "2026-09-15": 1, "2026-10-20": 1, "2026-11-01": 1,
+  "2026-12-25": 1,
 };
 
 // ── Web App: devuelve el registro de envíos en JSON (lo consume la app) ─────
