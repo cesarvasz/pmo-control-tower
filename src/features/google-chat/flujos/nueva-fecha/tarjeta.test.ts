@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ACCION_APROBAR, ACCION_CONFIRMAR_RECHAZO, ACCION_RECHAZAR, avisoAlSolicitante, CAMPO_COMENTARIO, dialogoRechazo, mensajeDeTarjeta, tarjetaResuelta, tarjetaSolicitud,
-  textoSolicitud, type DatosTarjetaFecha,
+  textoParaBitacora, textoSolicitud, type DatosTarjetaFecha,
 } from "./tarjeta";
 import { contactoDeEvento } from "../../nucleo/contactos";
 import { esMensajeDirectoConBot } from "../../nucleo/eventos";
@@ -37,6 +37,21 @@ describe("tarjeta de New Limit Date por aprobar", () => {
     expect(json(tarjetaResuelta(d, r))).toContain("Comentario: Ok, pero que no se repita");
     expect(avisoAlSolicitante(d, r).text).toContain("Comentario: Ok, pero que no se repita");
     expect(avisoAlSolicitante(d, { estado: "aprobada", por: "Patricia López" }).text).not.toContain("Comentario");
+  });
+
+  it("texto de la bitácora: aprobada (con y sin comentario) y rechazada", () => {
+    const ap = textoParaBitacora(d, { estado: "aprobada", por: "Patricia López", comentario: "Ok" });
+    expect(ap.split("\n")).toEqual([
+      "✅ Nueva fecha límite aprobada: 15/02/2027 · antes: 31/01/2027 (Limit Date)",
+      "Pedida por: Ana López",
+      "Razón: El proveedor <tarde> & sin ambiente",
+      "Responsable del atraso: Luis Pérez",
+      "Comentario: Ok",
+    ]);
+    expect(textoParaBitacora(d, { estado: "aprobada", por: "P" })).not.toContain("Comentario");
+    const re = textoParaBitacora({ ...d, fechaAnterior: "01/02/2027" }, { estado: "rechazada", por: "P", motivo: "No hay presupuesto" });
+    expect(re.split("\n")[0]).toBe("✖ Nueva fecha límite rechazada: 15/02/2027 · se mantiene: 01/02/2027 (New Limit Date)");
+    expect(re).toContain("Motivo del rechazo: No hay presupuesto");
   });
 
   it("recordatorio y proyecto sin Sponsor", () => {

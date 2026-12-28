@@ -30,7 +30,7 @@ import { avisarA } from "@/lib/push";
 import { avisoNuevaFechaPorAprobar, avisoRespuestaNuevaFecha } from "@/lib/avisosPush";
 import { cambiarMensaje, chatApiDisponible } from "@/features/google-chat/nucleo/chat-api";
 import {
-  avisoAlSolicitante, mensajeDeTarjeta, tarjetaResuelta, tarjetaSolicitud, textoSolicitud, type DatosTarjetaFecha, type Resolucion,
+  avisoAlSolicitante, mensajeDeTarjeta, tarjetaResuelta, tarjetaSolicitud, textoParaBitacora, textoSolicitud, type DatosTarjetaFecha, type Resolucion,
 } from "@/features/google-chat/flujos/nueva-fecha/tarjeta";
 
 const db = () => getSupabaseAdmin();
@@ -319,12 +319,24 @@ export async function resolverSolicitud(o: {
     ? { estado: "aprobada", por: o.quien.nombre, comentario }
     : { estado: "rechazada", por: o.quien.nombre, motivo: motivo! };
   despues(async () => { await cerrarTarjetas(o.id, r); await avisarSolicitante(resuelta, r); });
+  despues(() => anotarEnBitacora(resuelta, r, o.quien));
   // Aviso push a quien la pidió (fase 5 de la app móvil), aparte del de Chat: le llega aunque no le haya hablado al bot.
   despues(async () => {
     const vista = (await vistasDe([resuelta])).get(resuelta.id);
     if (vista) await avisarA([resuelta.solicitadoPorEmail], avisoRespuestaNuevaFecha({ ...vista, tableroId: resuelta.tableroId }, r));
   });
   return resuelta;
+}
+
+/** Deja la decisión (aprobada o rechazada) en la bitácora del elemento, a nombre de quien la resolvió (pedido 2026-12-28). Se escribe
+ *  directo (como sistema): quien aprueba puede no tener permiso de editar el tablero, y la decisión ya se validó. */
+async function anotarEnBitacora(s: SolicitudFecha, r: Exclude<Resolucion, { estado: "cancelada" }>, quien: QuienActua): Promise<void> {
+  const vista = (await vistasDe([s])).get(s.id);
+  if (!vista) return;
+  unwrap(await db().from("elemento_comentarios").insert({
+    tablero_id: s.tableroId, elemento_id: s.elementoId, autor_id: quien.uid, autor_email: quien.email.toLowerCase(),
+    autor_nombre: quien.nombre || quien.email, texto: textoParaBitacora(vista, r),
+  }));
 }
 
 /** Escribe la fecha aprobada en la celda (con historial a nombre de quien aprobó). */

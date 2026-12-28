@@ -134,6 +134,22 @@ export function mensajeDeTarjeta(texto: string, tarjeta: Tarjeta): MensajeBot {
 export const textoSolicitud = (d: Pick<DatosTarjetaFecha, "proyecto" | "elemento">, recordatorio = false) =>
   `${recordatorio ? "⏰ Sigue pendiente" : "📅 Nueva fecha límite por aprobar"}: ${d.proyecto} · ${d.elemento}`;
 
+/** La entrada que queda en la bitácora del elemento cuando se resuelve (pedido 2026-12-28: «cada aprobación debería estar en bitácora»).
+ *  Va a nombre de quien la resolvió; se anotan también los rechazos (con su motivo). */
+export function textoParaBitacora(d: DatosTarjetaFecha, r: Exclude<Resolucion, { estado: "cancelada" }>): string {
+  const antes = d.fechaAnterior ? `${d.fechaAnterior} (New Limit Date)` : d.fechaLimite ? `${d.fechaLimite} (Limit Date)` : null;
+  const titulo = r.estado === "aprobada"
+    ? `✅ Nueva fecha límite aprobada: ${d.fecha}${antes ? ` · antes: ${antes}` : ""}`
+    : `✖ Nueva fecha límite rechazada: ${d.fecha}${antes ? ` · se mantiene: ${antes}` : ""}`;
+  return [
+    titulo,
+    `Pedida por: ${d.solicitante}`,
+    `Razón: ${d.razon}`,
+    `Responsable del atraso: ${d.responsable}`,
+    r.estado === "aprobada" ? (r.comentario ? `Comentario: ${r.comentario}` : null) : `Motivo del rechazo: ${r.motivo}`,
+  ].filter((x): x is string => !!x).join("\n");
+}
+
 /** El aviso al PM cuando su solicitud se resuelve. */
 export function avisoAlSolicitante(d: DatosTarjetaFecha, r: Exclude<Resolucion, { estado: "cancelada" }>): MensajeBot {
   const texto = r.estado === "aprobada"
