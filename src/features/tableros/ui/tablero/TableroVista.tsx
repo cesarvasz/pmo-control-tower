@@ -1053,7 +1053,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             puedeSolicitar={puede(u, "editar_valor", tablero, R, { columna: c, elemento: e })}
             onSolicitar={(d) => accion({ op: "nueva_fecha.solicitar", elementoId: e.id, columnaId: c.id, ...d })}
             onCancelar={(solicitudId) => accion({ op: "nueva_fecha.cancelar", solicitudId })}
-            onResolver={(solicitudId, decision, motivo) => accion({ op: "nueva_fecha.resolver", solicitudId, decision, motivo })}
+            onResolver={(solicitudId, decision, motivo, comentario) => accion({ op: "nueva_fecha.resolver", solicitudId, decision, motivo, comentario })}
             onCerrar={() => setNuevaFecha(null)}
           />
         );

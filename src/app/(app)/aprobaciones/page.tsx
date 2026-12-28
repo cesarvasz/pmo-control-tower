@@ -32,7 +32,7 @@ export default function AprobacionesPage() {
       <div className="mb-4">
         <h1 className="text-lg font-bold text-[var(--text-primary)]">Aprobaciones</h1>
         <p className="text-[0.82rem] text-[var(--text-muted)]">
-          Nuevas fechas límite que esperan tu aprobación. La fecha solo entra en vigor si la apruebas; si la rechazas, el PM recibe tu motivo.
+          Nuevas fechas límite que esperan tu aprobación. La fecha solo entra en vigor si la apruebas (puedes dejarle un comentario al PM); si la rechazas, el PM recibe tu motivo.
         </p>
       </div>
       {error ? <ErrorBox msg={error} /> : !data ? <Loader /> : !data.solicitudes.length ? (
@@ -55,8 +55,8 @@ export default function AprobacionesPage() {
               {v.sinSponsor
                 ? <p className="text-[0.76rem] text-[var(--text-muted)]">Este proyecto no tiene Sponsor: la resuelve un Admin.</p>
                 : data.esAdmin && <p className="text-[0.76rem] text-[var(--text-muted)]">La aprueba {nombresDe(s.aprobadores)}; como Admin puedes resolverla en su lugar.</p>}
-              <ResolverSolicitud onResolver={async (decision, motivo) => {
-                await enviar("/api/aprobaciones", "POST", { solicitudId: s.id, decision, motivo });
+              <ResolverSolicitud onResolver={async (decision, motivo, comentario) => {
+                await enviar("/api/aprobaciones", "POST", { solicitudId: s.id, decision, motivo, comentario });
                 await recargar();
               }} />
             </li>

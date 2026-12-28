@@ -10,7 +10,7 @@ import Modal from "@/components/Modal";
 import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
 import { hoyLocal } from "../../dominio/formulas";
 import {
-  ETIQUETA_DETALLE, MAX_DETALLE, MAX_RAZON, MIN_DETALLE, MIN_MOTIVO_RECHAZO, MIN_RAZON, nombresDe, opcionResponsableAtraso, pideDetalle, ROLES_ATRASO,
+  ETIQUETA_DETALLE, MAX_COMENTARIO, MAX_DETALLE, MAX_RAZON, MIN_DETALLE, MIN_MOTIVO_RECHAZO, MIN_RAZON, nombresDe, opcionResponsableAtraso, pideDetalle, ROLES_ATRASO,
   TEXTO_ESTADO, textoResponsableAtraso, tienePersona, type NombresPorRolAtraso, type RolAtraso, type SolicitudFecha,
 } from "../../dominio/nueva-fecha";
 import { BotonCelda, vacio } from "../celdas/comun";
@@ -37,15 +37,21 @@ export function CeldaNuevaFecha({ valor, marca, onAbrir }: { valor: string | nul
   );
 }
 
-/** Aprobar / Rechazar (con motivo). Lo usan el popup de la celda y la página /aprobaciones. */
-export function ResolverSolicitud({ onResolver }: { onResolver(decision: "aprobar" | "rechazar", motivo?: string): Promise<void> }) {
+/** Aprobar (con comentario opcional) / Rechazar (con motivo). Lo usan el popup de la celda y la página /aprobaciones; igual que la tarjeta de
+ *  Chat: lo escrito en «Comentario» va con la aprobación y, si se rechaza, pasa como motivo. */
+export function ResolverSolicitud({ onResolver }: {
+  onResolver(decision: "aprobar" | "rechazar", motivo?: string, comentario?: string): Promise<void>;
+}) {
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [comentario, setComentario] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   async function resolver(decision: "aprobar" | "rechazar") {
     setFallo(null); setEnviando(true);
-    try { await onResolver(decision, decision === "rechazar" ? motivo : undefined); } catch (e) { setFallo(e instanceof Error ? e.message : "No se pudo guardar"); } finally { setEnviando(false); }
+    try {
+      await onResolver(decision, decision === "rechazar" ? motivo : undefined, decision === "aprobar" && comentario.trim() ? comentario : undefined);
+    } catch (e) { setFallo(e instanceof Error ? e.message : "No se pudo guardar"); } finally { setEnviando(false); }
   }
   const motivoOk = motivo.trim().length >= MIN_MOTIVO_RECHAZO;
   return (
@@ -63,10 +69,17 @@ export function ResolverSolicitud({ onResolver }: { onResolver(decision: "aproba
           </div>
         </>
       ) : (
-        <div className="flex justify-end gap-2">
-          <Boton onClick={() => setRechazando(true)} disabled={enviando}>Rechazar…</Boton>
-          <Boton primario onClick={() => { void resolver("aprobar"); }} disabled={enviando}>{enviando ? "Guardando…" : "✅ Aprobar"}</Boton>
-        </div>
+        <>
+          <textarea
+            value={comentario} onChange={(e) => setComentario(e.target.value)} rows={2} maxLength={MAX_COMENTARIO}
+            placeholder="Comentario (opcional): el PM lo recibe con tu respuesta"
+            {...estiloControl} className={`${estiloControl.className} w-full py-1.5`}
+          />
+          <div className="flex justify-end gap-2">
+            <Boton onClick={() => { if (!motivo.trim()) setMotivo(comentario); setRechazando(true); }} disabled={enviando}>Rechazar…</Boton>
+            <Boton primario onClick={() => { void resolver("aprobar"); }} disabled={enviando}>{enviando ? "Guardando…" : "✅ Aprobar"}</Boton>
+          </div>
+        </>
       )}
     </div>
   );
@@ -133,7 +146,7 @@ export default function SolicitudFechaModal({
   puedeSolicitar: boolean;
   onSolicitar(d: { fecha: string; razon: string; responsableRol: RolAtraso; responsableDetalle: string | null }): Promise<void>;
   onCancelar(solicitudId: string): Promise<void>;
-  onResolver(solicitudId: string, decision: "aprobar" | "rechazar", motivo?: string): Promise<void>;
+  onResolver(solicitudId: string, decision: "aprobar" | "rechazar", motivo?: string, comentario?: string): Promise<void>;
   onCerrar(): void;
 }) {
   const pendiente = solicitudes.find((s) => s.estado === "pendiente") ?? null;
@@ -203,7 +216,7 @@ export default function SolicitudFechaModal({
                 <Boton onClick={() => { void accion(() => onCancelar(pendiente.id), "Solicitud cancelada."); }}>Cancelar solicitud</Boton>
               ) : <span />}
               {pendiente.puedoResolver && (
-                <ResolverSolicitud onResolver={(decision, motivo) => onResolver(pendiente.id, decision, motivo).then(() => {
+                <ResolverSolicitud onResolver={(decision, motivo, comentario) => onResolver(pendiente.id, decision, motivo, comentario).then(() => {
                   setHecho(decision === "aprobar" ? "Aprobada: ya es la New Limit Date." : "Rechazada: el PM recibe el motivo.");
                 })} />
               )}
