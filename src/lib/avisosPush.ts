@@ -39,14 +39,14 @@ export function avisoNuevaFechaPorAprobar(d: DatosAvisoFecha): AvisoPush {
   };
 }
 
-export type RespuestaFecha = { estado: "aprobada"; por: string } | { estado: "rechazada"; por: string; motivo: string };
+export type RespuestaFecha = { estado: "aprobada"; por: string; comentario?: string | null } | { estado: "rechazada"; por: string; motivo: string };
 
 export function avisoRespuestaNuevaFecha(d: DatosAvisoFecha, r: RespuestaFecha): AvisoPush {
   const url = d.tableroId ? `/tableros?abrir=${d.tableroId}` : "/tableros";
   return r.estado === "aprobada"
     ? {
       titulo: "Nueva fecha aprobada",
-      cuerpo: `${r.por} aprobó ${d.fecha} para ${d.proyecto} · ${d.elemento}.`,
+      cuerpo: `${r.por} aprobó ${d.fecha} para ${d.proyecto} · ${d.elemento}.${r.comentario ? ` Comentario: ${r.comentario}` : ""}`,
       url,
       etiqueta: `nueva-fecha-${d.solicitudId}`,
     }

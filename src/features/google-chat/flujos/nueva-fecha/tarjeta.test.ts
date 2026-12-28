@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ACCION_APROBAR, ACCION_CONFIRMAR_RECHAZO, ACCION_RECHAZAR, avisoAlSolicitante, dialogoRechazo, mensajeDeTarjeta, tarjetaResuelta, tarjetaSolicitud,
+  ACCION_APROBAR, ACCION_CONFIRMAR_RECHAZO, ACCION_RECHAZAR, avisoAlSolicitante, CAMPO_COMENTARIO, dialogoRechazo, mensajeDeTarjeta, tarjetaResuelta, tarjetaSolicitud,
   textoSolicitud, type DatosTarjetaFecha,
 } from "./tarjeta";
 import { contactoDeEvento } from "../../nucleo/contactos";
@@ -27,6 +27,16 @@ describe("tarjeta de New Limit Date por aprobar", () => {
     expect(t).toContain("OPEN_DIALOG"); // Rechazar abre el diálogo del motivo
     expect(t).toContain(`"value":"${d.solicitudId}"`);
     expect(t).toContain("https://ejemplo.com/aprobaciones");
+  });
+
+  it("trae la caja «Comentario (opcional)» y, aprobada con comentario, se lo muestra al PM", () => {
+    const t = tarjetaSolicitud(d, URL_BOT);
+    expect(json(t)).toContain(`"name":"${CAMPO_COMENTARIO}"`);
+    expect(json(t)).toContain("Comentario (opcional)");
+    const r = { estado: "aprobada" as const, por: "Patricia López", comentario: "Ok, pero que no se repita" };
+    expect(json(tarjetaResuelta(d, r))).toContain("Comentario: Ok, pero que no se repita");
+    expect(avisoAlSolicitante(d, r).text).toContain("Comentario: Ok, pero que no se repita");
+    expect(avisoAlSolicitante(d, { estado: "aprobada", por: "Patricia López" }).text).not.toContain("Comentario");
   });
 
   it("recordatorio y proyecto sin Sponsor", () => {

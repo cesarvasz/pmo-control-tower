@@ -111,6 +111,7 @@ function LineaHistorial({ s }: { s: SolicitudFecha }) {
       <div className="text-[0.76rem] text-[var(--text-muted)]">Pedida por {s.solicitadoPorNombre} · {textoMomento(s.creadoAt)} · Responsable del atraso: {textoResponsableAtraso(s.responsableRol, s.responsableNombre, s.responsableDetalle)}</div>
       <div className="whitespace-pre-wrap text-[0.78rem] text-[var(--text-secondary)]">{s.razon}</div>
       {s.motivoRechazo && <div className="text-[0.78rem]" style={{ color: "var(--bad)" }}>Motivo del rechazo: {s.motivoRechazo}</div>}
+      {s.comentario && <div className="whitespace-pre-wrap text-[0.78rem]" style={{ color: "var(--ok)" }}>Comentario de {s.resueltoPorNombre ?? "quien aprobó"}: {s.comentario}</div>}
     </li>
   );
 }

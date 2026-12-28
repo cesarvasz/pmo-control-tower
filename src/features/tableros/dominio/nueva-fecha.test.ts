@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aprobadoresDe, busquedaDeSponsor, leerDetalle, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MAX_DETALLE, MENSAJE_DETALLE, MIN_RAZON, nombresDe, nuevaFechaConAprobacion,
+  aprobadoresDe, busquedaDeSponsor, leerComentario, leerDetalle, MAX_COMENTARIO, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MAX_DETALLE, MENSAJE_DETALLE, MIN_RAZON, nombresDe, nuevaFechaConAprobacion,
   opcionResponsableAtraso, pideDetalle, puedeResolver, solicitudesDeCelda, sponsorIdsDeIniciativa, textoResponsableAtraso, tienePersona, type EstadoSolicitud,
 } from "./nueva-fecha";
 
@@ -126,6 +126,17 @@ describe("aprobadoresDe / nombresDe", () => {
     expect(nombresDe([{ nombre: "Ana" }])).toBe("Ana");
     expect(nombresDe([{ nombre: "Ana" }, { nombre: "Luis" }, { nombre: "Marta" }])).toBe("Ana, Luis y Marta");
     expect(nombresDe([])).toBe("");
+  });
+});
+
+describe("leerComentario (opcional al aprobar)", () => {
+  it("vacío → null; se limpia; largo → recortado", () => {
+    expect(leerComentario("   ")).toBeNull();
+    expect(leerComentario(undefined)).toBeNull();
+    expect(leerComentario("  Ok \r\n\r\n\r\n sigan ")).toBe("Ok \n\n sigan");
+    const largo = leerComentario("x".repeat(MAX_COMENTARIO + 50))!;
+    expect(largo.length).toBe(MAX_COMENTARIO);
+    expect(largo.endsWith("…")).toBe(true);
   });
 });
 

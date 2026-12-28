@@ -14,6 +14,8 @@ export const ACCION_RECHAZAR = "rechazar";
 export const ACCION_CONFIRMAR_RECHAZO = "rechazar_confirmar";
 export const PARAM_SOLICITUD = "solicitud";
 export const CAMPO_MOTIVO = "motivo";
+/** Caja de la tarjeta (2026-12-28): comentario opcional al aprobar; si se rechaza, pasa como motivo al diálogo. */
+export const CAMPO_COMENTARIO = "comentario";
 const CARD_ID = "nueva-fecha";
 
 /** Lo que se muestra de una solicitud (fechas ya como texto). */
@@ -38,7 +40,7 @@ export interface DatosTarjetaFecha {
 }
 
 export type Resolucion =
-  | { estado: "aprobada"; por: string }
+  | { estado: "aprobada"; por: string; comentario?: string | null }
   | { estado: "rechazada"; por: string; motivo: string }
   | { estado: "cancelada"; por: string };
 
@@ -67,11 +69,14 @@ export function tarjetaSolicitud(d: DatosTarjetaFecha, url: string, recordatorio
     header: cabecera(d, recordatorio ? "⏰ Sigue pendiente: nueva fecha límite" : "📅 Nueva fecha límite por aprobar"),
     sections: [
       { widgets: [...datos(d), { textParagraph: { text: `<i>${escapar(nota)}</i>` } }] },
-      { widgets: [{ buttonList: { buttons: [
+      { widgets: [
+        { textInput: { name: CAMPO_COMENTARIO, label: "Comentario (opcional)", type: "MULTIPLE_LINE", hintText: "El PM lo recibe con tu respuesta" } },
+        { buttonList: { buttons: [
         botonBot({ url, flujo: FLUJO_NUEVA_FECHA, accion: ACCION_APROBAR, texto: "✅ Aprobar", parametros: p }),
         botonBot({ url, flujo: FLUJO_NUEVA_FECHA, accion: ACCION_RECHAZAR, texto: "Rechazar", dialogo: true, secundario: true, parametros: p }),
         botonEnlace("Abrir en la app", d.enlace),
-      ] } }] },
+        ] } },
+      ] },
     ],
   };
 }
@@ -83,7 +88,7 @@ const TITULO_RESUELTA: Record<Resolucion["estado"], string> = {
 };
 
 function lineaResolucion(r: Resolucion): string {
-  if (r.estado === "aprobada") return `Aprobada por ${r.por}. Ya es la New Limit Date del elemento.`;
+  if (r.estado === "aprobada") return `Aprobada por ${r.por}. Ya es la New Limit Date del elemento.${r.comentario ? ` Comentario: ${r.comentario}` : ""}`;
   if (r.estado === "rechazada") return `Rechazada por ${r.por}. Motivo: ${r.motivo}`;
   return `${r.por} la canceló (pidió otra fecha o ya no hace falta).`;
 }
@@ -132,7 +137,7 @@ export const textoSolicitud = (d: Pick<DatosTarjetaFecha, "proyecto" | "elemento
 /** El aviso al PM cuando su solicitud se resuelve. */
 export function avisoAlSolicitante(d: DatosTarjetaFecha, r: Exclude<Resolucion, { estado: "cancelada" }>): MensajeBot {
   const texto = r.estado === "aprobada"
-    ? `✅ ${r.por} aprobó la nueva fecha límite (${d.fecha}) de ${d.proyecto} · ${d.elemento}.`
+    ? `✅ ${r.por} aprobó la nueva fecha límite (${d.fecha}) de ${d.proyecto} · ${d.elemento}.${r.comentario ? ` Comentario: ${r.comentario}` : ""}`
     : `✖ ${r.por} rechazó la nueva fecha límite (${d.fecha}) de ${d.proyecto} · ${d.elemento}. Motivo: ${r.motivo}`;
   return mensajeDeTarjeta(texto, tarjetaResuelta(d, r));
 }

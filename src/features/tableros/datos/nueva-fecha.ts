@@ -12,7 +12,7 @@ import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import { BOOTSTRAP_ADMIN_ROLE_ID } from "@/lib/registry";
 import type { Json, Tables } from "@/types/supabase";
 import {
-  aprobadoresDe, busquedaDeSponsor, esRolAtraso, leerMotivoRechazo, MENSAJE_MOTIVO_RECHAZO, nombresDe, pideDetalle, puedeResolver, sponsorIdsDeIniciativa, TEXTO_ESTADO,
+  aprobadoresDe, busquedaDeSponsor, esRolAtraso, leerComentario, leerMotivoRechazo, MENSAJE_MOTIVO_RECHAZO, nombresDe, pideDetalle, puedeResolver, sponsorIdsDeIniciativa, TEXTO_ESTADO,
   textoResponsableAtraso, tienePersona,
   SIN_NOMBRES_ROL, type Aprobador, type DatosSolicitud, type EstadoSolicitud, type NombresPorRolAtraso, type SolicitudFecha,
 } from "../dominio/nueva-fecha";
@@ -67,7 +67,7 @@ export function aSolicitud(r: Fila): SolicitudFecha {
     responsableDetalle: r.responsable_detalle ?? null,
     solicitadoPorEmail: r.solicitado_por_email, solicitadoPorNombre: r.solicitado_por_nombre,
     aprobadores: aprobadoresDe(r.aprobadores), sinSponsor: r.sin_sponsor,
-    estado: r.estado as EstadoSolicitud, motivoRechazo: r.motivo_rechazo,
+    estado: r.estado as EstadoSolicitud, motivoRechazo: r.motivo_rechazo, comentario: r.comentario ?? null,
     resueltoPorEmail: r.resuelto_por_email, resueltoPorNombre: r.resuelto_por_nombre,
     resueltoVia: r.resuelto_via === "chat" || r.resuelto_via === "app" ? r.resuelto_via : null, resueltoAt: r.resuelto_at,
     creadoAt: r.creado_at,
@@ -285,17 +285,19 @@ export async function solicitudResoluble(id: string, quien: { email: string; esA
 }
 
 export async function resolverSolicitud(o: {
-  id: string; decision: "aprobar" | "rechazar"; motivo?: unknown; quien: QuienActua & { esAdmin: boolean }; via: "chat" | "app"; tableroId?: string;
+  id: string; decision: "aprobar" | "rechazar"; motivo?: unknown; comentario?: unknown; quien: QuienActua & { esAdmin: boolean }; via: "chat" | "app"; tableroId?: string;
 }): Promise<SolicitudFecha> {
   await solicitudResoluble(o.id, o.quien, o.tableroId);
   const motivo = o.decision === "rechazar" ? leerMotivoRechazo(o.motivo) : null;
   if (o.decision === "rechazar" && !motivo) throw new ErrorTablero(400, MENSAJE_MOTIVO_RECHAZO);
+  // Al aprobar, un comentario opcional (al rechazar, el comentario ES el motivo).
+  const comentario = o.decision === "aprobar" ? leerComentario(o.comentario) : null;
 
   const ahora = new Date().toISOString();
   const estado: EstadoSolicitud = o.decision === "aprobar" ? "aprobada" : "rechazada";
   // Solo si sigue pendiente: si dos aprobadores tocan a la vez, gana el primero.
   const tomadas = unwrap(await db().from("tablero_solicitudes_fecha").update({
-    estado, motivo_rechazo: motivo, resuelto_por_email: o.quien.email.toLowerCase(), resuelto_por_nombre: o.quien.nombre, resuelto_via: o.via, resuelto_at: ahora,
+    estado, motivo_rechazo: motivo, comentario, resuelto_por_email: o.quien.email.toLowerCase(), resuelto_por_nombre: o.quien.nombre, resuelto_via: o.via, resuelto_at: ahora,
   }).eq("id", o.id).eq("estado", "pendiente").select("*")) ?? [];
   if (!tomadas.length) throw yaResuelta(aSolicitud(await filaDe(o.id)));
   const resuelta = aSolicitud(tomadas[0]);
@@ -308,13 +310,13 @@ export async function resolverSolicitud(o: {
       // Sin elemento ya no hay qué aprobar: se cancela. Cualquier otro fallo la deja pendiente para intentarlo de nuevo.
       unwrap(await db().from("tablero_solicitudes_fecha").update(sinElemento
         ? { estado: "cancelada", resuelto_via: o.via }
-        : { estado: "pendiente", resuelto_por_email: null, resuelto_por_nombre: null, resuelto_via: null, resuelto_at: null }).eq("id", o.id));
+        : { estado: "pendiente", comentario: null, resuelto_por_email: null, resuelto_por_nombre: null, resuelto_via: null, resuelto_at: null }).eq("id", o.id));
       throw err;
     }
   }
 
   const r: Exclude<Resolucion, { estado: "cancelada" }> = o.decision === "aprobar"
-    ? { estado: "aprobada", por: o.quien.nombre }
+    ? { estado: "aprobada", por: o.quien.nombre, comentario }
     : { estado: "rechazada", por: o.quien.nombre, motivo: motivo! };
   despues(async () => { await cerrarTarjetas(o.id, r); await avisarSolicitante(resuelta, r); });
   // Aviso push a quien la pidió (fase 5 de la app móvil), aparte del de Chat: le llega aunque no le haya hablado al bot.

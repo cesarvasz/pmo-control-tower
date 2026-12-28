@@ -724,7 +724,7 @@ const OPERACIONES: OperacionDef[] = [
     async ejecutar(ctx, d) {
       if (d.decision !== "aprobar" && d.decision !== "rechazar") throw new ErrorTablero(400, "Decisión inválida");
       const quien = { email: ctx.me.email, nombre: ctx.me.displayName || ctx.me.email, uid: ctx.me.uid, esAdmin: ctx.acceso.usuario.esAdmin };
-      const solicitud = await resolverSolicitud({ id: id(d, "solicitudId"), decision: d.decision, motivo: d.motivo, quien, via: "app", tableroId: ctx.tablero.id });
+      const solicitud = await resolverSolicitud({ id: id(d, "solicitudId"), decision: d.decision, motivo: d.motivo, comentario: d.comentario, quien, via: "app", tableroId: ctx.tablero.id });
       return { solicitud };
     },
   },

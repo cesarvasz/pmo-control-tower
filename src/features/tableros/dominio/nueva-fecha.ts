@@ -95,6 +95,8 @@ export interface SolicitudFecha {
   sinSponsor: boolean;
   estado: EstadoSolicitud;
   motivoRechazo: string | null;
+  /** Comentario OPCIONAL de quien la aprobó (2026-12-28). null = sin comentario. */
+  comentario: string | null;
   resueltoPorEmail: string | null;
   resueltoPorNombre: string | null;
   resueltoVia: "chat" | "app" | null;
@@ -153,6 +155,15 @@ export function leerSolicitud(d: Record<string, unknown>, actual: unknown): { da
 export function leerMotivoRechazo(v: unknown): string | null {
   const m = limpio(v);
   return m.length >= MIN_MOTIVO_RECHAZO && m.length <= MAX_MOTIVO_RECHAZO ? m : null;
+}
+
+export const MAX_COMENTARIO = 1000;
+
+/** El comentario opcional al aprobar: vacío → null; más largo que MAX_COMENTARIO → se recorta (no se pierde la aprobación por eso). */
+export function leerComentario(v: unknown): string | null {
+  const c = limpio(v);
+  if (!c) return null;
+  return c.length <= MAX_COMENTARIO ? c : `${c.slice(0, MAX_COMENTARIO - 1).trimEnd()}…`;
 }
 
 export const MENSAJE_MOTIVO_RECHAZO = `Escribe el motivo del rechazo (mínimo ${MIN_MOTIVO_RECHAZO} caracteres): el PM lo recibe.`;

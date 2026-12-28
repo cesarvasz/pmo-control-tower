@@ -2034,6 +2034,7 @@ export type Database = {
         Row: {
           aprobadores: Json
           columna_id: string
+          comentario: string | null
           creado_at: string
           elemento_id: string
           estado: string
@@ -2061,6 +2062,7 @@ export type Database = {
         Insert: {
           aprobadores?: Json
           columna_id: string
+          comentario?: string | null
           creado_at?: string
           elemento_id: string
           estado?: string
@@ -2088,6 +2090,7 @@ export type Database = {
         Update: {
           aprobadores?: Json
           columna_id?: string
+          comentario?: string | null
           creado_at?: string
           elemento_id?: string
           estado?: string
