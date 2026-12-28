@@ -10,7 +10,7 @@ import { categoriaTablero, rolesFaltantes, textoRolRequerido } from "../../domin
 import { rolColumna } from "../../dominio/roles";
 import { cambioElPrincipal } from "../../dominio/responsables";
 import { puede, reglaQueAplica, type ReglaPermiso, type UsuarioTableros } from "../../dominio/permisos";
-import { columnasDe, seMidePorItem, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
+import { columnasDe, porOrden, seMidePorItem, type Columna, type Elemento, type Grupo, type Nivel, type TableroCompleto } from "../../dominio/tablero";
 import { Boton, enviar, estiloControl, Nota, useCarga } from "../comun";
 import { Celda, type EntornoCelda, type PersonaCorta } from "../celdas";
 import type { ArchivoCelda } from "../celdas/comun";
@@ -65,6 +65,8 @@ import { conActividad } from "@/lib/actividad";
 import ReporteProyecto from "@/components/ReporteProyecto";
 import MinutasVista from "../minutas/MinutasVista";
 import ExportarExcelModal from "./ExportarExcelModal";
+import { useArrastrarFilas } from "./arrastrar";
+import { moverA, renumerar } from "../../dominio/reordenar";
 import StatusCardVentana from "@/components/StatusCardVentana";
 import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import { tieneAccionTableros } from "../../dominio/acciones";
@@ -100,9 +102,11 @@ const tdCelda = { padding: 0, borderLeft: "1px solid var(--border-subtle)" } as 
 const thDatos = { padding: "10px 8px", whiteSpace: "normal", lineHeight: 1.2, overflowWrap: "anywhere" } as const;
 /** Ancho de la columna del «ojito» (ver toda la fila), al final de cada fila. */
 const ANCHO_OJO = 36;
-/** Ancho de la primera columna de los items: solo «▸» (ver subelementos), o con las flechas ↑↓ para reordenar. */
+/** Ancho de la primera columna de los items: solo «▸» (ver subelementos), o con el asa «⠿» para arrastrar y reordenar. */
 const ANCHO_TOGGLE = 36;
-const ANCHO_CON_FLECHAS = 84;
+const ANCHO_CON_ASA = 60;
+/** El asa «⠿» de arrastrar (items y subelementos): tenue, se marca al pasar el puntero. */
+const estiloAsa = "rounded px-1 text-[1rem] leading-none text-[var(--text-muted)] hover:bg-[var(--bg-base)] hover:text-[var(--accent)] focus-visible:text-[var(--accent)]";
 
 /**
  * Ancho (px) de cada columna de datos, para que la tabla quepa SIN scroll horizontal en una pantalla normal (pedido 2026-12-11).
@@ -232,6 +236,18 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     });
   }
   const hacer = (datos: Record<string, unknown>) => { op(datos).catch(() => {}); };
+
+  // Arrastrar para reordenar (2026-12-28, reemplaza a las flechas ↑↓): el nuevo orden se ve al instante y se guarda en segundo plano.
+  const arrastrar = useArrastrarFilas((_lista, elementoId, posicion) => {
+    setData((d) => {
+      const e = d?.elementos.find((x) => x.id === elementoId);
+      if (!d || !e) return d;
+      const hermanos = d.elementos.filter((x) => (e.parentId ? x.parentId === e.parentId : !x.parentId && x.grupoId === e.grupoId));
+      const cambios = new Map(renumerar(moverA(hermanos, elementoId, posicion)).map((x) => [x.id, x.orden]));
+      return cambios.size ? { ...d, elementos: d.elementos.map((x) => (cambios.has(x.id) ? { ...x, orden: cambios.get(x.id)! } : x)).sort(porOrden) } : d;
+    });
+    hacer({ op: "elemento.colocar", elementoId, posicion });
+  });
 
   /** Cambio de celda: se ve al instante y se guarda en segundo plano. */
   function cambiarValor(e: Elemento, c: Columna, valor: unknown) {
@@ -394,8 +410,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   /** Los subelementos marcados (de cualquier elemento): comparten columnas, así que un cambio en uno se aplica a todos. */
   const marcadosSub = elementos.filter((e) => e.parentId && seleccion.has(e.id));
   const conMarcas = puedeCrear;
-  // El ancho no cambia con el buscador (las flechas se esconden, la columna se queda) para que la tabla no brinque al escribir.
-  const anchoPrimera = puedeCrear && !soloLoMio ? ANCHO_CON_FLECHAS : ANCHO_TOGGLE;
+  // El ancho no cambia con el buscador (el asa se esconde, la columna se queda) para que la tabla no brinque al escribir.
+  const anchoPrimera = puedeCrear && !soloLoMio ? ANCHO_CON_ASA : ANCHO_TOGGLE;
   const anchoItems = tablaPareja(colsItem, [...(conMarcas ? [30] : []), anchoPrimera], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
 
   // ── Resumen de arriba: Plan Cost / Final Cost totales (tableros con costo por CPM) y el botón general de alertas ──
@@ -507,7 +523,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   /** ¿Se puede reordenar este elemento entre sus hermanos? Items y subelementos, en cualquier tablero (2026-12-24: antes solo los
    *  subelementos). Los items no se mueven con el buscador puesto ni viendo «solo lo mío»: la flecha cambiaría el lugar con un vecino que no se ve. */
   const puedeReordenar = (e: Elemento) => puede(u, "editar_valor", tablero, R, { elemento: e });
-  const flechasItems = puedeCrear && !busca.trim() && !soloLoMio;
+  // Arrastrar: no con el buscador ni con «Solo lo mío» (la lista en pantalla no es la completa y el lugar no se sabría).
+  const asas = puedeCrear && !busca.trim() && !soloLoMio;
   /** Pasos de un entregable de desarrollo: solo en tableros creados desde una plantilla. */
   const conEntregables = !!tablero.plantillaId && puedeCrear && !formulario;
 
@@ -643,7 +660,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   function subelementos(padre: Elemento) {
     const subs = subsPorPadre.get(padre.id) ?? [];
-    const ancho = tablaPareja(colsSub, [...(conMarcas ? [30] : []), ...(puedeCrear ? [44] : [])], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
+    const ancho = tablaPareja(colsSub, [...(conMarcas ? [30] : []), ...(puedeCrear ? [28] : [])], [ANCHO_OJO, ...(puedeEstructura ? [40] : [])]);
     return (
       <div className="my-1 overflow-x-auto rounded-lg border" style={{ borderColor: "var(--border)" }}>
         <table className="pmo" style={ancho.estilo}>
@@ -659,7 +676,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                   />
                 </th>
               )}
-              {puedeCrear && <th style={{ width: 44 }} />}
+              {puedeCrear && <th style={{ width: 28 }} />}
               <th>Subelemento</th>
               {colsSub.map((c) => <th key={c.id} style={thDatos}>{encabezado(c, colsSub)}</th>)}
               <th style={{ width: ANCHO_OJO }}><span className="sr-only">Detalle</span></th>
@@ -672,7 +689,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           </thead>
           <tbody>
             {subs.map((s, i) => (
-              <tr key={s.id} style={seleccion.has(s.id) ? { background: "var(--bg-accent-soft)" } : undefined}>
+              <tr
+                key={s.id} {...(asas ? arrastrar.filaProps(`p:${padre.id}`, s.id) : {})}
+                style={{ ...(seleccion.has(s.id) ? { background: "var(--bg-accent-soft)" } : {}), ...(arrastrar.arrastre?.id === s.id ? { opacity: 0.4 } : {}) }}
+              >
                 {conMarcas && (
                   <td style={{ padding: "2px 4px", textAlign: "center" }}>
                     <input
@@ -682,12 +702,9 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                   </td>
                 )}
                 {puedeCrear && (
-                  <td style={{ padding: "2px 2px", whiteSpace: "nowrap" }}>
-                    {puedeReordenar(s) && (
-                      <>
-                        <button type="button" className={botonMini} disabled={i === 0} onClick={() => hacer({ op: "elemento.reordenar", elementoId: s.id, direccion: -1 })} aria-label={`Subir ${s.nombre}`} title="Subir">↑</button>
-                        <button type="button" className={botonMini} disabled={i === subs.length - 1} onClick={() => hacer({ op: "elemento.reordenar", elementoId: s.id, direccion: 1 })} aria-label={`Bajar ${s.nombre}`} title="Bajar">↓</button>
-                      </>
+                  <td style={{ padding: "2px 2px", textAlign: "center", whiteSpace: "nowrap" }}>
+                    {asas && puedeReordenar(s) && (
+                      <button type="button" className={estiloAsa} {...arrastrar.asaProps(`p:${padre.id}`, s.id, s.nombre, i, subs.length)}>⠿</button>
                     )}
                   </td>
                 )}
@@ -711,6 +728,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Mientras se arrastra una fila: la línea donde caerá y la etiqueta con su nombre */}
+      {arrastrar.capa}
       {/* Encabezado (en la página propia de Iniciativas lo pone la página) */}
       {!pagina && <div className="flex flex-wrap items-center gap-3">
         <Boton onClick={onVolver}>← Tableros</Boton>
@@ -888,7 +907,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                       const abierto = abiertos.has(e.id);
                       return (
                         <Fragment key={e.id}>
-                          <tr style={seleccion.has(e.id) ? { background: "var(--bg-accent-soft)" } : undefined}>
+                          <tr
+                            {...(asas ? arrastrar.filaProps(`g:${g.id}`, e.id) : {})}
+                            style={{ ...(seleccion.has(e.id) ? { background: "var(--bg-accent-soft)" } : {}), ...(arrastrar.arrastre?.id === e.id ? { opacity: 0.4 } : {}) }}
+                          >
                             {conMarcas && (
                               <td style={{ padding: "2px 4px", textAlign: "center" }}>
                                 <input
@@ -899,11 +921,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                               </td>
                             )}
                             <td style={{ padding: "2px 2px", textAlign: "center", whiteSpace: "nowrap" }}>
-                              {flechasItems && puedeReordenar(e) && (
-                                <>
-                                  <button type="button" className={botonMini} disabled={i === 0} onClick={() => hacer({ op: "elemento.reordenar", elementoId: e.id, direccion: -1 })} aria-label={`Subir ${e.nombre}`} title="Subir">↑</button>
-                                  <button type="button" className={botonMini} disabled={i === items.length - 1} onClick={() => hacer({ op: "elemento.reordenar", elementoId: e.id, direccion: 1 })} aria-label={`Bajar ${e.nombre}`} title="Bajar">↓</button>
-                                </>
+                              {asas && puedeReordenar(e) && (
+                                <button type="button" className={estiloAsa} {...arrastrar.asaProps(`g:${g.id}`, e.id, e.nombre, i, items.length)}>⠿</button>
                               )}
                               <button type="button" className={botonMini} onClick={() => { if (abierto) setSeleccion((sel) => { const n = new Set(sel); for (const x of subs) n.delete(x.id); return n; }); setAbiertos((s) => alternar(s, e.id)); }} aria-label={abierto ? "Ocultar subelementos" : "Ver subelementos"} title="Subelementos">
                                 {abierto ? "▾" : "▸"}{subs.length > 0 && <span className="ml-0.5 text-[0.7rem]">{subs.length}</span>}

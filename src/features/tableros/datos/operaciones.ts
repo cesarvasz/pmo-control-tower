@@ -33,6 +33,7 @@ import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantil
 import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
 import { fechaInicioValida, MENSAJE_CPM_BLOQUEADO } from "../dominio/cpm";
 import { rolesDelProyecto } from "./roles-proyecto";
+import { moverA, renumerar } from "../dominio/reordenar";
 import { guardarCostosSoftware } from "./costos-software";
 import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, midePorCierre, paqueteDe, type PasoEntregable } from "../dominio/pasos-entregable";
 import {
@@ -627,6 +628,24 @@ const OPERACIONES: OperacionDef[] = [
       [lista[i], lista[j]] = [lista[j], lista[i]];
       // Se renumera todo (0,1,2…): así un empate de orden no deja el cambio sin efecto.
       for (const [n, x] of lista.entries()) if (x.orden !== n) unwrap(await db().from("elementos").update({ orden: n }).eq("id", x.id));
+      await tocarTablero(ctx);
+    },
+  },
+  // Arrastrar para reordenar (2026-12-28; reemplaza a las flechas ↑↓ en pantalla): deja el elemento en `posicion` (0 = primero) entre sus
+  // hermanos —los subelementos de su item, o los items de su grupo—, en el orden de la pantalla (porOrden), y renumera 0, 1, 2… Solo cambia
+  // de lugar: no lo pasa a otro grupo ni a otro item (eso es «Mover a» / elemento.mover).
+  {
+    clave: "elemento.colocar",
+    async ejecutar(ctx, d) {
+      const e = await elemento(ctx, id(d, "elementoId"));
+      exigir(ctx, "editar_valor", { elemento: e });
+      if (typeof d.posicion !== "number" || !Number.isInteger(d.posicion) || d.posicion < 0) throw new ErrorTablero(400, "Posición inválida");
+      const hermanos = unwrap(await (e.parentId
+        ? db().from("elementos").select("id, orden").eq("parent_id", e.parentId).is("archivado_at", null)
+        : db().from("elementos").select("id, orden").eq("grupo_id", e.grupoId!).is("parent_id", null).is("archivado_at", null))) ?? [];
+      const cambios = renumerar(moverA(hermanos.sort(porOrden), e.id, d.posicion));
+      if (!cambios.length) return;
+      await Promise.all(cambios.map(async (x) => unwrap(await db().from("elementos").update({ orden: x.orden }).eq("id", x.id))));
       await tocarTablero(ctx);
     },
   },

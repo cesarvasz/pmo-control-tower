@@ -104,6 +104,15 @@ describe.skipIf(!ACTIVO)("Tableros · entregable con pasos (integración)", { ti
     const N = PASOS_ENTREGABLE_BASE.map((p) => p.nombre);
     expect(orden).toEqual([N[0], N[1], N[3], N[2], ...N.slice(4)]);
 
+    // Arrastrar (elemento.colocar): el último pasa a ser el primero; luego vuelve al final (posición fuera de rango = al extremo); posición mala = error.
+    const ultimo = (await hijos(dev.id)).at(-1)!;
+    await op({ op: "elemento.colocar", elementoId: ultimo.id, posicion: 0 });
+    expect((await hijos(dev.id))[0].id).toBe(ultimo.id);
+    expect((await hijos(dev.id)).map((e) => e.orden)).toEqual(N.map((_, i) => i));
+    await op({ op: "elemento.colocar", elementoId: ultimo.id, posicion: 99 });
+    expect((await hijos(dev.id)).map((e) => e.nombre)).toEqual(orden);
+    await expect(op({ op: "elemento.colocar", elementoId: ultimo.id, posicion: -1 })).rejects.toThrow(/Posición inválida/);
+
     // Agregar un paso propio: va al final.
     await op({ op: "elemento.crear", parentId: dev.id, nombre: "Paso extra" });
     expect((await hijos(dev.id)).map((e) => e.nombre).at(-1)).toBe("Paso extra");

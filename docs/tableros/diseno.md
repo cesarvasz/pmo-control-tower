@@ -1059,3 +1059,13 @@ Decisiones propuestas por Claude (el usuario pidió solo el botón y las dos opc
 como fecha y número de Excel y el CPM en dos columnas (desde / hasta); van todas las columnas, también las ocultas, menos Alertas; solo lo que el usuario ve («Solo lo mío»
 ya viene recortado). Se arma en el navegador, sin pasar por el servidor. El .xlsx lo genera `src/lib/xlsx.ts` (sin dependencias: se descartó `exceljs` porque trae
 `unzipper` y `uuid` con avisos de seguridad). Reglas: `dominio/exportar-excel.ts`; popup: `ui/tablero/ExportarExcelModal.tsx`.
+
+## Arrastrar para reordenar items y subitems (2026-12-28)
+
+Pedido del usuario: las flechas ↑↓ eran tediosas; se cambian por **arrastrar** y las flechas se quitan de la pantalla. Diseño (propuesto por Claude como «experto en UX»):
+- Se agarra por el **asa «⠿»** a la izquierda de la fila (solo el asa arrastra: la fila se sigue editando normal; en el teléfono la página se desplaza salvo con el dedo en el asa).
+- Mientras se arrastra: la fila se atenúa, una **línea** de color marca dónde caerá y una etiqueta con el nombre sigue al puntero; cerca del borde la página se desplaza sola; **Esc** cancela; un click sin mover (menos de 4 px) no hace nada.
+- Al soltar, el nuevo orden se ve al instante (optimista) y se guarda en segundo plano. Teclado: con el asa enfocada, **↑ / ↓** mueven un lugar.
+- Solo dentro de su lista (los items de su grupo, los subelementos de su item); pasar a otro grupo sigue siendo «Mover a». No con el buscador ni con «Solo lo mío» (la lista en pantalla no es la completa).
+- Eventos de puntero (mouse, dedo, lápiz), no el drag & drop de HTML, que no funciona con el dedo (APK). Op nueva `elemento.colocar { elementoId, posicion }`; `elemento.reordenar` (±1) se queda para compatibilidad.
+- Código: `dominio/reordenar.ts` (dónde cae, línea, desplazamiento), `ui/tablero/arrastrar.tsx` (el gesto), `TableroVista.tsx`.
