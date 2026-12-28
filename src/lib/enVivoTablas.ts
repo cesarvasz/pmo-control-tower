@@ -9,6 +9,9 @@
 export const TABLAS_DE_TABLERO = [
   "tableros", "tablero_grupos", "tablero_columnas", "elementos", "elemento_archivos", "elemento_comentarios",
   "tablero_solicitudes_fecha", "tablero_permisos", "costos_software", "costos_reales", "presupuestos",
+  // Minutas de llamadas (2026-12-24, supabase/migrations/20261224120000_minutas.sql) y las partes de las grabadas en la app
+  // (2026-12-28, 20261228120000_minutas_grabacion.sql).
+  "minutas", "minuta_acciones", "minuta_partes",
 ] as const;
 
 /** Las demás tablas con aviso (sin tablero). */
@@ -79,6 +82,8 @@ const ID = "([0-9a-f-]{36})";
 const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: boolean }[] = [
   { patron: new RegExp(`^/api/tableros/tableros/${ID}$`, "i"), tablas: VISTA_TABLERO, porTablero: true },
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/bitacora$`, "i"), tablas: T("elemento_comentarios", "elemento_archivos"), porTablero: true },
+  // Minutas de llamadas: la lista (y la transcripción con ?minuta=) de ESE tablero.
+  { patron: new RegExp(`^/api/tableros/tableros/${ID}/minutas$`, "i"), tablas: T("minutas", "minuta_acciones", "minuta_partes"), porTablero: true },
   // El historial sale de tablero_historial, que no avisa: siempre cambia junto con su elemento.
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/historial$`, "i"), tablas: T("elementos", "tablero_columnas", "tablero_grupos"), porTablero: true },
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/datos-faltantes$`, "i"), tablas: T("tableros", "tablero_grupos", "tablero_columnas", "elementos", "personas", "costos_software"), porTablero: true },

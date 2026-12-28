@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -9,9 +9,13 @@ const A = "11111111-2222-3333-4444-555555555555";
 const B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
 describe("enVivoTablas · las tablas son las de los triggers", () => {
-  it("las mismas listas que supabase/migrations/20261222170000_avisos_en_vivo.sql (con y sin tablero)", () => {
-    const sql = readFileSync(join(process.cwd(), "supabase/migrations/20261222170000_avisos_en_vivo.sql"), "utf8");
-    const filas = [...sql.matchAll(/\('([a-z_]+)',\s*(null|'[a-z_]+')\)/g)].map((m) => ({ tabla: m[1], conTablero: m[2] !== "null" }));
+  it("las mismas listas que las migraciones que crean los triggers (20261222170000_avisos_en_vivo.sql y las que agregan tablas después)", () => {
+    // Cada migración con avisos trae su lista en un bloque «select * from (values (...)) as v(tabla, columna)».
+    const carpeta = join(process.cwd(), "supabase/migrations");
+    const bloques = readdirSync(carpeta).filter((f) => f.endsWith(".sql")).sort()
+      .flatMap((f) => [...readFileSync(join(carpeta, f), "utf8").matchAll(/select \* from \(values([\s\S]*?)\) as v\(tabla, columna\)/g)].map((m) => m[1]));
+    expect(bloques.length).toBeGreaterThanOrEqual(2);
+    const filas = bloques.flatMap((b) => [...b.matchAll(/\('([a-z_]+)',\s*(null|'[a-z_]+')\)/g)].map((m) => ({ tabla: m[1], conTablero: m[2] !== "null" })));
     expect(filas.filter((f) => f.conTablero).map((f) => f.tabla).sort()).toEqual([...TABLAS_DE_TABLERO].sort());
     expect(filas.filter((f) => !f.conTablero).map((f) => f.tabla).sort()).toEqual([...TABLAS_GLOBALES].sort());
   });

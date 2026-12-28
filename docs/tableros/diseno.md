@@ -870,6 +870,13 @@ Un elemento (item o subelemento) de un **proyecto** puede tener como responsable
 > `tableros.fecha_inicio` queda en la base con lo que tenían PM-2707 y PM-2708, sin uso. Los CPM que ya se habían calculado se
 > conservan como fechas normales, editables. Código: `dominio/cpm.ts` (antes `cronograma-auto.ts`), `diasDelCpm` en `dominio/calculos.ts`.
 > Lo de abajo queda como historia.
+>
+> **2026-12-28 — la fecha de inicio vuelve, solo como DATO** (pedido del usuario: «tiene que ir por default independientemente su clase»).
+> Cifra «Inicio del proyecto» arriba a la derecha de **todo tablero de proyecto** (`categoria = proyecto`: los de plantilla A/B/C y los que
+> vinieron de Monday; antes salía solo donde había columna Days). Se cambia con su ✎ (`FechaInicioModal`, op `tablero.fecha_inicio`,
+> `fechaInicioValida` en `dominio/cpm.ts`, 2020–2040; «Quitar la fecha» la deja en null). La cambia **quien puede editar todo el tablero**
+> (Admin; el PM en su proyecto), como los costos de software, no quien solo ve «lo suyo». Deja historial. **No mueve el CPM** ni nada más.
+> Aprobadas → «Crear el proyecto» sigue sin pedirla.
 
 Pedido del usuario: el CPM de la Fase 1, la Fase 2 y Launch se calcula solo, en cadena, a partir de una **fecha de inicio** del proyecto y de los **Days** de cada elemento. Lógica pura en `dominio/cronograma-auto.ts` (+ tests); la guarda `datos/cronograma-auto.ts` (`recalcularCronograma`).
 

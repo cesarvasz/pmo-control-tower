@@ -31,7 +31,7 @@ import { ErrorTablero } from "./errores";
 import { claseDePlantilla, cpmBloqueadoDelTablero, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
 import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantilla";
 import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
-import { MENSAJE_CPM_BLOQUEADO } from "../dominio/cpm";
+import { fechaInicioValida, MENSAJE_CPM_BLOQUEADO } from "../dominio/cpm";
 import { rolesDelProyecto } from "./roles-proyecto";
 import { guardarCostosSoftware } from "./costos-software";
 import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, type PasoEntregable } from "../dominio/pasos-entregable";
@@ -323,6 +323,26 @@ const OPERACIONES: OperacionDef[] = [
       await historial(ctx, null, "costos_software", antes, despues);
       await tocarTablero(ctx);
       return { costosSoftware: despues };
+    },
+  },
+  // Fecha de inicio DEL PROYECTO (vuelve 2026-12-28 como DATO, en todo tablero de proyecto sea cual sea su plantilla o Clase): solo se guarda y se
+  // muestra arriba del tablero; NO mueve el CPM (el CPM automático se retiró el 2026-12-21). `fechaInicio: null` la quita. La cambia quien puede
+  // editar todo el tablero (el Admin, el PM en su proyecto), igual que los costos de software; no quien solo ve «lo suyo».
+  {
+    clave: "tablero.fecha_inicio",
+    async ejecutar(ctx, d) {
+      if (ctx.tablero.categoria !== "proyecto") throw new ErrorTablero(400, "La fecha de inicio es de los tableros de proyecto");
+      exigir(ctx, "editar_valor");
+      if (!ctx.acceso.usuario.esAdmin && reglaQueAplica(ctx.acceso.usuario, ctx.tablero, ctx.acceso.reglas)?.soloLoMio) {
+        throw new ErrorTablero(403, "Solo quien edita todo el tablero puede cambiar la fecha de inicio del proyecto");
+      }
+      const nueva = d.fechaInicio === null ? null : d.fechaInicio;
+      if (nueva !== null && !fechaInicioValida(nueva)) throw new ErrorTablero(400, "La fecha de inicio no es válida");
+      const antes = ctx.tablero.fechaInicio ?? null;
+      if (antes === nueva) return { fechaInicio: nueva };
+      unwrap(await db().from("tableros").update({ fecha_inicio: nueva, actualizado_at: ahora() }).eq("id", ctx.tablero.id));
+      await historial(ctx, null, "fecha_inicio", antes, nueva);
+      return { fechaInicio: nueva };
     },
   },
   {

@@ -1018,6 +1018,234 @@ export type Database = {
         }
         Relationships: []
       }
+      minuta_acciones: {
+        Row: {
+          accion: string
+          estado: string
+          fecha_compromiso: string | null
+          hecha_at: string | null
+          hecha_por: string | null
+          id: string
+          minuta_id: string
+          orden: number
+          responsable_persona_id: string | null
+          responsable_texto: string | null
+          tablero_id: string
+        }
+        Insert: {
+          accion: string
+          estado?: string
+          fecha_compromiso?: string | null
+          hecha_at?: string | null
+          hecha_por?: string | null
+          id?: string
+          minuta_id: string
+          orden?: number
+          responsable_persona_id?: string | null
+          responsable_texto?: string | null
+          tablero_id: string
+        }
+        Update: {
+          accion?: string
+          estado?: string
+          fecha_compromiso?: string | null
+          hecha_at?: string | null
+          hecha_por?: string | null
+          id?: string
+          minuta_id?: string
+          orden?: number
+          responsable_persona_id?: string | null
+          responsable_texto?: string | null
+          tablero_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minuta_acciones_minuta_id_fkey"
+            columns: ["minuta_id"]
+            isOneToOne: false
+            referencedRelation: "minutas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minuta_acciones_responsable_persona_id_fkey"
+            columns: ["responsable_persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minuta_acciones_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      minuta_partes: {
+        Row: {
+          creado_at: string
+          duracion_seg: number
+          error: string | null
+          estado: string
+          id: string
+          inicio_seg: number
+          intentos: number
+          minuta_id: string
+          modelo: string | null
+          numero: number
+          procesando_desde: string | null
+          ruta: string | null
+          tablero_id: string
+          tamano: number | null
+          tipo: string
+          transcripcion: string | null
+        }
+        Insert: {
+          creado_at?: string
+          duracion_seg?: number
+          error?: string | null
+          estado?: string
+          id?: string
+          inicio_seg?: number
+          intentos?: number
+          minuta_id: string
+          modelo?: string | null
+          numero: number
+          procesando_desde?: string | null
+          ruta?: string | null
+          tablero_id: string
+          tamano?: number | null
+          tipo: string
+          transcripcion?: string | null
+        }
+        Update: {
+          creado_at?: string
+          duracion_seg?: number
+          error?: string | null
+          estado?: string
+          id?: string
+          inicio_seg?: number
+          intentos?: number
+          minuta_id?: string
+          modelo?: string | null
+          numero?: number
+          procesando_desde?: string | null
+          ruta?: string | null
+          tablero_id?: string
+          tamano?: number | null
+          tipo?: string
+          transcripcion?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minuta_partes_minuta_id_fkey"
+            columns: ["minuta_id"]
+            isOneToOne: false
+            referencedRelation: "minutas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "minuta_partes_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      minutas: {
+        Row: {
+          archivo_nombre: string | null
+          archivo_ruta: string | null
+          archivo_tamano: number | null
+          archivo_tipo: string | null
+          contenido: Json | null
+          creado_at: string
+          creado_email: string | null
+          creado_nombre: string
+          creado_por: string | null
+          editado_at: string | null
+          editado_nombre: string | null
+          error: string | null
+          estado: string
+          fecha_reunion: string
+          id: string
+          modelo: string | null
+          origen: string
+          partes_total: number | null
+          participantes: Json
+          procesando_desde: string | null
+          publicado_at: string | null
+          publicado_nombre: string | null
+          tablero_id: string
+          titulo: string
+          transcripcion: string | null
+        }
+        Insert: {
+          archivo_nombre?: string | null
+          archivo_ruta?: string | null
+          archivo_tamano?: number | null
+          archivo_tipo?: string | null
+          contenido?: Json | null
+          creado_at?: string
+          creado_email?: string | null
+          creado_nombre?: string
+          creado_por?: string | null
+          editado_at?: string | null
+          editado_nombre?: string | null
+          error?: string | null
+          estado?: string
+          fecha_reunion: string
+          id?: string
+          modelo?: string | null
+          origen: string
+          partes_total?: number | null
+          participantes?: Json
+          procesando_desde?: string | null
+          publicado_at?: string | null
+          publicado_nombre?: string | null
+          tablero_id: string
+          titulo: string
+          transcripcion?: string | null
+        }
+        Update: {
+          archivo_nombre?: string | null
+          archivo_ruta?: string | null
+          archivo_tamano?: number | null
+          archivo_tipo?: string | null
+          contenido?: Json | null
+          creado_at?: string
+          creado_email?: string | null
+          creado_nombre?: string
+          creado_por?: string | null
+          editado_at?: string | null
+          editado_nombre?: string | null
+          error?: string | null
+          estado?: string
+          fecha_reunion?: string
+          id?: string
+          modelo?: string | null
+          origen?: string
+          partes_total?: number | null
+          participantes?: Json
+          procesando_desde?: string | null
+          publicado_at?: string | null
+          publicado_nombre?: string | null
+          tablero_id?: string
+          titulo?: string
+          transcripcion?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "minutas_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       on_hold: {
         Row: {
           created_at: string
@@ -2035,6 +2263,14 @@ export type Database = {
       }
       guardar_metas_implementacion: {
         Args: { p_by: string; p_metas: Json; p_objetivos: Json }
+        Returns: undefined
+      }
+      minuta_reclamar_parte: {
+        Args: { p_parte: string; p_vencido_min?: number }
+        Returns: boolean
+      }
+      minuta_reemplazar_acciones: {
+        Args: { p_acciones: Json; p_minuta: string }
         Returns: undefined
       }
       pmis_aprobar_presupuesto: {

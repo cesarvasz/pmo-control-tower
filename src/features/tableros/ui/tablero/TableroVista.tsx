@@ -49,6 +49,8 @@ import type { ConfigCostoCpm } from "../../dominio/tipos-columna/costo-cpm";
 import type { RevisionProyecto } from "../../dominio/revision-proyecto";
 import ResumenTablero from "./ResumenTablero";
 import CostosSoftwareModal from "./CostosSoftwareModal";
+import FechaInicioModal from "./FechaInicioModal";
+import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
 import { puedeEditarCpm } from "../../dominio/cpm";
 import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
 import DetalleFilaModal, { type AtrasoDelElemento } from "./DetalleFilaModal";
@@ -61,6 +63,7 @@ import { VISTAS } from "../vistas";
 import { useMe } from "@/context/PermissionsContext";
 import { conActividad } from "@/lib/actividad";
 import ReporteProyecto from "@/components/ReporteProyecto";
+import MinutasVista from "../minutas/MinutasVista";
 import StatusCardVentana from "@/components/StatusCardVentana";
 import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import { tieneAccionTableros } from "../../dominio/acciones";
@@ -187,7 +190,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | null>(null);
+  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | "inicio" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -287,12 +290,17 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   if (!data || !calc) return error ? <ErrorBox msg={error} /> : <Loader />;
 
   // Iniciativas: su propia pestaña (en rediseño: por ahora solo «Nueva iniciativa») y la Tabla; sin Gantt.
+  // Minutas de llamadas (2026-12-24): en TODOS los tableros, también en la página de Iniciativas.
   const esIni = data.tablero.categoria === "iniciativas";
-  const vistasTablero = esIni
-    ? [{ clave: "iniciativas", etiqueta: "Iniciativas" }, ...(pagina ? [] : VISTAS.filter((v) => v.clave !== "gantt"))]
-    : VISTAS;
+  const vistasTablero = [
+    ...(esIni ? [{ clave: "iniciativas", etiqueta: "Iniciativas" }, ...(pagina ? [] : VISTAS.filter((v) => v.clave !== "gantt"))] : VISTAS),
+    { clave: "minutas", etiqueta: "Minutas" },
+  ];
   const vistaActual = vistaClave ?? (esIni ? "iniciativas" : VISTAS[0].clave);
   const enIni = vistaActual === "iniciativas";
+  const enMinutas = vistaActual === "minutas";
+  /** Lo propio de los elementos (avisos de columnas, buscador, totales, «+ Nueva…»): ni en Iniciativas ni en Minutas. */
+  const conElementos = !enIni && !enMinutas;
   const VistaElegida = VISTAS.find((v) => v.clave === vistaActual)?.Componente;
 
   const porId = new Map(data.elementos.map((e) => [e.id, e]));
@@ -398,6 +406,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const puedeSoftware = puedeCrear && !soloLoMio;
   /** El botón general de alertas va en los tableros nacidos de una plantilla o de una iniciativa (los que antes llevaban la columna «Alertas»). */
   const conAlertas = !esIni && (!!tablero.plantillaId || !!tablero.desdeIniciativa);
+  /** Fecha de inicio del proyecto: en TODO tablero de proyecto, sea cual sea su plantilla o Clase (también los de Monday). Solo un dato. */
+  const conInicio = tablero.categoria === "proyecto";
   /** El menú «Administrar» del encabezado (solo Admin): lo que antes eran botones sueltos. */
   const accionesAdmin: AccionMenu[] = [
     ...(puedeEstructura ? [
@@ -737,13 +747,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         </>)}
       </div>}
 
-      {!enIni && faltan.length > 0 && (
+      {conElementos && faltan.length > 0 && (
         <Nota>
           Para medirse como <strong>{categoriaTablero(tablero.categoria)?.etiqueta}</strong> le faltan columnas con rol:{" "}
           {faltan.map(textoRolRequerido).join(", ")}.
         </Nota>
       )}
-      {!enIni && soloLoMio && <Nota>Solo ves los elementos donde eres responsable (y su contexto).</Nota>}
+      {conElementos && soloLoMio && <Nota>Solo ves los elementos donde eres responsable (y su contexto).</Nota>}
       {fallo && <Nota tono="mal">{fallo}</Nota>}
 
       {/* Barra */}
@@ -757,8 +767,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             </button>
           ))}
         </div>}
-        {formulario && puedeCrear && <Boton primario onClick={() => setAlta({ grupoId: null })}>+ Nueva {formulario.sustantivo}</Boton>}
-        {!enIni && (<>
+        {formulario && puedeCrear && !enMinutas && <Boton primario onClick={() => setAlta({ grupoId: null })}>+ Nueva {formulario.sustantivo}</Boton>}
+        {conElementos && (<>
         {puedeEstructura && (
           <ColumnasMenu columnas={sinAlertas(columnasDe(columnas, "item", true))} onAlternar={(c) => hacer({ op: "columna.editar", columnaId: c.id, oculta: !c.oculta })} />
         )}
@@ -777,6 +787,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           }}
           alertas={conAlertas ? { cantidad: pendientes, onAbrir: () => { setModal("alertas"); if (conRevision) void revisarDeNuevo(); } } : null}
           iniciativa={tablero.desdeIniciativa ? { iniId: tablero.desdeIniciativa, onAbrir: () => setModal("iniciativa") } : null}
+          inicio={conInicio ? {
+            texto: tablero.fechaInicio ? tipoFecha.valor.texto(tablero.fechaInicio, {}) : null,
+            onAbrir: puedeSoftware ? () => setModal("inicio") : null,
+          } : null}
         />
         </>)}
       </div>
@@ -791,6 +805,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         />
       )}
       {enIni && avisoLote && <Nota tono="ok">{avisoLote}</Nota>}
+      {enMinutas && <MinutasVista tableroId={tablero.id} personas={personas} />}
       {!VistaElegida && vistaActual === "tabla" && conMarcas && marcados.length + marcadosSub.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[0.82rem]" style={{ borderColor: "var(--accent)", background: "var(--bg-accent-soft)" }}>
           <span className="font-semibold text-[var(--text-primary)]">
@@ -1011,6 +1026,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       )}
       {modal === "informe" && <ReporteProyecto boardId={idBoardDeTablero(tablero)} onClose={() => setModal(null)} />}
       {modal === "statusCard" && <StatusCardVentana boardId={idBoardDeTablero(tablero)} onClose={() => setModal(null)} />}
+      {modal === "inicio" && (
+        <FechaInicioModal
+          actual={tablero.fechaInicio ?? null}
+          onGuardar={async (fechaInicio) => { await op({ op: "tablero.fecha_inicio", fechaInicio }); }}
+          onCerrar={() => setModal(null)}
+        />
+      )}
       {modal === "iniciativa" && tablero.desdeIniciativa && (
         <IniciativaModal tableroId={tablero.id} iniId={tablero.desdeIniciativa} onCerrar={() => setModal(null)} />
       )}
