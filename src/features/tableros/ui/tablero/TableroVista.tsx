@@ -83,6 +83,7 @@ interface Datos extends TableroCompleto {
   /** Los pasos que lleva un «Entregable» de desarrollo (los de la plantilla del tablero). */
   pasosEntregable?: PasoEntregable[];
   pasosEntregableOtro?: PasoEntregable[];
+  pasosEntregableInnovacion?: PasoEntregable[];
   /** Su plantilla bloquea las fechas CPM: solo un Admin las escribe a mano. */
   cpmBloqueado?: boolean;
   /** Costos de software del proyecto (se suman al Plan Cost de arriba); solo en tableros con costo por CPM. */
@@ -1002,9 +1003,10 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
       {entregable && (
         <PasosEntregableModal
-          nombre={entregable.nombre} pasos={data.pasosEntregable ?? []} pasosOtro={data.pasosEntregableOtro ?? []} onCerrar={() => setEntregable(null)}
-          onAceptar={async (desarrollo) => {
-            await op({ op: "entregable.pasos", elementoId: entregable.id, desarrollo });
+          nombre={entregable.nombre} onCerrar={() => setEntregable(null)}
+          pasos={{ desarrollo: data.pasosEntregable ?? [], innovacion: data.pasosEntregableInnovacion ?? [], otro: data.pasosEntregableOtro ?? [] }}
+          onAceptar={async (paquete) => {
+            await op({ op: "entregable.pasos", elementoId: entregable.id, paquete });
             setAbiertos((s) => new Set(s).add(entregable.id)); // se ven sus pasos de una vez
           }}
         />

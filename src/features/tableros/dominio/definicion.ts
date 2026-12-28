@@ -54,6 +54,8 @@ export interface DefinicionTablero {
   pasosEntregable?: PasoEntregable[];
   /** Lo mismo para un entregable que NO es de desarrollo («Otro»). Sin esta clave rige `PASOS_OTRO_BASE` (Lecciones aprendidas). */
   pasosEntregableOtro?: PasoEntregable[];
+  /** Lo mismo para un entregable de INNOVACIÓN (2026-12-28). Sin esta clave rige `PASOS_INNOVACION_BASE`; es independiente de la de desarrollo. */
+  pasosEntregableInnovacion?: PasoEntregable[];
   /** Fechas CPM BLOQUEADAS (2026-12-14): en los tableros nacidos de esta plantilla, solo un Admin escribe a mano las fechas CPM (columna con rol «plan»).
    *  Sin esta clave (o en false) las edita quien pueda editar el tablero (dominio/cpm.ts). */
   cpmBloqueado?: boolean;
@@ -163,9 +165,11 @@ export function validarDefinicion(v: unknown): DefinicionTablero {
   const idsOcultos = (["item", "sub"] as const).filter((n) => Array.isArray(o.idsOcultos) && o.idsOcultos.includes(n));
   const pasos = limpiarPasos(o.pasosEntregable);
   const pasosOtro = limpiarPasos(o.pasosEntregableOtro);
+  const pasosInnovacion = limpiarPasos(o.pasosEntregableInnovacion);
   return {
     version: 1, grupos, columnas, elementos,
     ...(pasos ? { pasosEntregable: pasos } : {}), ...(pasosOtro ? { pasosEntregableOtro: pasosOtro } : {}),
+    ...(pasosInnovacion ? { pasosEntregableInnovacion: pasosInnovacion } : {}),
     ...(o.cpmBloqueado === true ? { cpmBloqueado: true } : {}),
     ...(Array.isArray(o.idsOcultos) && idsOcultos.length ? { idsOcultos } : {}),
   };

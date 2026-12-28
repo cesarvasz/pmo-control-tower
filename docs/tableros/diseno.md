@@ -793,6 +793,20 @@ Pedido del usuario: el costo sale de los **días hábiles del CPM**. Lógica en 
 - **PM-024** se acomodó con un script único (respaldos en el scratchpad de la sesión): el grupo L se reactivó y se renombró «Entregables»; «E1: Desarrollo» es el item y de él cuelgan sus 6 pasos (Fase L) y los 7 elementos que estaban en O y R (Fase O/R, valores pasados a columnas de subelemento). Se **archivaron** (nada se borró): los grupos O y R, el subitem «E1: Desarrollo» que colgaba de Capacitación (un subelemento no puede tener subelementos) y los marcadores «Entregable 1/2» y «HITO Traslado…» que «Actualizar a la plantilla» agregó como subitems.
 - **Pendiente:** las métricas que miran los grupos L/O/R o los subitems de la Fase 3 no leen aún esta estructura (próxima etapa); las plantillas B y C no cambiaron; la columna «Fase» aún sin rol.
 
+### Paquete «Innovación» y nueva lista de desarrollo (2026-12-28)
+
+Pedido del usuario. El popup del Tipo «Entregable» ofrece ahora **tres paquetes**: «De desarrollo», **«Innovación»** y «Otro» (`PAQUETES_ENTREGABLE`;
+la op `entregable.pasos` recibe `paquete: "desarrollo" | "innovacion" | "otro"` y sigue aceptando `desarrollo: false` = «Otro»; el historial guarda
+`{ desarrollo, paquete, … }`).
+- **Desarrollo** (lista de la imagen del usuario, 11 pasos): Requerimiento terminado → **Envío a desarrollo** (nuevo, L) → Análisis técnico → Desarrollo
+  por iteraciones +QA → UAT xCKU → Salida en vivo → Capacitación → HyperCare → Traslado del soporte → Lecciones aprendidas → Cierre del entregable.
+  `PASOS_ENTREGABLE_BASE` igual; sale «Transición a Mesa de Ayuda» (las plantillas A/B/C ya no la traían). En la base, las 3 plantillas ya la tienen.
+- **Innovación**: nace con los 3 pasos del prototipo AL INICIO (**Presentación Prototipo, Fixes al Prototipo, Visto bueno del prototipo**, fase L, sin
+  responsable; `PASOS_PROTOTIPO`) y luego los de desarrollo (`PASOS_INNOVACION_BASE`, 14). Es una **lista independiente** (decisión del usuario): editar la
+  de desarrollo no la toca. Vive en la plantilla (`definicion.pasosEntregableInnovacion`; las 3 plantillas A/B/C ya la tienen guardada) y se edita en
+  Plantillas → Estructura (tarjeta nueva). Como desarrollo, agrega su subelemento en los items de beneficio del Cierre (`midePorCierre`). Ninguna métrica
+  lee el paquete.
+
 ### Pasos del entregable «Otro» (2026-12-10)
 
 Al elegir el Tipo «Entregable» el popup sigue preguntando «De desarrollo» u «Otro». **Otro** ya no queda vacío: recibe su propia lista de pasos, por defecto solo **«Lecciones aprendidas con el equipo»** (`PASOS_OTRO_BASE`). Igual que la de desarrollo, vive en la plantilla (`definicion.pasosEntregableOtro`, sin la clave rige la base; lista vacía = sin pasos) y se edita por clase en Plantillas → Estructura (segunda tarjeta de pasos). La op `entregable.pasos` recibe `desarrollo: false` para usarla; `guardarComoPlantilla` conserva ambas listas. Las plantillas A, B y C no tienen lista propia: las tres usan la base.

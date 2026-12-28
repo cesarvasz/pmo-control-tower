@@ -34,7 +34,7 @@ import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-inic
 import { fechaInicioValida, MENSAJE_CPM_BLOQUEADO } from "../dominio/cpm";
 import { rolesDelProyecto } from "./roles-proyecto";
 import { guardarCostosSoftware } from "./costos-software";
-import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, type PasoEntregable } from "../dominio/pasos-entregable";
+import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, midePorCierre, paqueteDe, type PasoEntregable } from "../dominio/pasos-entregable";
 import {
   esRolAtraso, leerDetalle, leerSolicitud, MENSAJE_DETALLE, MENSAJE_NUEVA_FECHA_CON_APROBACION, nuevaFechaConAprobacion, pideDetalle,
 } from "../dominio/nueva-fecha";
@@ -545,10 +545,11 @@ const OPERACIONES: OperacionDef[] = [
       return await crearElemento(ctx, d);
     },
   },
-  // Pasos de un ENTREGABLE (solo en tableros creados desde una plantilla): al elegir el Tipo «Entregable» en un item, la pantalla pregunta si es de
-  // desarrollo y llama a esta op, que le agrega como subelementos los pasos de la plantilla: los de desarrollo o, con `desarrollo: false`, los de
-  // «Otro» (dominio/pasos-entregable.ts). Después se reordenan y se les agregan otros como a cualquier subelemento. Un item que ya tiene subelementos no se toca.
-  // Si es de desarrollo, además agrega un subelemento con el nombre del entregable bajo cada item de Cierre de `ITEMS_CIERRE_ENTREGABLE` (si el tablero los tiene).
+  // Pasos de un ENTREGABLE (solo en tableros creados desde una plantilla): al elegir el Tipo «Entregable» en un item, la pantalla pregunta su PAQUETE
+  // (`paquete`: «desarrollo», «innovacion» —2026-12-28: lista propia, nació de los 3 pasos del prototipo + los de desarrollo— u «otro») y llama a esta op, que le agrega como
+  // subelementos los pasos de ese paquete en la plantilla (dominio/pasos-entregable.ts). Sigue aceptando el formato de antes (`desarrollo: false` = «Otro»).
+  // Después se reordenan y se les agregan otros como a cualquier subelemento. Un item que ya tiene subelementos no se toca.
+  // Desarrollo e Innovación, además, agregan un subelemento con el nombre del entregable bajo cada item de Cierre de `ITEMS_CIERRE_ENTREGABLE` (si el tablero los tiene).
   {
     clave: "entregable.pasos",
     async ejecutar(ctx, d) {
@@ -558,10 +559,11 @@ const OPERACIONES: OperacionDef[] = [
       if (item.parentId) throw new ErrorTablero(400, "Solo un elemento (no un subelemento) puede ser un entregable");
       const existentes = unwrap(await db().from("elementos").select("id").eq("parent_id", item.id).is("archivado_at", null)) ?? [];
       if (existentes.length) throw new ErrorTablero(409, "El entregable ya tiene subelementos");
-      // `desarrollo: false` = «Otro» (no es de desarrollo): lleva su propia lista (por defecto, «Lecciones aprendidas con el equipo»).
-      const desarrollo = d.desarrollo !== false;
+      // «Otro» (no es de desarrollo ni de innovación) lleva su propia lista (por defecto, «Lecciones aprendidas con el equipo»).
+      const paquete = paqueteDe(d);
+      if (!paquete) throw new ErrorTablero(400, "Paquete de entregable desconocido");
       const listas = await pasosDelTablero(ctx.tablero);
-      const pasos = desarrollo ? listas.desarrollo : listas.otro;
+      const pasos = listas[paquete];
       // La columna «Fase» de los subelementos (lista sin rol; si el tablero no la tiene, los pasos nacen sin fase).
       const colFase = (await columnas(ctx)).find((c) => c.nivel === "sub" && c.tipo === "dropdown" && !c.rol && c.titulo.trim().toLowerCase() === "fase");
       const opcionesFase = new Set(((colFase?.config as { opciones?: { id: unknown }[] } | null)?.opciones ?? []).map((o) => String(o.id)));
@@ -569,10 +571,10 @@ const OPERACIONES: OperacionDef[] = [
       const colResp = (await columnas(ctx)).find((c) => c.nivel === "sub" && c.rol === "responsable" && c.tipo === "persona");
       const roles = colResp && pasos.some((p) => p.rol) ? await rolesDelProyecto(ctx.tablero).catch(() => null) : null;
       const directorio = colResp && pasos.some((p) => p.persona && !p.rol) ? await listarPersonasCorto() : [];
-      // Los items del grupo «Cierre» que miden el beneficio de cada entregable de desarrollo (Beneficio confirmado mes 1, Reporte de beneficio): cada uno recibe
+      // Los items del grupo «Cierre» que miden el beneficio de cada entregable de desarrollo o innovación (Beneficio confirmado mes 1, Reporte de beneficio): cada uno recibe
       // un subelemento con el NOMBRE del entregable. Se buscan por nombre; el tablero que no los tenga no recibe nada. Un entregable «Otro» no los usa.
       let destinosCierre: { item: { id: string }; paso: PasoEntregable }[] = [];
-      if (desarrollo) {
+      if (midePorCierre(paquete)) {
         const items = unwrap(await db().from("elementos").select("id, nombre").eq("tablero_id", ctx.tablero.id).is("parent_id", null).is("archivado_at", null)) ?? [];
         destinosCierre = ITEMS_CIERRE_ENTREGABLE.flatMap((paso) => {
           const destino = items.find((x) => claveNombre(x.nombre) === claveNombre(paso.nombre));
@@ -603,7 +605,7 @@ const OPERACIONES: OperacionDef[] = [
         for (const sid of creados) await archivarElemento(ctx, await elemento(ctx, sid)).catch(() => {});
         throw e;
       }
-      await historial(ctx, item.id, "entregable", null, { desarrollo, pasos: pasos.length, cierre: destinosCierre.length });
+      await historial(ctx, item.id, "entregable", null, { desarrollo: paquete !== "otro", paquete, pasos: pasos.length, cierre: destinosCierre.length });
       return { id: item.id, pasos: pasos.length, cierre: destinosCierre.length };
     },
   },

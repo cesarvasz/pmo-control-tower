@@ -11,7 +11,7 @@ import {
   agregarGrupo, columnasDeNivel, definicionAColumnas, editarGrupo, elementosDeGrupo, errorEstructura, guardarColumnaDef, moverColumnaDef,
   moverGrupo, quitarColumnaDef, quitarGrupo, type CambiosColumnaDef,
 } from "../dominio/estructura-plantilla";
-import { errorPasos, FASES_PASO, moverPaso, PASOS_ENTREGABLE_BASE, PASOS_OTRO_BASE, pasosDe, pasosOtroDe, type FasePaso, type PasoEntregable } from "../dominio/pasos-entregable";
+import { errorPasos, FASES_PASO, moverPaso, PASOS_ENTREGABLE_BASE, PASOS_INNOVACION_BASE, PASOS_OTRO_BASE, pasosDe, pasosInnovacionDe, pasosOtroDe, type FasePaso, type PasoEntregable } from "../dominio/pasos-entregable";
 import { rolColumna } from "../dominio/roles";
 import { esRolProyecto, ROLES_PROYECTO } from "../dominio/roles-proyecto";
 import { type Columna, type Nivel } from "../dominio/tablero";
@@ -54,7 +54,7 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
   }
 
   async function guardar() {
-    const problema = errorEstructura(def) ?? errorPasos(pasos) ?? errorPasos(pasosOtro);
+    const problema = errorEstructura(def) ?? errorPasos(pasos) ?? errorPasos(pasosInnovacion) ?? errorPasos(pasosOtro);
     if (problema) { setAviso(problema); return; }
     setGuardando(true); setAviso(null);
     try {
@@ -76,6 +76,9 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
   /** Los pasos del entregable de desarrollo (los de la plantilla o la base); al editarlos se guarda la lista explícita. */
   const pasos = pasosDe(def);
   const cambiarPasos = (lista: PasoEntregable[]) => { setDef({ ...def, pasosEntregable: lista }); setAviso(null); };
+  /** Los pasos del entregable de Innovación: los de la plantilla o la base (lista independiente de la de desarrollo). */
+  const pasosInnovacion = pasosInnovacionDe(def);
+  const cambiarPasosInnovacion = (lista: PasoEntregable[]) => { setDef({ ...def, pasosEntregableInnovacion: lista }); setAviso(null); };
   /** Los pasos del entregable «Otro» (no de desarrollo): los de la plantilla o la base. */
   const pasosOtro = pasosOtroDe(def);
   const cambiarPasosOtro = (lista: PasoEntregable[]) => { setDef({ ...def, pasosEntregableOtro: lista }); setAviso(null); };
@@ -149,6 +152,13 @@ function Editor({ plantillaId, nombre, inicial, categoria, onCerrar, onGuardada 
         personas={personas} titulo="Pasos del entregable de desarrollo" pasos={pasos} base={PASOS_ENTREGABLE_BASE} onCambiar={cambiarPasos} sinPasos="el entregable de desarrollo se crea sin subelementos."
         explicacion={<>Al elegir el Tipo «Entregable» en un item de un tablero de esta plantilla y responder <strong>de desarrollo</strong>, el entregable recibe estos pasos como subelementos, en este orden.
           Vale para los entregables que se creen desde ahora, también en tableros ya existentes; los entregables ya creados no cambian (cada uno ordena y agrega sus pasos por su cuenta).</>}
+      />
+      <TarjetaPasos
+        personas={personas} titulo="Pasos del entregable de innovación" pasos={pasosInnovacion} base={PASOS_INNOVACION_BASE} onCambiar={cambiarPasosInnovacion}
+        sinPasos="el entregable de innovación se crea sin subelementos."
+        explicacion={<>Si al elegir «Entregable» se responde <strong>Innovación</strong>, recibe estos pasos. Por defecto son los 3 del prototipo
+          (Presentación Prototipo, Fixes al Prototipo, Visto bueno del prototipo) y luego los de desarrollo, pero es una lista aparte: cambiar la de desarrollo no la toca.
+          Como desarrollo, también agrega su subelemento en los items de beneficio del Cierre.</>}
       />
       <TarjetaPasos
         personas={personas} titulo="Pasos del entregable «Otro» (no es de desarrollo)" pasos={pasosOtro} base={PASOS_OTRO_BASE} onCambiar={cambiarPasosOtro} sinPasos="el entregable «Otro» se crea sin subelementos."

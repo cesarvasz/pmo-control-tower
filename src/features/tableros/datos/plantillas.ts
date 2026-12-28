@@ -6,7 +6,7 @@ import type { Json } from "@/types/supabase";
 import { categoriaValida, limpiarTexto, MAX_NOMBRE, type TableroCompleto } from "../dominio/tablero";
 import { resumenDefinicion, tableroADefinicion, validarDefinicion, type DefinicionTablero } from "../dominio/definicion";
 import { errorEstructura, podarDefinicion } from "../dominio/estructura-plantilla";
-import { pasosDe, pasosOtroDe, type PasoEntregable } from "../dominio/pasos-entregable";
+import { pasosDe, pasosInnovacionDe, pasosOtroDe, type PasoEntregable } from "../dominio/pasos-entregable";
 import { conColumnasPorDefecto } from "../dominio/columnas-heredadas";
 import { crearDesdeDefinicion } from "./materializar";
 import { ErrorTablero } from "./errores";
@@ -58,6 +58,7 @@ export async function guardarComoPlantilla(
     ...(definicion as object),
     ...(previaDef?.pasosEntregable ? { pasosEntregable: previaDef.pasosEntregable } : {}),
     ...(previaDef?.pasosEntregableOtro ? { pasosEntregableOtro: previaDef.pasosEntregableOtro } : {}),
+    ...(previaDef?.pasosEntregableInnovacion ? { pasosEntregableInnovacion: previaDef.pasosEntregableInnovacion } : {}),
     ...(previaDef?.cpmBloqueado ? { cpmBloqueado: true } : {}),
   } as Json;
   const fila = {
@@ -158,12 +159,13 @@ export async function cpmBloqueadoDelTablero(tablero: { plantillaId: string | nu
 }
 
 /** Los pasos que lleva un entregable en este tablero: los de su plantilla (la lista actual, aunque se haya editado después de crear el tablero)
- *  o la base si la plantilla no los trae o ya no existe. `desarrollo` = entregable de desarrollo; `otro` = el que no lo es. */
-export async function pasosDelTablero(tablero: { plantillaId: string | null }): Promise<{ desarrollo: PasoEntregable[]; otro: PasoEntregable[] }> {
-  if (!tablero.plantillaId) return { desarrollo: [], otro: [] };
+ *  o la base si la plantilla no los trae o ya no existe. `desarrollo` = entregable de desarrollo; `innovacion` = de innovación (prototipo + desarrollo);
+ *  `otro` = el que no es ninguno de los dos. */
+export async function pasosDelTablero(tablero: { plantillaId: string | null }): Promise<{ desarrollo: PasoEntregable[]; innovacion: PasoEntregable[]; otro: PasoEntregable[] }> {
+  if (!tablero.plantillaId) return { desarrollo: [], innovacion: [], otro: [] };
   const p = unwrap(await getSupabaseAdmin().from("plantillas").select("definicion").eq("id", tablero.plantillaId).maybeSingle());
   const def = p ? validarDefinicion(p.definicion) : null;
-  return { desarrollo: pasosDe(def), otro: pasosOtroDe(def) };
+  return { desarrollo: pasosDe(def), innovacion: pasosInnovacionDe(def), otro: pasosOtroDe(def) };
 }
 
 export async function crearDesdePlantilla(

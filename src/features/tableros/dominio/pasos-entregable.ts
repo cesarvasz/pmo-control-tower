@@ -19,13 +19,15 @@ const esFasePaso = (v: unknown): v is FasePaso => typeof v === "string" && (FASE
  */
 export interface PasoEntregable { nombre: string; fase?: FasePaso; rol?: RolProyecto; persona?: string }
 
-// 2026-12-11: la lista de desarrollo trae TODO lo del entregable: los 6 pasos de Launch y las actividades estándar de Operación y Resultado.
+// 2026-12-11: la lista de desarrollo trae TODO lo del entregable: los pasos de Launch y las actividades estándar de Operación y Resultado.
+// 2026-12-28 (pedido del usuario): entra «Envío a desarrollo» después de «Requerimiento terminado» y sale «Transición a Mesa de Ayuda»
+// (las plantillas A/B/C ya no la traían).
 export const PASOS_ENTREGABLE_BASE: readonly PasoEntregable[] = [
   { nombre: "Requerimiento terminado", fase: "L" },
+  { nombre: "Envío a desarrollo", fase: "L" },
   { nombre: "Análisis técnico (Fecha entrega Dev)", fase: "L" },
   { nombre: "Desarrollo por iteraciones +QA (1)", fase: "L" },
   { nombre: "UAT xCKU", fase: "L" },
-  { nombre: "Transición a Mesa de Ayuda", fase: "L" },
   { nombre: "Salida en vivo", fase: "L" },
   { nombre: "Capacitación a Mesa de Ayuda / RtB (Plan de Capacitación)", fase: "O", rol: "pm" },
   { nombre: "HyperCare / Estabilización", fase: "O" },
@@ -47,6 +49,33 @@ export const ITEMS_CIERRE_ENTREGABLE: readonly PasoEntregable[] = [
 
 /** Los pasos de un entregable que NO es de desarrollo («Otro»): lista aparte, también editable por plantilla (`definicion.pasosEntregableOtro`). */
 export const PASOS_OTRO_BASE: readonly PasoEntregable[] = [{ nombre: "Lecciones aprendidas con el equipo", fase: "O", rol: "pm" }];
+
+/**
+ * Paquete «Innovación» (2026-12-28, pedido del usuario): nació como los 3 pasos del prototipo AL INICIO + los de desarrollo, pero es una lista
+ * INDEPENDIENTE: editar la de desarrollo no la toca. Vive en la plantilla (`definicion.pasosEntregableInnovacion`); sin la clave rige esta base.
+ */
+export const PASOS_PROTOTIPO: readonly PasoEntregable[] = [
+  { nombre: "Presentación Prototipo", fase: "L" },
+  { nombre: "Fixes al Prototipo", fase: "L" },
+  { nombre: "Visto bueno del prototipo", fase: "L" },
+];
+export const PASOS_INNOVACION_BASE: readonly PasoEntregable[] = [...PASOS_PROTOTIPO, ...PASOS_ENTREGABLE_BASE];
+
+/** El paquete de pasos que se elige al marcar un item como «Entregable». Desarrollo e Innovación miden el beneficio en Cierre; «Otro», no. */
+export type PaqueteEntregable = "desarrollo" | "innovacion" | "otro";
+export const PAQUETES_ENTREGABLE: readonly { clave: PaqueteEntregable; etiqueta: string }[] = [
+  { clave: "desarrollo", etiqueta: "De desarrollo" },
+  { clave: "innovacion", etiqueta: "Innovación" },
+  { clave: "otro", etiqueta: "Otro" },
+];
+const esPaquete = (v: unknown): v is PaqueteEntregable => PAQUETES_ENTREGABLE.some((p) => p.clave === v);
+/** El paquete pedido a la op: `paquete` si viene (null si no es uno válido); si no, el formato de antes (`desarrollo: false` = «Otro»; sin nada = desarrollo). */
+export function paqueteDe(d: { paquete?: unknown; desarrollo?: unknown }): PaqueteEntregable | null {
+  if (d.paquete !== undefined) return esPaquete(d.paquete) ? d.paquete : null;
+  return d.desarrollo === false ? "otro" : "desarrollo";
+}
+/** ¿Este paquete agrega los subelementos de beneficio en los items de Cierre (`ITEMS_CIERRE_ENTREGABLE`)? */
+export const midePorCierre = (p: PaqueteEntregable): boolean => p !== "otro";
 
 export const MAX_PASOS = 30;
 export const MAX_NOMBRE_PASO = 255;
@@ -87,6 +116,19 @@ export function pasosDe(def: { pasosEntregable?: PasoEntregable[] } | null | und
 /** Los pasos del entregable «Otro» (no de desarrollo): los de la plantilla si los tiene (vacía = «sin pasos») o la base. */
 export function pasosOtroDe(def: { pasosEntregableOtro?: PasoEntregable[] } | null | undefined): PasoEntregable[] {
   return copiar(def?.pasosEntregableOtro ?? PASOS_OTRO_BASE);
+}
+
+/** Los pasos del entregable de Innovación: los de la plantilla si los tiene (vacía = «sin pasos») o la base. Independiente de la lista de desarrollo. */
+export function pasosInnovacionDe(def: { pasosEntregableInnovacion?: PasoEntregable[] } | null | undefined): PasoEntregable[] {
+  return copiar(def?.pasosEntregableInnovacion ?? PASOS_INNOVACION_BASE);
+}
+
+/** Los pasos de un paquete, según la plantilla (o la base). */
+export function pasosDelPaquete(
+  def: { pasosEntregable?: PasoEntregable[]; pasosEntregableOtro?: PasoEntregable[]; pasosEntregableInnovacion?: PasoEntregable[] } | null | undefined,
+  paquete: PaqueteEntregable,
+): PasoEntregable[] {
+  return paquete === "otro" ? pasosOtroDe(def) : paquete === "innovacion" ? pasosInnovacionDe(def) : pasosDe(def);
 }
 
 /** Mueve el paso `i` una posición (-1 arriba, 1 abajo); si no se puede, la lista queda igual. */

@@ -1,7 +1,7 @@
 // src/app/api/tableros/tableros/[id]/route.ts
 // Un tablero. Pasa por la puerta de Tableros (o, si es de Estrategia, la de la página «Estrategia»); cada
 // operación revisa además su permiso con el motor (por tablero, columna y elemento).
-//  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, pasosEntregable, pasosEntregableOtro, costosSoftware,
+//  GET                  → { tablero, grupos, columnas, elementos, personas, camposDirectorio, valoresApp, pasosEntregable, pasosEntregableInnovacion, pasosEntregableOtro, costosSoftware,
 //                           solicitudesFecha, nombresRolAtraso, acceso }
 //  POST { op, ...datos } → ejecuta una operación del registro (features/tableros/datos/operaciones.ts)
 
@@ -60,7 +60,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const solicitudesFecha = solicitudes.map((s) => ({ ...s, puedoResolver: puedeResolver(s, me.email, acceso.usuario.esAdmin) }));
     return NextResponse.json({
       ...completo, ...extras, personas: personasVista, camposDirectorio, valoresApp: calculadas,
-      pasosEntregable: pasos.desarrollo, pasosEntregableOtro: pasos.otro, cpmBloqueado, costosSoftware, solicitudesFecha, nombresRolAtraso, acceso,
+      pasosEntregable: pasos.desarrollo, pasosEntregableInnovacion: pasos.innovacion, pasosEntregableOtro: pasos.otro, cpmBloqueado, costosSoftware, solicitudesFecha, nombresRolAtraso, acceso,
     });
   } catch (err) {
     return respuestaDeError(err);

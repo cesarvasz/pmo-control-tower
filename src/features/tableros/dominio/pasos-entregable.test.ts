@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { validarDefinicion } from "./definicion";
-import { admiteEntregable, columnaTipoSegunFase, eligioEntregable, errorPasos, ITEMS_CIERRE_ENTREGABLE, limpiarPasos, MAX_PASOS, moverPaso, PASOS_ENTREGABLE_BASE, PASOS_OTRO_BASE, pasosDe, pasosOtroDe } from "./pasos-entregable";
+import {
+  admiteEntregable, columnaTipoSegunFase, eligioEntregable, errorPasos, ITEMS_CIERRE_ENTREGABLE, limpiarPasos, MAX_PASOS, midePorCierre, moverPaso, paqueteDe,
+  PAQUETES_ENTREGABLE, PASOS_ENTREGABLE_BASE, PASOS_INNOVACION_BASE, PASOS_OTRO_BASE, PASOS_PROTOTIPO, pasosDe, pasosDelPaquete, pasosInnovacionDe, pasosOtroDe,
+} from "./pasos-entregable";
 
 const n = (...nombres: string[]) => nombres.map((nombre) => ({ nombre }));
 
 describe("pasos del entregable de desarrollo", () => {
   it("la lista base trae los 6 pasos de Launch y las 5 actividades de Operación y Resultado, cada uno con su fase (sin Beneficio ni Reporte: son items de Cierre)", () => {
+    // 2026-12-28: entra «Envío a desarrollo» y sale «Transición a Mesa de Ayuda» (la lista de la imagen del usuario).
     expect(PASOS_ENTREGABLE_BASE.slice(0, 6).map((p) => p.nombre)).toEqual([
-      "Requerimiento terminado", "Análisis técnico (Fecha entrega Dev)", "Desarrollo por iteraciones +QA (1)",
-      "UAT xCKU", "Transición a Mesa de Ayuda", "Salida en vivo",
+      "Requerimiento terminado", "Envío a desarrollo", "Análisis técnico (Fecha entrega Dev)", "Desarrollo por iteraciones +QA (1)",
+      "UAT xCKU", "Salida en vivo",
     ]);
     expect(PASOS_ENTREGABLE_BASE.slice(0, 6).every((p) => p.fase === "L")).toBe(true);
     expect(PASOS_ENTREGABLE_BASE.slice(6).map((p) => `${p.fase} ${p.nombre}`)).toEqual([
@@ -44,6 +48,42 @@ describe("pasos del entregable de desarrollo", () => {
     const base = { grupos: [{ clave: "g", titulo: "G" }] };
     expect(validarDefinicion({ ...base, pasosEntregableOtro: ["a", "a", " b "] }).pasosEntregableOtro).toEqual(n("a", "b"));
     expect("pasosEntregableOtro" in validarDefinicion(base)).toBe(false);
+  });
+
+  it("Innovación: nace con los 3 pasos del prototipo AL INICIO y luego los de desarrollo, pero es una lista independiente", () => {
+    expect(PASOS_PROTOTIPO.map((p) => p.nombre)).toEqual(["Presentación Prototipo", "Fixes al Prototipo", "Visto bueno del prototipo"]);
+    expect(PASOS_PROTOTIPO.every((p) => p.fase === "L" && !p.rol && !p.persona)).toBe(true);
+    expect(PASOS_INNOVACION_BASE.map((p) => p.nombre)).toEqual([...PASOS_PROTOTIPO, ...PASOS_ENTREGABLE_BASE].map((p) => p.nombre));
+    expect(PASOS_INNOVACION_BASE).toHaveLength(14);
+    expect(pasosInnovacionDe(null)).toEqual([...PASOS_INNOVACION_BASE]);
+    expect(pasosInnovacionDe({})).toEqual([...PASOS_INNOVACION_BASE]);
+    // Independiente: cambiar la lista de desarrollo de la plantilla NO mueve la de innovación…
+    expect(pasosDelPaquete({ pasosEntregable: n("A", "B") }, "innovacion")).toEqual([...PASOS_INNOVACION_BASE]);
+    // …y con lista propia (aunque vacía) manda la suya.
+    expect(pasosDelPaquete({ pasosEntregable: n("A"), pasosEntregableInnovacion: n("X") }, "innovacion")).toEqual(n("X"));
+    expect(pasosInnovacionDe({ pasosEntregableInnovacion: [] })).toEqual([]);
+    pasosInnovacionDe({})[0].nombre = "cambiado";
+    expect(PASOS_INNOVACION_BASE[0].nombre).toBe("Presentación Prototipo"); // la base no se muta
+    const base = { grupos: [{ clave: "g", titulo: "G" }] };
+    expect(validarDefinicion({ ...base, pasosEntregableInnovacion: ["a", "A", " b "] }).pasosEntregableInnovacion).toEqual(n("a", "b"));
+    expect("pasosEntregableInnovacion" in validarDefinicion(base)).toBe(false);
+  });
+
+  it("el paquete del entregable: desarrollo, innovación u otro (y el formato de antes, desarrollo: false); desarrollo e innovación miden en Cierre", () => {
+    expect(PAQUETES_ENTREGABLE.map((p) => p.clave)).toEqual(["desarrollo", "innovacion", "otro"]);
+    expect(paqueteDe({ paquete: "innovacion" })).toBe("innovacion");
+    expect(paqueteDe({ paquete: "otro" })).toBe("otro");
+    expect(paqueteDe({ paquete: "x" })).toBeNull();
+    expect(paqueteDe({ desarrollo: false })).toBe("otro");
+    expect(paqueteDe({ desarrollo: true })).toBe("desarrollo");
+    expect(paqueteDe({})).toBe("desarrollo");
+    expect(midePorCierre("desarrollo")).toBe(true);
+    expect(midePorCierre("innovacion")).toBe(true);
+    expect(midePorCierre("otro")).toBe(false);
+    const def = { pasosEntregable: n("D"), pasosEntregableOtro: n("O"), pasosEntregableInnovacion: n("I") };
+    expect(pasosDelPaquete(def, "desarrollo")).toEqual(n("D"));
+    expect(pasosDelPaquete(def, "otro")).toEqual(n("O"));
+    expect(pasosDelPaquete(def, "innovacion")).toEqual(n("I"));
   });
 
   it("limpia: recorta, quita vacíos y repetidos (sin importar mayúsculas) y respeta el tope", () => {
