@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aprobadoresDe, leerDetalle, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MAX_DETALLE, MENSAJE_DETALLE, MIN_RAZON, nombresDe, nuevaFechaConAprobacion,
+  aprobadoresDe, busquedaDeSponsor, leerDetalle, leerMotivoRechazo, leerSolicitud, marcaDeCelda, MAX_DETALLE, MENSAJE_DETALLE, MIN_RAZON, nombresDe, nuevaFechaConAprobacion,
   opcionResponsableAtraso, pideDetalle, puedeResolver, solicitudesDeCelda, sponsorIdsDeIniciativa, textoResponsableAtraso, tienePersona, type EstadoSolicitud,
 } from "./nueva-fecha";
 
@@ -126,6 +126,23 @@ describe("aprobadoresDe / nombresDe", () => {
     expect(nombresDe([{ nombre: "Ana" }])).toBe("Ana");
     expect(nombresDe([{ nombre: "Ana" }, { nombre: "Luis" }, { nombre: "Marta" }])).toBe("Ana, Luis y Marta");
     expect(nombresDe([])).toBe("");
+  });
+});
+
+describe("busquedaDeSponsor (de qué iniciativa sale el Sponsor del proyecto)", () => {
+  it("nacido en la app → su Ini ID, aunque tenga código", () => {
+    expect(busquedaDeSponsor({ codigo: "PM-2701", nombre: "FI", desdeIniciativa: " IN-189 " })).toEqual({ por: "iniId", valor: "IN-189" });
+  });
+  it("de Monday → la iniciativa con ese Project ID; PM-013 usa la de PM-003", () => {
+    expect(busquedaDeSponsor({ codigo: "pm-012", nombre: "DUCAfast Reg⚡", desdeIniciativa: null })).toEqual({ por: "projectId", valor: "PM-012" });
+    expect(busquedaDeSponsor({ codigo: "PM-013", nombre: "TDP ADU 💡" })).toEqual({ por: "projectId", valor: "PM-003" });
+  });
+  it("DUCAfast SV → Javier Claros (excepción del dashboard); DUCAfast Regional/GT no", () => {
+    expect(busquedaDeSponsor({ codigo: "PM-008", nombre: "DUCAfast  SV" })).toEqual({ por: "persona", nombre: "Javier Claros" });
+    expect(busquedaDeSponsor({ codigo: "PM-003", nombre: "DUCAfast 2.0 GT" })?.por).toBe("projectId");
+  });
+  it("sin Ini ID ni código → nada (va a los Admins)", () => {
+    expect(busquedaDeSponsor({ codigo: null, nombre: "Suelto" })).toBeNull();
   });
 });
 

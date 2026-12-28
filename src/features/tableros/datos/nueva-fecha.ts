@@ -12,7 +12,7 @@ import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import { BOOTSTRAP_ADMIN_ROLE_ID } from "@/lib/registry";
 import type { Json, Tables } from "@/types/supabase";
 import {
-  aprobadoresDe, esRolAtraso, leerMotivoRechazo, MENSAJE_MOTIVO_RECHAZO, nombresDe, pideDetalle, puedeResolver, sponsorIdsDeIniciativa, TEXTO_ESTADO,
+  aprobadoresDe, busquedaDeSponsor, esRolAtraso, leerMotivoRechazo, MENSAJE_MOTIVO_RECHAZO, nombresDe, pideDetalle, puedeResolver, sponsorIdsDeIniciativa, TEXTO_ESTADO,
   textoResponsableAtraso, tienePersona,
   SIN_NOMBRES_ROL, type Aprobador, type DatosSolicitud, type EstadoSolicitud, type NombresPorRolAtraso, type SolicitudFecha,
 } from "../dominio/nueva-fecha";
@@ -23,7 +23,7 @@ import { fecha as tipoFecha } from "../dominio/tipos-columna/fecha";
 import { fechaValida } from "../dominio/tipos-columna/tipo";
 import { ErrorTablero } from "./errores";
 import { ACCESO_SISTEMA_INICIATIVAS, tableroDeIniciativas } from "./iniciativas-app";
-import { buscarIniciativa } from "./iniciativa-del-proyecto";
+import { buscarIniciativa, buscarIniciativaPorProjectId } from "./iniciativa-del-proyecto";
 import { aColumna, leerTablero } from "./tableros";
 import { mandarA } from "@/features/google-chat/nucleo/contactos";
 import { avisarA } from "@/lib/push";
@@ -83,13 +83,20 @@ export async function listarSolicitudesDeTablero(tableroId: string): Promise<Sol
 
 // ── Quién aprueba ────────────────────────────────────────────────────────────
 
-/** Los Sponsors de un proyecto nacido de una iniciativa: los de la Estrategia ligada a la iniciativa (el espejo «Sponsor»), activos y con correo. */
-export async function sponsorsDelProyecto(t: Pick<Tablero, "desdeIniciativa">): Promise<Aprobador[]> {
-  if (!t.desdeIniciativa) return [];
+/** Los Sponsors de un proyecto: los de la Estrategia ligada a su iniciativa (el espejo «Sponsor»), activos y con correo. La iniciativa es
+ *  aquella de la que nació o, si vino de Monday, la de su «Project ID» (ver busquedaDeSponsor: antes los proyectos de Monday quedaban sin
+ *  Sponsor y la solicitud se iba a los Admins). */
+export async function sponsorsDelProyecto(t: Pick<Tablero, "desdeIniciativa" | "codigo" | "nombre">): Promise<Aprobador[]> {
+  const busqueda = busquedaDeSponsor(t);
+  if (!busqueda) return [];
+  if (busqueda.por === "persona") {
+    const personas = unwrap(await db().from("personas").select("nombre, email").eq("nombre", busqueda.nombre).eq("activo", true)) ?? [];
+    return aprobadoresDe(personas.filter((p) => p.email).map((p) => ({ email: p.email, nombre: p.nombre })));
+  }
   const tableroIni = await tableroDeIniciativas();
   if (!tableroIni) return [];
   const ti = await leerTablero(tableroIni, ACCESO_SISTEMA_INICIATIVAS);
-  const ini = ti ? buscarIniciativa(ti, t.desdeIniciativa) : null;
+  const ini = !ti ? null : busqueda.por === "iniId" ? buscarIniciativa(ti, busqueda.valor) : buscarIniciativaPorProjectId(ti, busqueda.valor);
   const espejo = ti ? columnasNuevaIni(ti.columnas).sponsor : undefined;
   if (!ti || !ini || !espejo || espejo.tipo !== "espejo") return [];
   const cfg = (espejo.config ?? {}) as { columna?: unknown; campo?: unknown };
@@ -108,11 +115,11 @@ export async function sponsorsDelProyecto(t: Pick<Tablero, "desdeIniciativa">): 
 
 /**
  * Quién tiene cada rol que puede ser responsable de un atraso (PM, CKU, Sponsor) en un proyecto nacido de una iniciativa: sus nombres del Directorio.
- * PM y CKU salen de la iniciativa (igual que «Reasignar roles»); el Sponsor, de su Estrategia. Un rol sin persona (o un proyecto que no nació de una
- * iniciativa) queda como lista vacía.
+ * PM y CKU salen de la iniciativa (igual que «Reasignar roles»); el Sponsor, de su Estrategia. Un rol sin persona queda como lista vacía; un
+ * proyecto que vino de Monday (no nació de una iniciativa) solo trae el Sponsor (el de su «Project ID», ver sponsorsDelProyecto).
  */
-export async function nombresPorRolAtraso(t: Pick<Tablero, "desdeIniciativa">): Promise<NombresPorRolAtraso> {
-  if (!t.desdeIniciativa) return SIN_NOMBRES_ROL;
+export async function nombresPorRolAtraso(t: Pick<Tablero, "desdeIniciativa" | "codigo" | "nombre">): Promise<NombresPorRolAtraso> {
+  if (!t.desdeIniciativa) return { ...SIN_NOMBRES_ROL, sponsor: (await sponsorsDelProyecto(t).catch(() => [])).map((s) => s.nombre) };
   const [roles, sponsors] = await Promise.all([rolesDelProyecto(t).catch(() => null), sponsorsDelProyecto(t).catch(() => [])]);
   const ids = roles ? [...new Set([...roles.pm, ...roles.cku])] : [];
   const personas = ids.length ? unwrap(await db().from("personas").select("id, nombre").in("id", ids)) ?? [] : [];
@@ -129,7 +136,7 @@ async function adminsDeLaApp(): Promise<Aprobador[]> {
   return aprobadoresDe(filas.map((u) => ({ email: u.email, nombre: u.display_name || u.email })));
 }
 
-export async function aprobadoresDelProyecto(t: Pick<Tablero, "desdeIniciativa">): Promise<{ aprobadores: Aprobador[]; sinSponsor: boolean }> {
+export async function aprobadoresDelProyecto(t: Pick<Tablero, "desdeIniciativa" | "codigo" | "nombre">): Promise<{ aprobadores: Aprobador[]; sinSponsor: boolean }> {
   const sponsors = await sponsorsDelProyecto(t);
   return sponsors.length ? { aprobadores: sponsors, sinSponsor: false } : { aprobadores: await adminsDeLaApp(), sinSponsor: true };
 }

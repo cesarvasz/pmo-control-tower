@@ -21,6 +21,15 @@ export function buscarIniciativa(t: TableroCompleto, iniId: string): Elemento | 
   return t.elementos.find((e) => !e.parentId && textoCelda(col, e.valores[col.id]).trim().toUpperCase() === buscado) ?? null;
 }
 
+/** La iniciativa cuyo «Project ID» es ese código (PM-012), para los proyectos que vinieron de Monday y no nacieron de una; o null.
+ *  Si dos la tienen (dato mal cargado), gana la última, igual que en el dashboard (`buildIniLookup`). */
+export function buscarIniciativaPorProjectId(t: TableroCompleto, codigo: string): Elemento | null {
+  const col = columnasNuevaIni(t.columnas).projectId;
+  if (!col) return null;
+  const buscado = codigo.trim().toUpperCase();
+  return t.elementos.findLast((e) => !e.parentId && textoCelda(col, e.valores[col.id]).trim().toUpperCase() === buscado) ?? null;
+}
+
 export async function iniciativaDelProyecto(iniId: string, me: AppUser, acceso: Acceso) {
   const tableroId = await tableroDeIniciativas();
   if (!tableroId) throw new ErrorTablero(404, "No hay tablero de Iniciativas");

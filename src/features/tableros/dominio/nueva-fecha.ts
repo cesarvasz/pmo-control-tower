@@ -187,6 +187,30 @@ export function nombresDe(aprobadores: Pick<Aprobador, "nombre">[]): string {
 }
 
 /**
+ * Cómo se encuentra la iniciativa de un proyecto para saber su Sponsor (las mismas reglas que el dashboard, `projEnrichBoards` en lib/proj.ts):
+ *  · nació en la app → su Ini ID (`desdeIniciativa`);
+ *  · vino de Monday → la iniciativa cuyo «Project ID» es el código del tablero (PM-013 no tiene una propia: comparte la de PM-003);
+ *  · DUCAfast SV → su Sponsor siempre es Javier Claros (excepción del dashboard), sin mirar la iniciativa.
+ */
+export type BusquedaSponsor =
+  | { por: "iniId"; valor: string }
+  | { por: "projectId"; valor: string }
+  | { por: "persona"; nombre: string }
+  | null;
+
+export const SPONSOR_DUCAFAST_SV = "Javier Claros";
+
+export function busquedaDeSponsor(t: { nombre?: string | null; codigo?: string | null; desdeIniciativa?: string | null }): BusquedaSponsor {
+  const iniId = (t.desdeIniciativa ?? "").trim();
+  if (iniId) return { por: "iniId", valor: iniId };
+  const nombre = (t.nombre ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ");
+  if (nombre.includes("ducafast sv")) return { por: "persona", nombre: SPONSOR_DUCAFAST_SV };
+  const codigo = (t.codigo ?? "").trim().toUpperCase();
+  if (!codigo) return null;
+  return { por: "projectId", valor: codigo === "PM-013" ? "PM-003" : codigo };
+}
+
+/**
  * Los ids (Directorio) de los Sponsors de una iniciativa. En el tablero de Iniciativas, «Sponsor» es un ESPEJO de la relación «Estrategia»:
  * la persona de la columna Sponsor (`campo`) del elemento de Estrategia ligado. Si el espejo no viene de una relación, no hay Sponsor que leer.
  */
