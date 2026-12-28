@@ -44,8 +44,9 @@ export default function PasosEntregableModal({ nombre, pasos, onAceptar, onCerra
 
   return (
     <Modal open onClose={onCerrar} width={520} label="Tipo de entregable">
-      <div className="flex flex-col gap-3 p-5">
-        <h2 className="text-base font-semibold text-[var(--text-primary)]">Entregable <span className="text-[0.8rem] font-normal text-[var(--text-muted)]">«{nombre}»</span></h2>
+      {/* Encabezado y botones fijos; el medio se desplaza (la lista de Innovación no cabe en pantallas bajas). */}
+      <h2 className="shrink-0 px-5 pb-3 pt-5 text-base font-semibold text-[var(--text-primary)]">Entregable <span className="text-[0.8rem] font-normal text-[var(--text-muted)]">«{nombre}»</span></h2>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5">
         <div className="flex flex-col gap-1.5">
           {PAQUETES_ENTREGABLE.map((p) => opcion(p.clave, p.etiqueta, detalle(pasos[p.clave].length)))}
         </div>
@@ -62,10 +63,10 @@ export default function PasosEntregableModal({ nombre, pasos, onAceptar, onCerra
           Después puedes reordenar los pasos con las flechas y agregar otros en el entregable. Las listas se editan en Tableros → Plantillas → Estructura.
         </p>
         {fallo && <Nota tono="mal">{fallo}</Nota>}
-        <div className="flex justify-end gap-2">
-          <Boton onClick={onCerrar}>Ahora no</Boton>
-          <Boton primario onClick={() => { void aceptar(); }} disabled={creando}>{creando ? "Agregando…" : "Aceptar"}</Boton>
-        </div>
+      </div>
+      <div className="flex shrink-0 justify-end gap-2 border-t px-5 py-3" style={{ borderColor: "var(--border-subtle)" }}>
+        <Boton onClick={onCerrar}>Ahora no</Boton>
+        <Boton primario onClick={() => { void aceptar(); }} disabled={creando}>{creando ? "Agregando…" : "Aceptar"}</Boton>
       </div>
     </Modal>
   );
