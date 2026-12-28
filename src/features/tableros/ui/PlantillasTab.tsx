@@ -14,6 +14,7 @@ import { tipoColumna } from "../dominio/tipos-columna";
 import type { PlantillaResumen } from "../datos/plantillas";
 import { Boton, enviar, estiloControl, Nota, Tarjeta, useCarga } from "./comun";
 import EstructuraPlantilla from "./EstructuraPlantilla";
+import ActualizarTablerosModal from "./ActualizarTablerosModal";
 
 const URL_API = "/api/tableros/plantillas";
 
@@ -32,6 +33,8 @@ export default function PlantillasTab() {
   const [guardando, setGuardando] = useState(false);
   // La plantilla cuya estructura (grupos y columnas) se está editando: ocupa toda la pestaña.
   const [estructura, setEstructura] = useState<PlantillaResumen | null>(null);
+  // La plantilla cuyos tableros se están actualizando a su versión más reciente (popup).
+  const [actualizando, setActualizando] = useState<PlantillaResumen | null>(null);
 
   if (!data) return error ? <ErrorBox msg={error} /> : <Loader />;
 
@@ -89,7 +92,8 @@ export default function PlantillasTab() {
       <p className="max-w-3xl text-[0.82rem] text-[var(--text-muted)]">
         Una plantilla es la estructura de un tablero (grupos, columnas con sus roles y, si se quiere, sus elementos) para crear
         tableros iguales. Se guarda desde un tablero con <strong>Guardar como plantilla</strong>; con <strong>Editar</strong> cambias su nombre,
-        descripción y Clase, y con <strong>Estructura</strong> sus grupos y columnas.
+        descripción y Clase, con <strong>Estructura</strong> sus grupos y columnas, y con <strong>Actualizar tableros</strong> llevas lo nuevo a los
+        tableros que ya se crearon con ella.
       </p>
       {nota && <Nota tono={nota.tono}>{nota.texto}</Nota>}
       {data.plantillas.length === 0 ? <EmptyRow msg="Todavía no hay plantillas. Abre un tablero y usa «Guardar como plantilla»." /> : (
@@ -109,10 +113,11 @@ export default function PlantillasTab() {
                 )}
               </>}
               accion={
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap justify-end gap-1.5">
                   {puedeCrear && <Boton primario onClick={() => { setCreandoDe(creandoDe === p.id ? null : p.id); setEditando(null); setNota(null); }}>Crear tablero</Boton>}
                   {puedeAdministrar && <Boton onClick={() => editar(p)}>Editar</Boton>}
                   {puedeAdministrar && <Boton onClick={() => { setNota(null); setEstructura(p); }}>Estructura</Boton>}
+                  {puedeAdministrar && <Boton title="Trae lo nuevo de esta plantilla a los tableros creados con ella (revisa primero; no borra nada)" onClick={() => { setNota(null); setActualizando(p); }}>Actualizar tableros</Boton>}
                   {puedeAdministrar && <Boton onClick={() => archivar(p)}>Archivar</Boton>}
                 </div>
               }
@@ -180,6 +185,7 @@ export default function PlantillasTab() {
         </div>
       )}
       <p className="text-[0.72rem] text-[var(--text-muted)]"><span className="text-[var(--accent)]">●</span> = columna con rol para las métricas.</p>
+      {actualizando && <ActualizarTablerosModal plantilla={actualizando} onCerrar={() => setActualizando(null)} />}
     </div>
   );
 }

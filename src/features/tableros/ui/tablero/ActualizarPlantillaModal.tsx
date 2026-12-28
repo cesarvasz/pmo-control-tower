@@ -15,7 +15,7 @@ type Resumen = RevisionPlantilla["resumen"];
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
-function Lista({ titulo, lineas }: { titulo: string; lineas: string[] }) {
+export function Lista({ titulo, lineas }: { titulo: string; lineas: string[] }) {
   if (!lineas.length) return null;
   return (
     <section className="mb-3">
@@ -23,6 +23,43 @@ function Lista({ titulo, lineas }: { titulo: string; lineas: string[] }) {
       <ul className="list-disc pl-5 text-[0.82rem] text-[var(--text-secondary)]">{lineas.map((l, i) => <li key={i}>{l}</li>)}</ul>
     </section>
   );
+}
+
+/** Lo que el plan cambia en un tablero, por secciones (también lo usa «Actualizar los tableros» de Plantillas). */
+export function seccionesResumen(r: Resumen, hecho: boolean): { titulo: string; lineas: string[] }[] {
+  const lineasColumnas = r.columnas.map((c) => `${c.titulo}${c.nivel === "sub" ? " (subelementos)" : ""}`);
+  const lineasRoles = r.roles.map((x) => `«${x.titulo}» queda con el rol ${rolColumna(x.rol)?.etiqueta ?? x.rol}`);
+  const lineasRenombres = r.renombradas.map((x) => `«${x.de}» pasa a llamarse «${x.a}»${x.nivel === "sub" ? " (subelementos)" : ""}`);
+  const lineasEtiquetas = r.etiquetas.flatMap((x) => {
+    const donde = `${x.titulo}${x.nivel === "sub" ? " (subelementos)" : ""}`;
+    return [
+      ...x.renombradas.map((y) => `${donde}: «${y.de}» pasa a llamarse «${y.a}»`),
+      ...x.ajustadas.map((y) => `${donde}: «${y}» cambia de color o categoría`),
+      ...(x.agregadas.length ? [`${donde}: se agregan ${x.agregadas.map((y) => `«${y}»`).join(", ")}`] : []),
+      ...x.fusionadas.map((y) => `${donde}: «${y.de}» está repetida: se junta con la de la plantilla (los elementos que la usan pasan a la otra)`),
+      ...(x.quitadas.length ? [`${donde}: se quitan ${x.quitadas.map((y) => `«${y}»`).join(", ")} (ya no están en la plantilla y ningún elemento las usa)`] : []),
+    ];
+  });
+  const lineasOrden = [
+    ...(r.reordenadas.item ? [`Columnas de los elementos: ${plural(r.reordenadas.item, "cambia de lugar", "cambian de lugar")}`] : []),
+    ...(r.reordenadas.sub ? [`Columnas de los subelementos: ${plural(r.reordenadas.sub, "cambia de lugar", "cambian de lugar")}`] : []),
+  ];
+  const elementos = [
+    ...(r.items ? [`${plural(r.items, "elemento", "elementos")}${r.ejemplos.length ? `: ${r.ejemplos.join(", ")}${r.items > r.ejemplos.length ? "…" : ""}` : ""}`] : []),
+    ...(r.subelementos ? [plural(r.subelementos, "subelemento", "subelementos")] : []),
+  ];
+
+  return [
+    { titulo: hecho ? "Grupos agregados" : "Grupos nuevos", lineas: r.grupos },
+    { titulo: "Grupos que cambian de nombre", lineas: (r.gruposRenombrados ?? []).map((x) => `«${x.de}» pasa a llamarse «${x.a}»`) },
+    { titulo: hecho ? "Columnas agregadas" : "Columnas nuevas", lineas: lineasColumnas },
+    { titulo: hecho ? "Etiquetas (Status y Listas)" : "Etiquetas de Status y Listas (quedan como en la plantilla)", lineas: lineasEtiquetas },
+    { titulo: hecho ? "Orden de columnas" : "Orden de columnas (como en la plantilla)", lineas: lineasOrden },
+    { titulo: "Columnas que cambian de nombre", lineas: lineasRenombres },
+    { titulo: "Roles para las métricas", lineas: lineasRoles },
+    { titulo: hecho ? "Elementos agregados" : "Elementos nuevos", lineas: elementos },
+    { titulo: "Avisos (no se tocan)", lineas: r.avisos },
+  ].filter((x) => x.lineas.length);
 }
 
 export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar }: {
@@ -56,27 +93,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
 
   const { data, error } = estado;
   const r = hecho ?? data?.resumen ?? null;
-  const lineasColumnas = r?.columnas.map((c) => `${c.titulo}${c.nivel === "sub" ? " (subelementos)" : ""}`) ?? [];
-  const lineasRoles = r?.roles.map((x) => `«${x.titulo}» queda con el rol ${rolColumna(x.rol)?.etiqueta ?? x.rol}`) ?? [];
-  const lineasRenombres = r?.renombradas.map((x) => `«${x.de}» pasa a llamarse «${x.a}»${x.nivel === "sub" ? " (subelementos)" : ""}`) ?? [];
-  const lineasEtiquetas = r?.etiquetas.flatMap((x) => {
-    const donde = `${x.titulo}${x.nivel === "sub" ? " (subelementos)" : ""}`;
-    return [
-      ...x.renombradas.map((y) => `${donde}: «${y.de}» pasa a llamarse «${y.a}»`),
-      ...x.ajustadas.map((y) => `${donde}: «${y}» cambia de color o categoría`),
-      ...(x.agregadas.length ? [`${donde}: se agregan ${x.agregadas.map((y) => `«${y}»`).join(", ")}`] : []),
-      ...x.fusionadas.map((y) => `${donde}: «${y.de}» está repetida: se junta con la de la plantilla (los elementos que la usan pasan a la otra)`),
-      ...(x.quitadas.length ? [`${donde}: se quitan ${x.quitadas.map((y) => `«${y}»`).join(", ")} (ya no están en la plantilla y ningún elemento las usa)`] : []),
-    ];
-  }) ?? [];
-  const lineasOrden = r ? [
-    ...(r.reordenadas.item ? [`Columnas de los elementos: ${plural(r.reordenadas.item, "cambia de lugar", "cambian de lugar")}`] : []),
-    ...(r.reordenadas.sub ? [`Columnas de los subelementos: ${plural(r.reordenadas.sub, "cambia de lugar", "cambian de lugar")}`] : []),
-  ] : [];
-  const elementos = r ? [
-    ...(r.items ? [`${plural(r.items, "elemento", "elementos")}${r.ejemplos.length ? `: ${r.ejemplos.join(", ")}${r.items > r.ejemplos.length ? "…" : ""}` : ""}`] : []),
-    ...(r.subelementos ? [plural(r.subelementos, "subelemento", "subelementos")] : []),
-  ] : [];
+  const secciones = r ? seccionesResumen(r, !!hecho) : [];
 
   return (
     <Modal open onClose={onCerrar} width={620} label="Actualizar a la plantilla">
@@ -96,15 +113,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
                 ? <Nota tono="ok">El tablero ya está al día con la plantilla: no le falta nada.</Nota>
                 : <Nota>Se va a <strong>agregar</strong> lo siguiente, igualar las etiquetas y acomodar las columnas como en la plantilla. Los elementos y sus valores no se borran: una etiqueta que algún elemento usa no se quita.</Nota>}
             <div className="max-h-[50vh] overflow-y-auto">
-              <Lista titulo={hecho ? "Grupos agregados" : "Grupos nuevos"} lineas={r.grupos} />
-              <Lista titulo="Grupos que cambian de nombre" lineas={(r.gruposRenombrados ?? []).map((x) => `«${x.de}» pasa a llamarse «${x.a}»`)} />
-              <Lista titulo={hecho ? "Columnas agregadas" : "Columnas nuevas"} lineas={lineasColumnas} />
-              <Lista titulo={hecho ? "Etiquetas (Status y Listas)" : "Etiquetas de Status y Listas (quedan como en la plantilla)"} lineas={lineasEtiquetas} />
-              <Lista titulo={hecho ? "Orden de columnas" : "Orden de columnas (como en la plantilla)"} lineas={lineasOrden} />
-              <Lista titulo="Columnas que cambian de nombre" lineas={lineasRenombres} />
-              <Lista titulo="Roles para las métricas" lineas={lineasRoles} />
-              <Lista titulo={hecho ? "Elementos agregados" : "Elementos nuevos"} lineas={elementos} />
-              <Lista titulo="Avisos (no se tocan)" lineas={r.avisos} />
+              {secciones.map((x) => <Lista key={x.titulo} titulo={x.titulo} lineas={x.lineas} />)}
             </div>
             {!r.vacio && !hecho && (
               <p className="text-[0.72rem] text-[var(--text-muted)]">
