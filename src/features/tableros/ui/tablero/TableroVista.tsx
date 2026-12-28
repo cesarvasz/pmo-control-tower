@@ -64,6 +64,7 @@ import { useMe } from "@/context/PermissionsContext";
 import { conActividad } from "@/lib/actividad";
 import ReporteProyecto from "@/components/ReporteProyecto";
 import MinutasVista from "../minutas/MinutasVista";
+import ExportarExcelModal from "./ExportarExcelModal";
 import StatusCardVentana from "@/components/StatusCardVentana";
 import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import { tieneAccionTableros } from "../../dominio/acciones";
@@ -191,7 +192,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
   const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | "inicio" | null>(null);
+  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | "inicio" | "excel" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -741,6 +742,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         )}
         {/* Informe del proyecto (antes solo en /proyectos): EVM, Calidad y Cumplimiento, Dev Timeliness, NPS, Status Card. Y su
             Status Card (antes en /resumen-ejecutivo), donde Admin y el PM editan el Alcance y el responsable y motivo de cada atraso. */}
+        {/* Descargar en Excel (2026-12-28): todo el tablero o un entregable; en todo tablero */}
+        <Boton onClick={() => setModal("excel")} title="Descargar el tablero o un entregable en Excel">⬇ Excel</Boton>
         {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("informe")}>📊 Informe</Boton>}
         {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("statusCard")}>🗂 Status Card</Boton>}
         {/* Estructura y administración en un solo botón, solo para un Admin (pedido 2026-12-10) */}
@@ -1027,6 +1030,20 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         />
       )}
       {modal === "informe" && <ReporteProyecto boardId={idBoardDeTablero(tablero)} onClose={() => setModal(null)} />}
+      {modal === "excel" && (
+        <ExportarExcelModal
+          datos={{
+            tablero, grupos: data.grupos, columnas: data.columnas, elementos: data.elementos,
+            valorDe: (e, c) => valorDeCelda(calc, e, c),
+            ctx: {
+              nombrePersona: (id) => data.personas.find((p) => p.id === id)?.nombre,
+              nombreElemento: (id) => Object.values(data.ligados).flatMap((l) => l.elementos).find((x) => x.id === id)?.nombre,
+              nombreArchivo: (id) => data.archivos.find((a) => a.id === id)?.nombre,
+            },
+          }}
+          onCerrar={() => setModal(null)}
+        />
+      )}
       {modal === "statusCard" && <StatusCardVentana boardId={idBoardDeTablero(tablero)} onClose={() => setModal(null)} />}
       {modal === "inicio" && (
         <FechaInicioModal

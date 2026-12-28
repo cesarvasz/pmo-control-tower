@@ -1048,3 +1048,14 @@ tiene su botón «🤝 Backup»; al PM elegido le aparece y lo ve marcado para r
 - /tableros: los archivados no salen; el botón «🗄 Archivados (N)» muestra solo esos. Un Admin archiva o desarchiva desde la tarjeta
   o desde el menú «Administrar» del tablero. El «Archivar tablero» de antes se llama ahora **«Eliminar tablero»** (lo saca también del
   dashboard y de las métricas; no borra datos).
+
+## Descargar en Excel (2026-12-28)
+
+Botón **«⬇ Excel»** arriba, en todo tablero (también Iniciativas y PML, en su vista Tabla). Al hacer click pregunta qué descargar:
+- **Todo el tablero**: hoja «Elementos» (Grupo · Elemento · columnas de elemento) y hoja «Subelementos» (Grupo · Elemento · Subelemento · columnas de subelemento).
+- **Solo un entregable** (elementos con Tipo «Entregable»; si el tablero no tiene, cualquier elemento): una hoja con sus datos (Campo · Valor) y la tabla de sus subelementos.
+
+Decisiones propuestas por Claude (el usuario pidió solo el botón y las dos opciones): los valores son los de la pantalla (`valorDeCelda`: fórmulas, espejos y «Calculada por la app» ya calculadas); fechas y números salen
+como fecha y número de Excel y el CPM en dos columnas (desde / hasta); van todas las columnas, también las ocultas, menos Alertas; solo lo que el usuario ve («Solo lo mío»
+ya viene recortado). Se arma en el navegador, sin pasar por el servidor. El .xlsx lo genera `src/lib/xlsx.ts` (sin dependencias: se descartó `exceljs` porque trae
+`unzipper` y `uuid` con avisos de seguridad). Reglas: `dominio/exportar-excel.ts`; popup: `ui/tablero/ExportarExcelModal.tsx`.
