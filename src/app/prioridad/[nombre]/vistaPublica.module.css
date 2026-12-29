@@ -1,0 +1,90 @@
+/* Vista pública de una prioridad (/prioridad/<nombre>): el marco de la página alrededor del Tablero de Prioridades.
+   Colores LITERALES de la marca C807, como tablero.module.css: la vista se ve igual con cualquier tema y al imprimirse. */
+
+.pagina {
+  min-height: 100vh;
+  padding: 14px 12px 32px;
+  background: #E6EEE9;
+  color: #1F2A24;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* ── Barra de arriba: volver, hora de los datos y actualizar ── */
+.barra {
+  max-width: 1180px;
+  margin: 0 auto 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #55635B;
+}
+.hora { margin-left: auto; }
+.boton {
+  border: 1px solid #CFE3D5;
+  background: #fff;
+  color: #0D4A1E;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font: 700 13px Arial, Helvetica, sans-serif;
+  cursor: pointer;
+}
+.boton:hover:not(:disabled) { background: #EEF7F0; border-color: #0B8A3E; }
+.boton:focus-visible { outline: 2px solid #0B8A3E; outline-offset: 2px; }
+.boton:disabled { opacity: 0.6; cursor: default; }
+
+/* ── No encontrada, cargando y error ── */
+.aviso {
+  max-width: 640px;
+  margin: 8vh auto 0;
+  padding: 28px 30px;
+  border-radius: 16px;
+  background: #fff;
+  border-top: 6px solid #0B8A3E;
+  box-shadow: 0 6px 24px rgba(13, 74, 30, 0.08);
+}
+.kicker { font-size: 12px; letter-spacing: 2px; font-weight: 700; color: #0B8A3E; }
+.aviso h1 { margin: 8px 0 10px; font-size: 24px; line-height: 1.2; color: #1F2A24; }
+.aviso p { margin: 0 0 14px; line-height: 1.5; color: #55635B; }
+.opciones { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.opciones a {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid #CFE3D5;
+  border-radius: 10px;
+  color: #0D4A1E;
+  text-decoration: none;
+}
+.opciones a:hover { background: #EEF7F0; border-color: #0B8A3E; }
+.opciones strong { font-size: 15px; }
+.opciones span { font-size: 13px; color: #55635B; }
+
+.esqueleto {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px;
+  border-radius: 16px;
+  background: #F5F8F6;
+}
+.esqBanda {
+  height: 112px;
+  border-radius: 14px;
+  background: #0B8A3E;
+  color: #fff;
+  padding: 22px 28px;
+}
+.esqBanda .kicker { color: #E4F2A0; }
+.esqBanda h1 { margin: 6px 0 0; font-size: 28px; }
+.esqFila { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 14px; }
+.esqCaja { height: 84px; border-radius: 12px; background: #fff; border: 1px solid #CFE3D5; animation: latido 1.4s ease-in-out infinite; }
+.esqAlta { height: 220px; }
+@keyframes latido { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .esqCaja { animation: none; } }
+
+@media print {
+  .barra { display: none; }
+  .pagina { background: #fff; padding: 0; }
+}
