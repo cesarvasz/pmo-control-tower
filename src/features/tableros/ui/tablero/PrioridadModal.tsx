@@ -36,7 +36,7 @@ export default function PrioridadModal({ actual, opciones, onGuardar, onCerrar }
         <div>
           <h2 className="text-base font-semibold text-[var(--text-primary)]">Prioridad GG del proyecto</h2>
           <p className="text-[0.8rem] text-[var(--text-muted)]">
-            Este proyecto no llega a ninguna prioridad por una iniciativa. Elige a cuál pertenece para que salga en Prioridades GG con sus
+            Este proyecto no llega a ninguna prioridad por una iniciativa. Elige a cuál pertenece para que salga en Prioridades C807 con sus
             avances, hitos y riesgos. No cambia nada más del proyecto.
           </p>
         </div>

@@ -103,6 +103,8 @@ export interface AlertaAcuerdo {
   acuerdo: string;
   /** AAAA-MM-DD */
   fecha: string;
+  /** Puede abrir esa prioridad en /prioridades (es su Sponsor o ve todas). Si no, el aviso no lleva enlace. */
+  puedeAbrir: boolean;
 }
 
 /** Lo avisa la pantalla que guardó un acuerdo, para que la campanita de la MISMA ventana se actualice (los avisos en vivo de la

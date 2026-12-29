@@ -85,7 +85,7 @@ export default function ResumenTablero({ costos, alertas, iniciativa, inicio, pr
           titulo="Prioridad GG" valor={prioridad.textos.length ? prioridad.textos.join(", ") : "Sin prioridad"}
           detalle={prioridad.textos.length
             ? (prioridad.porIniciativa ? "Llega a esta prioridad por su iniciativa (se cambia en el tablero Estrategia o en la iniciativa)" : "Prioridad ligada a mano en este tablero")
-            : "El proyecto no está ligado a ninguna prioridad de Gerencia General: no sale en Prioridades GG"}
+            : "El proyecto no está ligado a ninguna prioridad de Gerencia General: no sale en Prioridades C807"}
           accion={prioridad.onAbrir && (
             <button
               type="button" onClick={prioridad.onAbrir} title="Ligar el proyecto a una prioridad GG" aria-label="Ligar el proyecto a una prioridad GG"

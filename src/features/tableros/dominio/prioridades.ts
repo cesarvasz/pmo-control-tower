@@ -42,6 +42,8 @@ export interface Prioridad {
   corto: string;
   anio: number;
   sponsor: string[];
+  /** Las personas del directorio en su «Sponsor»: quién la ve sin la acción prioridades_ver_todas. */
+  sponsorIds: string[];
   pm: string[];
   /** Códigos de proyecto ligados (PM-011…), sin repetir y en orden. */
   proyectos: string[];
@@ -58,7 +60,20 @@ export interface PrioridadesAnio {
   /** Años con al menos una estrategia, del más nuevo al más viejo. */
   anios: number[];
   prioridades: Prioridad[];
+  /** true = el usuario ve solo las prioridades donde es el Sponsor (no tiene prioridades_ver_todas). */
+  soloSponsor: boolean;
 }
+
+/** La acción que deja ver TODAS las prioridades (src/lib/registry.ts). */
+export const ACCION_VER_TODAS_PRIORIDADES = "prioridades_ver_todas";
+
+/** Qué prioridades ve el usuario (2026-12-29, regla del usuario): cada Sponsor, solo las suyas; todas, solo quien tiene la acción
+ *  prioridades_ver_todas (Admin la tiene siempre). `personaId` = su persona del directorio (null = no está ligado a ninguna). */
+export type AlcancePrioridades = { todas: true } | { todas: false; personaId: string | null };
+export const VER_TODAS: AlcancePrioridades = { todas: true };
+
+export const veLaPrioridad = (a: AlcancePrioridades, p: Pick<Prioridad, "sponsorIds">): boolean =>
+  a.todas || (!!a.personaId && p.sponsorIds.includes(a.personaId));
 
 export interface EntradaPrioridades {
   estrategia: TableroCompleto;
@@ -124,15 +139,32 @@ export function anioPorDefecto(anios: number[], anioActual: number): number | nu
 
 // ── Armado ──────────────────────────────────────────────────────────────
 
-/** Las prioridades de `anio` (o del año por defecto) con lo que cada una tiene ligado. Sin `anio` pero con `prioridadId` (un
- *  enlace a una prioridad, p. ej. desde la campanita), el año de esa prioridad. */
-export function armarPrioridades(e: EntradaPrioridades, anio: number | null, anioActual: number, prioridadId: string | null = null): PrioridadesAnio {
-  const todas = todasLasPrioridades(e);
+/** Las prioridades (de todos los años) que ve el usuario, en el orden del tablero. */
+export function prioridadesVisibles(e: EntradaPrioridades, alcance: AlcancePrioridades): Prioridad[] {
+  return todasLasPrioridades(e).filter((p) => veLaPrioridad(alcance, p));
+}
+
+/** Las prioridades de `anio` (o del año por defecto) que ve el usuario, con lo que cada una tiene ligado. Sin `anio` pero con
+ *  `prioridadId` (un enlace a una prioridad, p. ej. desde la campanita), el año de esa prioridad. Los años: solo los que tienen
+ *  alguna que el usuario ve. */
+export function armarPrioridades(e: EntradaPrioridades, anio: number | null, anioActual: number, opciones: {
+  prioridadId?: string | null; alcance?: AlcancePrioridades;
+} = {}): PrioridadesAnio {
+  const { prioridadId = null, alcance = VER_TODAS } = opciones;
+  const soloSponsor = !alcance.todas;
+  const todas = prioridadesVisibles(e, alcance);
   const anios = [...new Set(todas.map((p) => p.anio))].sort((a, b) => b - a);
   const pedida = anio === null && prioridadId ? todas.find((p) => p.id === prioridadId)?.anio ?? null : null;
   const elegido = anio !== null && anios.includes(anio) ? anio : pedida ?? anioPorDefecto(anios, anioActual);
-  if (elegido === null) return { anio: null, anios, prioridades: [] };
-  return { anio: elegido, anios, prioridades: todas.filter((p) => p.anio === elegido) };
+  if (elegido === null) return { anio: null, anios, prioridades: [], soloSponsor };
+  return { anio: elegido, anios, prioridades: todas.filter((p) => p.anio === elegido), soloSponsor };
+}
+
+/** Los Sponsors (personas) de un elemento del tablero Estrategia: para saber si alguien puede ver esa prioridad sin armarlas todas. */
+export function sponsorsDe(estrategia: TableroCompleto, elementoId: string): string[] {
+  const x = estrategia.elementos.find((el) => el.id === elementoId && !el.parentId);
+  const c = columna(estrategia, COLUMNAS_PRIORIDAD.sponsor, "persona");
+  return x && c ? ids(c, x.valores[c.id]) : [];
 }
 
 export interface PrioridadCorta { id: string; nombre: string; corto: string; anio: number }
@@ -249,6 +281,7 @@ function todasLasPrioridades(e: EntradaPrioridades): Prioridad[] {
       corto: texto(cCorto, p.valores[cCorto?.id ?? ""]) || p.nombre,
       anio: anioP,
       sponsor: nombres(cSponsor, p),
+      sponsorIds: ids(cSponsor, p.valores[cSponsor?.id ?? ""]),
       pm: nombres(cPm, p),
       proyectos: proyectos.sort((a, b) => a.localeCompare(b, "es", { numeric: true })),
       proyectosAMano,

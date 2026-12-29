@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { anioPorDefecto, armarPrioridades, prioridadDelProyecto, type EntradaPrioridades } from "./prioridades";
+import {
+  anioPorDefecto, armarPrioridades, prioridadDelProyecto, prioridadesVisibles, sponsorsDe, veLaPrioridad, type EntradaPrioridades,
+} from "./prioridades";
 import type { Columna, Elemento, Grupo, TableroCompleto } from "./tablero";
 
 // UUIDs de prueba (los tipos Persona y Relación solo aceptan UUID).
@@ -109,14 +111,14 @@ describe("armarPrioridades", () => {
     expect(armarPrioridades(entrada(), 1999, 2026).anio).toBe(2027);
     const e = entrada();
     e.estrategia = { ...e.estrategia, columnas: e.estrategia.columnas.filter((c) => c.titulo !== "Año") };
-    expect(armarPrioridades(e, null, 2026)).toEqual({ anio: null, anios: [], prioridades: [] });
+    expect(armarPrioridades(e, null, 2026)).toEqual({ anio: null, anios: [], prioridades: [], soloSponsor: false });
   });
 
   it("con una prioridad pedida (enlace de la campanita) y sin año: el año de esa prioridad", () => {
-    expect(armarPrioridades(entrada(), null, 2026, VIEJA).anio).toBe(2026);
-    expect(armarPrioridades(entrada(), null, 2026, ADUANA).anio).toBe(2027);
-    expect(armarPrioridades(entrada(), null, 2026, "no-existe").anio).toBe(2027); // el año por defecto
-    expect(armarPrioridades(entrada(), 2027, 2026, VIEJA).anio).toBe(2027); // el año elegido manda
+    expect(armarPrioridades(entrada(), null, 2026, { prioridadId: VIEJA }).anio).toBe(2026);
+    expect(armarPrioridades(entrada(), null, 2026, { prioridadId: ADUANA }).anio).toBe(2027);
+    expect(armarPrioridades(entrada(), null, 2026, { prioridadId: "no-existe" }).anio).toBe(2027); // el año por defecto
+    expect(armarPrioridades(entrada(), 2027, 2026, { prioridadId: VIEJA }).anio).toBe(2027); // el año elegido manda
   });
 
   it("sin tableros de Iniciativas ni PML solo trae lo del tablero Estrategia", () => {
@@ -155,6 +157,43 @@ describe("Prioridad GG puesta a mano en el tablero del proyecto", () => {
     expect(pm011.aMano).toBeNull();
     // Una prioridad que ya no existe (o sin Año) no cuenta.
     expect(prioridadDelProyecto(e, "PM-999", u(999)).aMano).toBeNull();
+  });
+});
+
+describe("cada Sponsor ve solo sus prioridades (2026-12-29)", () => {
+  it("con la acción de ver todas: todas, y soloSponsor = false", () => {
+    const r = armarPrioridades(entrada(), 2027, 2026);
+    expect(r.prioridades.map((p) => p.corto)).toEqual(["Aduana digital", "Road"]);
+    expect(r.soloSponsor).toBe(false);
+  });
+
+  it("un Sponsor: solo las suyas, y solo los años donde tiene alguna", () => {
+    const r = armarPrioridades(entrada(), null, 2026, { alcance: { todas: false, personaId: ANA } });
+    expect(r).toMatchObject({ anio: 2027, anios: [2027], soloSponsor: true });
+    expect(r.prioridades.map((p) => p.corto)).toEqual(["Road"]);
+    expect(r.prioridades[0].sponsorIds).toEqual([ANA]);
+  });
+
+  it("quien no es Sponsor de ninguna (o no está en el directorio) no ve nada", () => {
+    expect(armarPrioridades(entrada(), 2027, 2026, { alcance: { todas: false, personaId: LUIS } }))
+      .toEqual({ anio: null, anios: [], prioridades: [], soloSponsor: true });
+    expect(prioridadesVisibles(entrada(), { todas: false, personaId: null })).toEqual([]);
+  });
+
+  it("un enlace a una prioridad que no es suya no la abre: cae en las suyas", () => {
+    const r = armarPrioridades(entrada(), null, 2026, { prioridadId: VIEJA, alcance: { todas: false, personaId: ANA } });
+    expect(r.anio).toBe(2027);
+    expect(r.prioridades.map((p) => p.id)).toEqual([ROAD]);
+  });
+
+  it("sponsorsDe y veLaPrioridad sirven para revisar una sola prioridad", () => {
+    const est = entrada().estrategia;
+    expect(sponsorsDe(est, ROAD)).toEqual([ANA]);
+    expect(sponsorsDe(est, ADUANA)).toEqual([]);
+    expect(sponsorsDe(est, "no-existe")).toEqual([]);
+    expect(veLaPrioridad({ todas: false, personaId: ANA }, { sponsorIds: sponsorsDe(est, ROAD) })).toBe(true);
+    expect(veLaPrioridad({ todas: false, personaId: LUIS }, { sponsorIds: sponsorsDe(est, ROAD) })).toBe(false);
+    expect(veLaPrioridad({ todas: true }, { sponsorIds: [] })).toBe(true);
   });
 });
 

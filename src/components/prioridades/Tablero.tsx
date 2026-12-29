@@ -72,7 +72,7 @@ export function Marco({ anio, titulo, pestanas, elegida, onElegir, anios, onAnio
         <div className={s.lima} /><div className={s.panel} />
         {/* eslint-disable-next-line @next/next/no-img-element -- logo fijo del tablero, igual que en el HTML */}
         <img className={s.logo} src="/pmo-logo-blanco.png" alt="PMO by C807" />
-        <div className={s.kicker}>PMO C807 · PRIORIDADES GG {anio} · REUNIÓN DE LOS LUNES</div>
+        <div className={s.kicker}>PMO C807 · PRIORIDADES C807 {anio} · REUNIÓN DE LOS LUNES</div>
         <h1>{titulo}</h1>
       </header>
 
@@ -98,10 +98,12 @@ export function Marco({ anio, titulo, pestanas, elegida, onElegir, anios, onAnio
   );
 }
 
-export const SinPrioridades = ({ anio }: { anio: number }) => (
+export const SinPrioridades = ({ anio, soloSponsor }: { anio: number; soloSponsor: boolean }) => (
   <section className={s.card}>
     <p className={s.vacio}>
-      No hay prioridades para {anio}: en el tablero Estrategia, pon el Año a los objetivos que la Gerencia General va a seguir.
+      {soloSponsor
+        ? "Aquí ves las prioridades donde eres el Sponsor, y todavía no tienes ninguna. Si te falta alguna, pídele a la PMO que te ponga de Sponsor en el tablero Estrategia."
+        : `No hay prioridades para ${anio}: en el tablero Estrategia, pon el Año a los objetivos que la Gerencia General va a seguir.`}
     </p>
   </section>
 );

@@ -65,9 +65,24 @@ function FilaRiesgo({ a, onClick }: { a: AlertaRiesgo; onClick: () => void }) {
 }
 
 /** Un acuerdo vencido: abre Prioridades GG en su prioridad. Si ya estás en /prioridades, la página no vuelve a leer la URL al
- *  navegar dentro de ella: ahí se carga de nuevo. */
+ *  navegar dentro de ella: ahí se carga de nuevo. Si esa prioridad no es de las que ves (no eres su Sponsor), sin enlace. */
 function FilaAcuerdo({ a, onClick }: { a: AlertaAcuerdo; onClick: () => void }) {
   const href = enlacePrioridad(a.prioridadId);
+  const clase = "flex flex-col gap-1 border-b px-3.5 py-2.5 text-left transition-colors last:border-b-0";
+  const contenido = (
+    <>
+      <div className="flex items-center gap-2">
+        <span className="text-[0.6rem] font-bold uppercase tracking-wide" style={{ color: "var(--bad)" }}>⚠ Acuerdo vencido</span>
+        <span className="ml-auto text-[0.66rem] text-[var(--text-muted)]">Fecha: {fmtDate(fechaDe(a.fecha))}</span>
+      </div>
+      <div className="text-[0.82rem] font-medium leading-snug text-[var(--text-primary)]">{a.acuerdo}</div>
+      <div className="truncate text-[0.72rem] text-[var(--text-muted)]">Prioridades C807 · {a.prioridad} · Eres el responsable</div>
+      {!a.puedeAbrir && (
+        <div className="text-[0.66rem] text-[var(--text-muted)]">Cuando esté listo, avísale al Sponsor o a la PMO para marcarlo cumplido.</div>
+      )}
+    </>
+  );
+  if (!a.puedeAbrir) return <div className={clase} style={{ borderColor: "var(--border)" }}>{contenido}</div>;
   return (
     <Link
       href={href}
@@ -75,15 +90,10 @@ function FilaAcuerdo({ a, onClick }: { a: AlertaAcuerdo; onClick: () => void }) 
         onClick();
         if (window.location.pathname === "/prioridades") { e.preventDefault(); window.location.assign(href); }
       }}
-      className="flex flex-col gap-1 border-b px-3.5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[var(--bg-hover)]"
+      className={`${clase} hover:bg-[var(--bg-hover)]`}
       style={{ borderColor: "var(--border)" }}
     >
-      <div className="flex items-center gap-2">
-        <span className="text-[0.6rem] font-bold uppercase tracking-wide" style={{ color: "var(--bad)" }}>⚠ Acuerdo vencido</span>
-        <span className="ml-auto text-[0.66rem] text-[var(--text-muted)]">Fecha: {fmtDate(fechaDe(a.fecha))}</span>
-      </div>
-      <div className="text-[0.82rem] font-medium leading-snug text-[var(--text-primary)]">{a.acuerdo}</div>
-      <div className="truncate text-[0.72rem] text-[var(--text-muted)]">Prioridades GG · {a.prioridad} · Eres el responsable</div>
+      {contenido}
     </Link>
   );
 }
@@ -237,7 +247,7 @@ export default function NotificationsBell() {
               <button
                 type="button"
                 onClick={() => setTab("acuerdos")}
-                title="Acuerdos de Prioridades GG vencidos de los que eres el responsable"
+                title="Acuerdos de Prioridades C807 vencidos de los que eres el responsable"
                 className="flex-1 px-2 py-2.5 text-center text-[0.72rem] font-semibold transition-colors"
                 style={{
                   color: tabActual === "acuerdos" ? "var(--bad)" : "var(--text-muted)",

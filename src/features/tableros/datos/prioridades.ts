@@ -1,9 +1,15 @@
 // SOLO SERVIDOR. Las prioridades de Gerencia General de un año (tablero Estrategia) con lo que tienen ligado, para /prioridades.
 // La cuenta vive en dominio/prioridades.ts; aquí solo se leen los tres tableros, los proyectos y el directorio.
-// Se lee con acceso de sistema: la puerta es la página «prioridades» (la ruta la exige antes de llamar aquí).
+// Se lee con acceso de sistema: la puerta es la página «prioridades» (la ruta la exige antes de llamar aquí). Qué prioridades
+// ve cada quien (2026-12-29): cada Sponsor, solo las suyas; todas, quien tiene prioridades_ver_todas (alcancePrioridades).
 
 import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
-import { armarPrioridades, prioridadDelProyecto, type EntradaPrioridades, type PrioridadDelProyecto, type PrioridadesAnio } from "../dominio/prioridades";
+import type { AppUser } from "@/lib/permissions";
+import {
+  ACCION_VER_TODAS_PRIORIDADES, armarPrioridades, prioridadDelProyecto, prioridadesVisibles, sponsorsDe, VER_TODAS, veLaPrioridad,
+  type AlcancePrioridades, type EntradaPrioridades, type PrioridadDelProyecto, type PrioridadesAnio,
+} from "../dominio/prioridades";
+import { usuarioTableros } from "./puerta";
 import type { Tablero } from "../dominio/tablero";
 import { tableroDeEstrategia } from "./estrategia-app";
 import { tableroDeIniciativas } from "./iniciativas-app";
@@ -40,9 +46,41 @@ async function leerEntrada(): Promise<EntradaPrioridades | null> {
   };
 }
 
-export async function leerPrioridades(anio: number | null, prioridadId: string | null = null): Promise<PrioridadesAnio> {
+/** Qué prioridades ve el usuario: todas con la acción prioridades_ver_todas (Admin la tiene siempre); si no, las que tienen a su
+ *  persona del directorio de Sponsor. */
+export async function alcancePrioridades(me: AppUser): Promise<AlcancePrioridades> {
+  if (me.permissions.actions[ACCION_VER_TODAS_PRIORIDADES]) return VER_TODAS;
+  return { todas: false, personaId: (await usuarioTableros(me)).personaId };
+}
+
+/** `alcance` puede llegar como promesa: se lee junto con los tableros (no una cosa tras otra). */
+export async function leerPrioridades(
+  anio: number | null, prioridadId: string | null = null, alcance: AlcancePrioridades | Promise<AlcancePrioridades> = VER_TODAS,
+): Promise<PrioridadesAnio> {
+  const [e, a] = await Promise.all([leerEntrada(), alcance]);
+  return e ? armarPrioridades(e, anio, anioGuatemala(), { prioridadId, alcance: a })
+    : { anio: null, anios: [], prioridades: [], soloSponsor: !a.todas };
+}
+
+/** ¿Puede ver esta prioridad (sus acuerdos)? Con todas, sí; si no, solo si es su Sponsor. Lee solo el tablero Estrategia. */
+export async function puedeVerPrioridad(alcance: AlcancePrioridades, prioridadId: string): Promise<boolean> {
+  if (alcance.todas) return true;
+  const sponsors = await sponsorsDePrioridades();
+  return veLaPrioridad(alcance, { sponsorIds: sponsors(prioridadId) });
+}
+
+/** Los Sponsors de cada prioridad, con una sola lectura del tablero Estrategia (para revisar varias, p. ej. las de la campanita). */
+export async function sponsorsDePrioridades(): Promise<(prioridadId: string) => string[]> {
+  const estId = await tableroDeEstrategia();
+  const est = estId ? await leerTablero(estId, ACCESO_SISTEMA) : null;
+  return (id) => (est ? sponsorsDe(est, id) : []);
+}
+
+/** Los códigos de proyecto que el usuario ve en Prioridades GG (los de sus prioridades, de cualquier año). null = todos. */
+export async function proyectosVisibles(alcance: AlcancePrioridades): Promise<Set<string> | null> {
+  if (alcance.todas) return null;
   const e = await leerEntrada();
-  return e ? armarPrioridades(e, anio, anioGuatemala(), prioridadId) : { anio: null, anios: [], prioridades: [] };
+  return new Set(e ? prioridadesVisibles(e, alcance).flatMap((p) => p.proyectos) : []);
 }
 
 /** La «Prioridad GG» de un tablero de proyecto: a cuáles llega por su iniciativa, la puesta a mano y las opciones para elegir.

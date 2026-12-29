@@ -7,6 +7,7 @@ import type { Group } from "@/lib/permissions";
 import { PAGES } from "@/lib/registry";
 import Modal from "@/components/Modal";
 import { ErrorBox, Loader, SectionHeader } from "@/components/ui";
+import { IconoPagina } from "@/components/IconoPagina";
 
 interface Draft {
   id: string | null; // null = nuevo
@@ -151,7 +152,7 @@ export default function GruposPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {pages.map((p) => (
                         <span key={p.key} className="rounded-md border px-2 py-0.5 text-[0.72rem] text-[var(--text-secondary)]" style={{ borderColor: "var(--border)", background: "var(--bg-base)" }}>
-                          {p.icon} {p.label}
+                          <IconoPagina icono={p.icon} /> {p.label}
                           {p.requiredAction && <span className="ml-1 text-[var(--text-disabled)]">· acción</span>}
                         </span>
                       ))}
@@ -227,7 +228,7 @@ export default function GruposPage() {
                           className="h-4 w-4 accent-[var(--accent)]"
                         />
                         <span className="flex-1">
-                          {p.icon} {p.label}
+                          <IconoPagina icono={p.icon} /> {p.label}
                           {p.requiredAction && <span className="ml-1 text-[0.65rem] text-[var(--text-disabled)]">· acción</span>}
                         </span>
                         {takenByOther && (

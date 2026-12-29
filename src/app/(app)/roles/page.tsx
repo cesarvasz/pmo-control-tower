@@ -7,6 +7,7 @@ import { useRecargaEnVivo } from "@/components/EnVivo";
 import type { Permissions, Role } from "@/lib/permissions";
 import { ACTIONS, canSeePage, PAGES, resolvePermissions, withCatalog, type PageDef } from "@/lib/registry";
 import Modal from "@/components/Modal";
+import { IconoPagina } from "@/components/IconoPagina";
 import { ErrorBox, Loader, SectionHeader } from "@/components/ui";
 
 interface Draft {
@@ -223,7 +224,7 @@ export default function RolesPage() {
                               {gPages.map((p) => (
                                 <label key={p.key} className={`flex items-center gap-2.5 text-sm ${gOn ? "text-[var(--text-muted)]" : "cursor-pointer text-[var(--text-primary)]"}`}>
                                   <input type="checkbox" disabled={gOn} checked={gOn || marcada(draft.permissions.pages, p)} onChange={(e) => togglePage(p.key, e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-                                  <span>{p.icon} {p.label}</span>
+                                  <span><IconoPagina icono={p.icon} /> {p.label}</span>
                                 </label>
                               ))}
                             </div>
@@ -244,7 +245,7 @@ export default function RolesPage() {
                     {loosePages.map((p) => (
                       <label key={p.key} className="flex cursor-pointer items-center gap-2.5 text-sm text-[var(--text-primary)]">
                         <input type="checkbox" checked={marcada(draft.permissions.pages, p)} onChange={(e) => togglePage(p.key, e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" />
-                        <span>{p.icon} {p.label}</span>
+                        <span><IconoPagina icono={p.icon} /> {p.label}</span>
                       </label>
                     ))}
                   </div>

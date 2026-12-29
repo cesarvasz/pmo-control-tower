@@ -61,13 +61,18 @@ export async function crearAcuerdo(estrategiaId: string, me: AppUser, d: Record<
 
 /** La campanita: los acuerdos «en curso» con la fecha ya pasada (`hoy` en AAAA-MM-DD) de los que la persona es responsable, de
  *  prioridades vigentes, el más viejo primero. Sin persona en el directorio, nada. */
-export async function alertasAcuerdos(personaId: string | null, hoy: string): Promise<AlertaAcuerdo[]> {
+export async function alertasAcuerdos(personaId: string | null, hoy: string): Promise<Omit<AlertaAcuerdo, "puedeAbrir">[]> {
   if (!personaId) return [];
   const filas = unwrap(await db().from("prioridad_acuerdos")
     .select("id, acuerdo, fecha, estrategia_id, elementos!inner(nombre, archivado_at)")
     .eq("responsable_persona_id", personaId).eq("estado", "en curso").lt("fecha", hoy).is("elementos.archivado_at", null)
     .order("fecha").limit(200)) ?? [];
   return filas.map((f) => ({ id: f.id, prioridadId: f.estrategia_id, prioridad: f.elementos.nombre, acuerdo: f.acuerdo, fecha: f.fecha }));
+}
+
+/** La prioridad de un acuerdo (null = el acuerdo no existe). */
+export async function prioridadDelAcuerdo(id: string): Promise<string | null> {
+  return unwrap(await db().from("prioridad_acuerdos").select("estrategia_id").eq("id", id).maybeSingle())?.estrategia_id ?? null;
 }
 
 /** Marca el acuerdo cumplido o desestimado. Solo si sigue «en curso»: un cierre no se revierte ni se cambia. */

@@ -9,7 +9,8 @@
 // Status Card) se calculan. Las metas (año, trimestre y semana) son KPIs de negocio: por ahora datos fijos (solo Aduana 2027, ver
 // METAS_KPI_PROVISIONALES), la semanal pendiente. Los riesgos salen de la pestaña «Riesgos» de los tableros de
 // los proyectos ligados (2026-12-29, /api/prioridades/riesgos). Los acuerdos se registran en la reunión y se guardan en la app
-// (2026-12-29, /api/prioridades/acuerdos; reglas en features/tableros/dominio/acuerdos.ts).
+// (2026-12-29, /api/prioridades/acuerdos; reglas en features/tableros/dominio/acuerdos.ts). Cada Sponsor ve solo sus prioridades;
+// todas, quien tiene la acción prioridades_ver_todas (Admin siempre). Lo filtra el servidor (2026-12-29).
 
 import { useMemo, useState } from "react";
 import { useDashboardEnVivo, useData } from "@/context/DataContext";
@@ -70,7 +71,7 @@ function Prioridades({ data }: { data: DashboardData }) {
   return (
     <Marco
       anio={anioTablero}
-      titulo={prioridad?.nombre ?? `Prioridades GG ${anioTablero}`}
+      titulo={prioridad?.nombre ?? `Prioridades C807 ${anioTablero}`}
       pestanas={api.prioridades}
       elegida={prioridad?.id ?? null}
       onElegir={setElegida}
@@ -79,7 +80,7 @@ function Prioridades({ data }: { data: DashboardData }) {
     >
       {prioridad
         ? <VistaPrioridad key={prioridad.id} p={prioridad} anio={anioTablero} data={data} elementos={elementos} hoy={hoy} />
-        : <SinPrioridades anio={anioTablero} />}
+        : <SinPrioridades anio={anioTablero} soloSponsor={api.soloSponsor} />}
     </Marco>
   );
 }

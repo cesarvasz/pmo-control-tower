@@ -53,8 +53,10 @@ export const PAGES: PageDef[] = [
   // escribir y cerrar la reunión: la acción edit_reunion_diaria.
   { key: "reunion-diaria", label: "Reunión Diaria", href: "/reunion-diaria", icon: "☀" },
   // Tablero de la reunión de los lunes con Gerencia General: una pestaña por prioridad del año (tablero Estrategia, con «Año»)
-  // con su Sponsor, PM, salud, hitos y CPM de lo que tiene ligado. Verla: esta página.
-  { key: "prioridades", label: "Prioridades GG", href: "/prioridades", icon: "🚩" },
+  // con su Sponsor, PM, salud, hitos y CPM de lo que tiene ligado. Verla: esta página. 2026-12-29: se llama «Prioridades C807 2027»
+  // (antes «Prioridades GG») con una chincheta verde C807 (dibujo en components/IconoPagina.tsx; pedido del usuario); la clave y la
+  // ruta no cambian.
+  { key: "prioridades", label: "Prioridades C807 2027", href: "/prioridades", icon: "chincheta-c807" },
   { key: "visor",       label: "Visor",         href: "/visor",    icon: "🛃", public: true },
   { key: "encuestas",   label: "Encuestas",     href: "/encuestas", icon: "📋" },
   { key: "roi",         label: "ROI",           href: "/roi",       icon: "📈" },
@@ -75,7 +77,8 @@ export const ACTIONS: ActionDef[] = [
   { key: "edit_clasificacion", label: "Clasificar Proyectos y PML (Clase A, B o C)", description: "Asignar la Clase A, B o C de cada Proyecto y PML desde la pestaña Clasificación de Calidad & Cumplimiento." },
   { key: "edit_implementacion_metas", label: "Editar cumplimiento de Implementación", description: "Capturar y modificar el cumplimiento por cliente (Vol y CM1) y el % a alcanzar por mes de la pestaña Implementación en ROI." },
   { key: "edit_reunion_diaria", label: "Editar la Reunión Diaria", description: "Elegir el backup de quien informa, escribir las buenas noticias, las necesidades de ayuda y los atascos de la Reunión Diaria, y cerrar la reunión del día (guarda la foto del informe)." },
-  { key: "edit_acuerdos_gg", label: "Registrar acuerdos de Prioridades GG", description: "Agregar acuerdos (acuerdo, responsable y fecha) en cada prioridad del tablero de Prioridades GG y marcarlos Cumplido o Desestimado. Verlos no la necesita: basta la página." },
+  { key: "prioridades_ver_todas", label: "Ver todas las Prioridades C807", description: "En Prioridades C807, ver todas las prioridades (con sus acuerdos y riesgos). Sin esta acción, cada quien ve solo las prioridades donde es el Sponsor en el tablero Estrategia." },
+  { key: "edit_acuerdos_gg", label: "Registrar acuerdos de Prioridades C807", description: "Agregar acuerdos (acuerdo, responsable y fecha) en cada prioridad del tablero de Prioridades C807 y marcarlos Cumplido o Desestimado. Verlos no la necesita: basta la página." },
   { key: "schedule_meetings", label: "Agendar reuniones de Iniciativas (Google Calendar)", description: "Agendar, reprogramar y cancelar la Meeting 1 y la Meeting 2 de una iniciativa desde la app, en el Google Calendar del propio usuario (con Meet e invitaciones por correo). Un PM solo agenda las iniciativas donde es el PM; Admin, cualquiera." },
   // Acciones globales de Tableros (se definen en features/tableros/dominio/acciones.ts).
   ...ACCIONES_TABLEROS.map((a) => ({ key: a.clave, label: a.etiqueta, description: a.descripcion })),
