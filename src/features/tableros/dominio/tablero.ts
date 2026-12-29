@@ -24,6 +24,9 @@ export interface Tablero {
   /** Fecha de inicio del proyecto (AAAA-MM-DD); null = sin fecha. Desde el 2026-12-28 es solo un DATO, en todo tablero de proyecto (op tablero.fecha_inicio):
    *  no mueve el CPM (se edita a mano desde el 2026-12-21). */
   fechaInicio?: string | null;
+  /** «Prioridad GG» puesta a mano (2026-12-29): id del elemento del tablero Estrategia, para el proyecto que no llega a una prioridad por su
+   *  iniciativa (op tablero.estrategia). Solo la lee /prioridades. */
+  estrategiaId?: string | null;
   /** Archivado DE LA LISTA (un Admin, 2026-12-21): no sale en la lista de /tableros, pero sigue en el dashboard y las métricas. */
   ocultoAt?: string | null;
   actualizadoAt: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anioPorDefecto, armarPrioridades, type EntradaPrioridades } from "./prioridades";
+import { anioPorDefecto, armarPrioridades, prioridadDelProyecto, type EntradaPrioridades } from "./prioridades";
 import type { Columna, Elemento, Grupo, TableroCompleto } from "./tablero";
 
 // UUIDs de prueba (los tipos Persona y Relación solo aceptan UUID).
@@ -117,6 +117,37 @@ describe("armarPrioridades", () => {
     const road = armarPrioridades(e, 2027, 2026).prioridades[1];
     expect(road.proyectos).toEqual([]);
     expect(road.pml).toEqual([]);
+  });
+});
+
+describe("Prioridad GG puesta a mano en el tablero del proyecto", () => {
+  const conAMano = () => {
+    const e = entrada();
+    e.proyectos = [...e.proyectos, { codigo: "pm-2710", desdeIniciativa: null, estrategiaId: ADUANA }, { codigo: "PM-030", desdeIniciativa: null, estrategiaId: ROAD }];
+    return e;
+  };
+
+  it("suma el proyecto a esa prioridad y lo marca como «a mano» solo si no llegaba por una iniciativa", () => {
+    const [aduana, road] = armarPrioridades(conAMano(), 2027, 2026).prioridades;
+    expect(aduana.proyectos).toEqual(["PM-2710"]);
+    expect(aduana.proyectosAMano).toEqual(["PM-2710"]);
+    // PM-030 ya llegaba a Road por su iniciativa: no se repite ni cuenta como a mano.
+    expect(road.proyectos).toEqual(["PM-011", "PM-030", "PM-031"]);
+    expect(road.proyectosAMano).toEqual([]);
+  });
+
+  it("prioridadDelProyecto: por iniciativa, a mano y las opciones (del año más nuevo al más viejo)", () => {
+    const e = conAMano();
+    const r = prioridadDelProyecto(e, "PM-2710", ADUANA);
+    expect(r.porIniciativa).toEqual([]);
+    expect(r.aMano).toEqual({ id: ADUANA, nombre: "Aduana digital", corto: "Aduana digital", anio: 2027 });
+    expect(r.opciones.map((o) => o.id)).toEqual([ADUANA, ROAD, VIEJA]);
+
+    const pm011 = prioridadDelProyecto(e, "pm-011", null);
+    expect(pm011.porIniciativa.map((p) => p.corto)).toEqual(["Optimización Transporte", "Road"]);
+    expect(pm011.aMano).toBeNull();
+    // Una prioridad que ya no existe (o sin Año) no cuenta.
+    expect(prioridadDelProyecto(e, "PM-999", u(999)).aMano).toBeNull();
   });
 });
 

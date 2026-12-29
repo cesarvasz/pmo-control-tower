@@ -3,7 +3,9 @@
 //  · automático: las iniciativas y los PML cuya «Estrategia 🔝» es esa prioridad (lo nuevo del año nace así);
 //  · a mano: las columnas «Iniciativas ligadas» y «PML ligados» del propio tablero Estrategia. Sirven para los proyectos
 //    que siguen de un año anterior: se ligan a la prioridad SIN cambiarles su estrategia original (cambiarla movería su
-//    Unidad de Negocio, su País y lo que ve su Sponsor en el resto de la app).
+//    Unidad de Negocio, su País y lo que ve su Sponsor en el resto de la app);
+//  · a mano desde el TABLERO del proyecto (pedido 2026-12-29): «Prioridad GG» (tableros.estrategia_id) para el proyecto que no nació de una
+//    iniciativa (o cuya iniciativa no lleva a ninguna prioridad). Solo liga el proyecto a la prioridad aquí; no toca nada más del proyecto.
 // Una iniciativa ligada aporta su proyecto (su «Project ID», o el proyecto que se creó desde ella) o, si aún no tiene,
 // queda como «iniciativa sin proyecto» (va en Valuación o Aprobación). Módulo PURO.
 
@@ -43,6 +45,8 @@ export interface Prioridad {
   pm: string[];
   /** Códigos de proyecto ligados (PM-011…), sin repetir y en orden. */
   proyectos: string[];
+  /** De esos, los que solo llegan por la «Prioridad GG» puesta a mano en su tablero (no por una iniciativa). */
+  proyectosAMano: string[];
   /** PML ligados, con el id que usa el dashboard (el de Monday si vino de allá; si no, el del elemento). */
   pml: string[];
   iniciativasSinProyecto: IniciativaSinProyecto[];
@@ -60,8 +64,8 @@ export interface EntradaPrioridades {
   estrategia: TableroCompleto;
   iniciativas: TableroCompleto | null;
   pml: TableroCompleto | null;
-  /** Tableros de proyecto vigentes: su código y la iniciativa de la que nacieron (Ini ID). */
-  proyectos: { codigo: string | null; desdeIniciativa: string | null }[];
+  /** Tableros de proyecto vigentes: su código, la iniciativa de la que nacieron (Ini ID) y la prioridad que se les puso a mano en su tablero. */
+  proyectos: { codigo: string | null; desdeIniciativa: string | null; estrategiaId?: string | null }[];
   /** persona.id → nombre */
   personas: Map<string, string>;
 }
@@ -122,6 +126,37 @@ export function anioPorDefecto(anios: number[], anioActual: number): number | nu
 
 /** Las prioridades de `anio` (o del año por defecto) con lo que cada una tiene ligado. */
 export function armarPrioridades(e: EntradaPrioridades, anio: number | null, anioActual: number): PrioridadesAnio {
+  const todas = todasLasPrioridades(e);
+  const anios = [...new Set(todas.map((p) => p.anio))].sort((a, b) => b - a);
+  const elegido = anio !== null && anios.includes(anio) ? anio : anioPorDefecto(anios, anioActual);
+  if (elegido === null) return { anio: null, anios, prioridades: [] };
+  return { anio: elegido, anios, prioridades: todas.filter((p) => p.anio === elegido) };
+}
+
+export interface PrioridadCorta { id: string; nombre: string; corto: string; anio: number }
+
+export interface PrioridadDelProyecto {
+  /** Prioridades a las que llega el proyecto por una iniciativa (automáticas o «Iniciativas ligadas»). Si hay, no se pone a mano. */
+  porIniciativa: PrioridadCorta[];
+  /** La que se le puso a mano en su tablero (null = ninguna, o ya no existe / ya no tiene Año). */
+  aMano: PrioridadCorta | null;
+  /** Todas las prioridades (con Año) para elegir, del año más nuevo al más viejo. */
+  opciones: PrioridadCorta[];
+}
+
+/** La «Prioridad GG» de un proyecto (su código) para mostrarla en su tablero. `estrategiaId` = la puesta a mano. */
+export function prioridadDelProyecto(e: EntradaPrioridades, codigo: string | null, estrategiaId: string | null): PrioridadDelProyecto {
+  const todas = todasLasPrioridades(e);
+  const corta = (p: Prioridad): PrioridadCorta => ({ id: p.id, nombre: p.nombre, corto: p.corto, anio: p.anio });
+  const cod = codigo?.trim().toUpperCase() ?? "";
+  const porIniciativa = cod ? todas.filter((p) => p.proyectos.includes(cod) && !p.proyectosAMano.includes(cod)).map(corta) : [];
+  const aMano = todas.find((p) => p.id === estrategiaId);
+  const opciones = [...todas].sort((a, b) => b.anio - a.anio).map(corta); // sort estable: dentro del año, el orden del tablero
+  return { porIniciativa, aMano: aMano ? corta(aMano) : null, opciones };
+}
+
+/** Todas las estrategias con Año, con lo que cada una tiene ligado (en el orden del tablero). */
+function todasLasPrioridades(e: EntradaPrioridades): Prioridad[] {
   const est = e.estrategia;
   const cAnio = columna(est, COLUMNAS_PRIORIDAD.anio, "numero") ?? columna(est, COLUMNAS_PRIORIDAD.anio);
   const cCorto = columna(est, COLUMNAS_PRIORIDAD.corto);
@@ -132,9 +167,6 @@ export function armarPrioridades(e: EntradaPrioridades, anio: number | null, ani
 
   const items = itemsEnOrden(est);
   const anioDe = (x: Elemento) => (cAnio ? numero(x.valores[cAnio.id]) : null);
-  const anios = [...new Set(items.map(anioDe).filter((a): a is number => a !== null))].sort((a, b) => b - a);
-  const elegido = anio !== null && anios.includes(anio) ? anio : anioPorDefecto(anios, anioActual);
-  if (elegido === null) return { anio: null, anios, prioridades: [] };
 
   const nombres = (c: Columna | undefined, x: Elemento) =>
     ids(c, x.valores[c?.id ?? ""]).map((id) => e.personas.get(id)).filter((n): n is string => !!n);
@@ -167,7 +199,17 @@ export function armarPrioridades(e: EntradaPrioridades, anio: number | null, ani
 
   const apuntaA = (x: Elemento, cols: Columna[], destino: string) => cols.some((c) => ids(c, x.valores[c.id]).includes(destino));
 
-  const prioridades = items.filter((x) => anioDe(x) === elegido).map((p): Prioridad => {
+  // Proyectos con la prioridad puesta a mano en su tablero: estrategia → códigos.
+  const aManoPorEst = new Map<string, string[]>();
+  for (const p of e.proyectos) {
+    const cod = p.codigo?.trim().toUpperCase();
+    if (!cod || !p.estrategiaId) continue;
+    aManoPorEst.set(p.estrategiaId, [...(aManoPorEst.get(p.estrategiaId) ?? []), cod]);
+  }
+
+  return items.flatMap((p): Prioridad[] => {
+    const anioP = anioDe(p);
+    if (anioP === null) return [];
     // Iniciativas: primero las automáticas (en el orden del tablero de Iniciativas), luego las ligadas a mano.
     const autoIni = [...iniPorId.values()].filter((x) => apuntaA(x, iniHaciaEst, p.id));
     const manualIni = ids(cIniLigadas, p.valores[cIniLigadas?.id ?? ""]).map((id) => iniPorId.get(id)).filter((x): x is Elemento => !!x);
@@ -188,22 +230,28 @@ export function armarPrioridades(e: EntradaPrioridades, anio: number | null, ani
       }
     }
 
+    const proyectosAMano: string[] = [];
+    for (const cod of aManoPorEst.get(p.id) ?? []) {
+      if (proyectos.includes(cod)) continue;
+      proyectos.push(cod);
+      proyectosAMano.push(cod);
+    }
+
     const autoPml = [...pmlPorId.values()].filter((x) => apuntaA(x, pmlHaciaEst, p.id));
     const manualPml = ids(cPmlLigados, p.valores[cPmlLigados?.id ?? ""]).map((id) => pmlPorId.get(id)).filter((x): x is Elemento => !!x);
     const pmlIds = [...new Set([...autoPml, ...manualPml].map((x) => x.mondayItemId ?? x.id))];
 
-    return {
+    return [{
       id: p.id,
       nombre: p.nombre,
       corto: texto(cCorto, p.valores[cCorto?.id ?? ""]) || p.nombre,
-      anio: elegido,
+      anio: anioP,
       sponsor: nombres(cSponsor, p),
       pm: nombres(cPm, p),
       proyectos: proyectos.sort((a, b) => a.localeCompare(b, "es", { numeric: true })),
+      proyectosAMano,
       pml: pmlIds,
       iniciativasSinProyecto: sinProyecto,
-    };
+    }];
   });
-
-  return { anio: elegido, anios, prioridades };
 }

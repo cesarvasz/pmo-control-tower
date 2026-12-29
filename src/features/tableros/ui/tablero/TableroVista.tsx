@@ -50,6 +50,8 @@ import type { RevisionProyecto } from "../../dominio/revision-proyecto";
 import ResumenTablero from "./ResumenTablero";
 import CostosSoftwareModal from "./CostosSoftwareModal";
 import FechaInicioModal from "./FechaInicioModal";
+import PrioridadModal from "./PrioridadModal";
+import type { PrioridadDelProyecto } from "../../dominio/prioridades";
 import { fecha as tipoFecha } from "../../dominio/tipos-columna/fecha";
 import { puedeEditarCpm } from "../../dominio/cpm";
 import AlertasModal, { type AvisosDeElemento } from "./AlertasModal";
@@ -64,6 +66,8 @@ import { useMe } from "@/context/PermissionsContext";
 import { conActividad } from "@/lib/actividad";
 import ReporteProyecto from "@/components/ReporteProyecto";
 import MinutasVista from "../minutas/MinutasVista";
+import RiesgosVista from "../riesgos/RiesgosVista";
+import { tieneRiesgos } from "../../dominio/riesgos";
 import ExportarExcelModal from "./ExportarExcelModal";
 import { useArrastrarFilas } from "./arrastrar";
 import { moverA, renumerar } from "../../dominio/reordenar";
@@ -195,8 +199,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   /** Elementos marcados con el checkbox de la tabla: lo que se cambia en uno de ellos se aplica a todos. */
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [avisoLote, setAvisoLote] = useState<string | null>(null);
-  const [vistaClave, setVistaClave] = useState<string | null>(null);
-  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | "inicio" | "excel" | null>(null);
+  // /tableros?abrir=<este tablero>&vista=riesgos (la campanita, 2026-12-29) entra directo a esa pestaña.
+  const [vistaClave, setVistaClave] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const q = new URLSearchParams(window.location.search);
+    return q.get("abrir") === id && q.get("vista") === "riesgos" ? "riesgos" : null;
+  });
+  const [modal, setModal] = useState<"plantilla" | "actualizar" | "alertas" | "software" | "iniciativa" | "roles" | "informe" | "statusCard" | "inicio" | "prioridad" | "excel" | null>(null);
   /** Popup del «ojito» abierto para este elemento (toda la información de su fila). */
   const [detalle, setDetalle] = useState<string | null>(null);
   const [revisando, setRevisando] = useState(false);
@@ -212,6 +221,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   // Carga de los Responsables (2026-12-23): las tareas abiertas de TODOS los proyectos; solo en los tableros de proyecto.
   const conCarga = data?.tablero.categoria === CATEGORIA_CON_CARGA;
   const cargaServidor = useCarga<{ asignaciones: Asignacion[] }>(conCarga ? "/api/tableros/carga" : "", { actividad: "silenciosa" }).data;
+  // «Prioridad GG» del proyecto (2026-12-29): la de su iniciativa o la ligada a mano; solo en los tableros de proyecto.
+  const prioridadCarga = useCarga<PrioridadDelProyecto>(data?.tablero.categoria === "proyecto" ? `${url}/prioridad` : "", { actividad: "silenciosa" });
   /** Las de este tablero salen de lo que está en pantalla (ya con los cambios recién hechos); las demás, del servidor. */
   const carga = useMemo(() => (data && cargaServidor && data.tablero.categoria === CATEGORIA_CON_CARGA
     ? combinarCarga(cargaServidor.asignaciones, data.tablero.id, asignacionesDeTablero(data), new Set(data.elementos.map((e) => e.id)))
@@ -313,12 +324,15 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const vistasTablero = [
     ...(esIni ? [{ clave: "iniciativas", etiqueta: "Iniciativas" }, ...(pagina ? [] : VISTAS.filter((v) => v.clave !== "gantt"))] : VISTAS),
     { clave: "minutas", etiqueta: "Minutas" },
+    // Riesgos del proyecto (2026-12-29): solo en los tableros de proyecto.
+    ...(tieneRiesgos(data.tablero) ? [{ clave: "riesgos", etiqueta: "Riesgos" }] : []),
   ];
   const vistaActual = vistaClave ?? (esIni ? "iniciativas" : VISTAS[0].clave);
   const enIni = vistaActual === "iniciativas";
   const enMinutas = vistaActual === "minutas";
-  /** Lo propio de los elementos (avisos de columnas, buscador, totales, «+ Nueva…»): ni en Iniciativas ni en Minutas. */
-  const conElementos = !enIni && !enMinutas;
+  const enRiesgos = vistaActual === "riesgos";
+  /** Lo propio de los elementos (avisos de columnas, buscador, totales, «+ Nueva…»): ni en Iniciativas, ni en Minutas, ni en Riesgos. */
+  const conElementos = !enIni && !enMinutas && !enRiesgos;
   const VistaElegida = VISTAS.find((v) => v.clave === vistaActual)?.Componente;
 
   const porId = new Map(data.elementos.map((e) => [e.id, e]));
@@ -790,7 +804,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             </button>
           ))}
         </div>}
-        {formulario && puedeCrear && !enMinutas && <Boton primario onClick={() => setAlta({ grupoId: null })}>+ Nueva {formulario.sustantivo}</Boton>}
+        {formulario && puedeCrear && !enMinutas && !enRiesgos && <Boton primario onClick={() => setAlta({ grupoId: null })}>+ Nueva {formulario.sustantivo}</Boton>}
         {conElementos && (<>
         {puedeEstructura && (
           <ColumnasMenu columnas={sinAlertas(columnasDe(columnas, "item", true))} onAlternar={(c) => hacer({ op: "columna.editar", columnaId: c.id, oculta: !c.oculta })} />
@@ -810,6 +824,16 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
           }}
           alertas={conAlertas ? { cantidad: pendientes, onAbrir: () => { setModal("alertas"); if (conRevision) void revisarDeNuevo(); } } : null}
           iniciativa={tablero.desdeIniciativa ? { iniId: tablero.desdeIniciativa, onAbrir: () => setModal("iniciativa") } : null}
+          prioridad={conInicio && prioridadCarga.data ? (() => {
+            const { porIniciativa, aMano } = prioridadCarga.data;
+            const todas = [...porIniciativa, ...(aMano && !porIniciativa.some((p) => p.id === aMano.id) ? [aMano] : [])];
+            return {
+              textos: todas.map((p) => `${p.corto} · ${p.anio}`),
+              porIniciativa: porIniciativa.length > 0,
+              // A mano solo si no llega por su iniciativa (o para quitar la que ya se puso).
+              onAbrir: puedeSoftware && (porIniciativa.length === 0 || aMano) ? () => setModal("prioridad") : null,
+            };
+          })() : null}
           inicio={conInicio ? {
             texto: tablero.fechaInicio ? tipoFecha.valor.texto(tablero.fechaInicio, {}) : null,
             onAbrir: puedeSoftware ? () => setModal("inicio") : null,
@@ -829,6 +853,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
       )}
       {enIni && avisoLote && <Nota tono="ok">{avisoLote}</Nota>}
       {enMinutas && <MinutasVista tableroId={tablero.id} personas={personas} />}
+      {enRiesgos && <RiesgosVista tableroId={tablero.id} personas={personas} />}
       {!VistaElegida && vistaActual === "tabla" && conMarcas && marcados.length + marcadosSub.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-[0.82rem]" style={{ borderColor: "var(--accent)", background: "var(--bg-accent-soft)" }}>
           <span className="font-semibold text-[var(--text-primary)]">
@@ -1068,6 +1093,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         <FechaInicioModal
           actual={tablero.fechaInicio ?? null}
           onGuardar={async (fechaInicio) => { await op({ op: "tablero.fecha_inicio", fechaInicio }); }}
+          onCerrar={() => setModal(null)}
+        />
+      )}
+      {modal === "prioridad" && prioridadCarga.data && (
+        <PrioridadModal
+          actual={prioridadCarga.data.aMano} opciones={prioridadCarga.data.opciones}
+          onGuardar={async (estrategiaId) => { await op({ op: "tablero.estrategia", estrategiaId }); await prioridadCarga.recargar(); }}
           onCerrar={() => setModal(null)}
         />
       )}

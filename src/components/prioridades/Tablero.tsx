@@ -11,6 +11,9 @@ import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import type { ElementoPortafolio, TipoPortafolio } from "@/lib/portafolio";
 import type { EstadoHito, HitoPrioridad, MetaPeriodo } from "@/lib/prioridades";
 import type { IniciativaSinProyecto } from "@/features/tableros/dominio/prioridades";
+import {
+  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, TOPE_RIESGOS_PRIORIDAD, type NivelCriticidad, type RiesgoPrioridad,
+} from "@/features/tableros/dominio/riesgos";
 import s from "./tablero.module.css";
 
 // ── Semáforo ────────────────────────────────────────────────────────────
@@ -104,11 +107,14 @@ export const SinPrioridades = ({ anio }: { anio: number }) => (
 
 // ── Vista de una prioridad ──────────────────────────────────────────────
 
-export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas, anio, trimestre, hitos, cpm, detalle }: {
+export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, cpm, detalle }: {
   sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null; resumen: string | null;
   metas: { anual: MetaPeriodo; trimestre: MetaPeriodo; semana: MetaPeriodo };
   anio: number; trimestre: number;
-  hitos: HitoPrioridad[]; cpm: ReactNode; detalle?: ReactNode;
+  hitos: HitoPrioridad[];
+  /** Los riesgos abiertos de los proyectos ligados (null mientras cargan); `hoyIso` (AAAA-MM-DD) para marcar los vencidos. */
+  riesgos: RiesgoPrioridad[] | null; hoyIso: string;
+  cpm: ReactNode; detalle?: ReactNode;
 }) {
   return (
     <div>
@@ -140,7 +146,7 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas
 
       <section className={`${s.grid} ${s.g2} ${s.mt}`}>
         <div className={s.card}><h2>Hitos de las próximas 4 semanas</h2><TablaHitos hitos={hitos} /></div>
-        <div className={s.card}><h2>Riesgos principales y mitigación</h2><p className={s.vacio}>Sin riesgos registrados.</p></div>
+        <div className={s.card}><h2>Riesgos principales y mitigación</h2><TablaRiesgos riesgos={riesgos} hoy={hoyIso} /></div>
       </section>
 
       <section className={`${s.grid} ${s.g2} ${s.mt}`}>
@@ -206,6 +212,51 @@ function TablaHitos({ hitos }: { hitos: HitoPrioridad[] }) {
   );
 }
 
+const SEM_NIVEL: Record<NivelCriticidad, Semaforo> = { Alta: "rojo", Media: "amarillo", Baja: "verde" };
+const ddmmIso = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
+
+/** Los riesgos abiertos de los proyectos ligados (pestaña «Riesgos» de cada tablero), los más críticos primero. */
+function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy: string }) {
+  if (!riesgos) return <p className={s.vacio}>Cargando riesgos…</p>;
+  if (!riesgos.length) return <p className={s.vacio}>Sin riesgos abiertos en los proyectos ligados.</p>;
+  const vistos = riesgos.slice(0, TOPE_RIESGOS_PRIORIDAD);
+  const resto = riesgos.length - vistos.length;
+  return (
+    <>
+      <table>
+        <thead><tr><th>Riesgo</th><th>Criticidad</th><th>Mitigación</th><th>Responsable</th></tr></thead>
+        <tbody>
+          {vistos.map((r) => {
+            const valor = criticidad(r);
+            const nivel = nivelCriticidad(valor);
+            const vencida = mitigacionVencida(r, hoy);
+            return (
+              <tr key={r.id}>
+                <td>
+                  {r.nombre}
+                  <div className={s.nota}>{r.proyecto} · {codigoRiesgo(r.numero)} · {r.estado}</div>
+                </td>
+                <td><Pill k={SEM_NIVEL[nivel]} txt={`${valor} · ${nivel}`} /></td>
+                <td>
+                  {r.plan
+                    ? <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }} title={r.plan}>{r.plan}</div>
+                    : <span className={s.vacio}>Sin plan</span>}
+                  <div className={s.nota} style={vencida ? { color: "var(--critico)", fontWeight: 700 } : undefined}
+                    title={vencida ? "Vencida: pasó la fecha planificada y no hay fecha real" : "Fecha planificada de mitigación"}>
+                    {[r.estrategia, r.fechaPlan ? `plan ${ddmmIso(r.fechaPlan)}${vencida ? " ⚠ vencida" : ""}` : null].filter(Boolean).join(" · ") || "—"}
+                  </div>
+                </td>
+                <td>{r.responsable || "—"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {resto > 0 && <p className={s.nota}>y {cuantos(resto, "riesgo abierto más", "riesgos abiertos más")} en los tableros de los proyectos.</p>}
+    </>
+  );
+}
+
 /** Acuerdos con el diseño del HTML. El formulario queda deshabilitado hasta el paso 3 (guardarlos en la app). */
 function Acuerdos() {
   return (
@@ -261,7 +312,8 @@ export function Detalle({ proyectos, pml, iniciativasSinProyecto, elementos, fal
         {nada && "Esta prioridad todavía no tiene nada ligado, por eso no hay salud, hitos ni CPM. "}
         Lo ligado sale de las iniciativas y PML cuya «Estrategia» es esta prioridad, más lo que se elija a mano en sus
         columnas «Iniciativas ligadas» y «PML ligados» del tablero <Link href="/estrategia">Estrategia</Link>. Cada
-        iniciativa trae su proyecto (PM-XXX) por su Project ID.
+        iniciativa trae su proyecto (PM-XXX) por su Project ID. Un proyecto que no nació de una iniciativa se liga desde su
+        tablero, con el ✎ de «Prioridad GG».
       </p>
       {(elementos.length > 0 || faltantes.length > 0) && (
         <table>

@@ -42,6 +42,7 @@ import {
 import { fechaValida } from "../dominio/tipos-columna/tipo";
 import { cancelarSolicitud, crearSolicitud, resolverSolicitud } from "./nueva-fecha";
 import { saveClase } from "@/lib/store";
+import { esPrioridad } from "./prioridades";
 
 /** Quién hace el cambio: un usuario de la app, o alguien sin cuenta (uid null) por quien actúa el sistema — p. ej. un CKU que
  *  da de alta una iniciativa desde el bot de Google Chat. Lo que queda a su nombre (historial, bitácora) lleva su correo. */
@@ -344,6 +345,25 @@ const OPERACIONES: OperacionDef[] = [
       unwrap(await db().from("tableros").update({ fecha_inicio: nueva, actualizado_at: ahora() }).eq("id", ctx.tablero.id));
       await historial(ctx, null, "fecha_inicio", antes, nueva);
       return { fechaInicio: nueva };
+    },
+  },
+  // «Prioridad GG» puesta a mano (2026-12-29): liga el proyecto a una prioridad del tablero Estrategia cuando no llega a una por su iniciativa
+  // (la pantalla solo ofrece el ✎ en ese caso). Solo la lee /prioridades. `estrategiaId: null` la quita. La cambia quien cambia la fecha de inicio.
+  {
+    clave: "tablero.estrategia",
+    async ejecutar(ctx, d) {
+      if (ctx.tablero.categoria !== "proyecto") throw new ErrorTablero(400, "La prioridad se liga a los tableros de proyecto");
+      exigir(ctx, "editar_valor");
+      if (!ctx.acceso.usuario.esAdmin && reglaQueAplica(ctx.acceso.usuario, ctx.tablero, ctx.acceso.reglas)?.soloLoMio) {
+        throw new ErrorTablero(403, "Solo quien edita todo el tablero puede ligar el proyecto a una prioridad");
+      }
+      const nueva = d.estrategiaId === null ? null : id(d, "estrategiaId");
+      if (nueva !== null && !(await esPrioridad(nueva))) throw new ErrorTablero(400, "Esa prioridad no existe en el tablero Estrategia");
+      const antes = ctx.tablero.estrategiaId ?? null;
+      if (antes === nueva) return { estrategiaId: nueva };
+      unwrap(await db().from("tableros").update({ estrategia_id: nueva, actualizado_at: ahora() }).eq("id", ctx.tablero.id));
+      await historial(ctx, null, "estrategia", antes, nueva);
+      return { estrategiaId: nueva };
     },
   },
   {

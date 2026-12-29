@@ -6,8 +6,9 @@
 // iniciativas) lo arma el servidor (features/tableros/dominio/prioridades.ts). Lo calculado sale de los mismos datos que el
 // Control Tower y el Status Card (lib/prioridades.ts), así que los números coinciden con esas pantallas. Lo que está en On Hold
 // no cuenta (`data` ya viene sin eso). El resumen de la semana (actividades cerradas y avance real) y las metas (año, trimestre y
-// semana: actividades planeadas a la fecha vs cerradas) se calculan; riesgos y acuerdos todavía no tienen dónde guardarse:
-// se muestran vacíos en su lugar del diseño hasta los pasos 3 y 4.
+// semana: actividades planeadas a la fecha vs cerradas) se calculan. Los riesgos salen de la pestaña «Riesgos» de los tableros de
+// los proyectos ligados (2026-12-29, /api/prioridades/riesgos). Los acuerdos todavía no tienen dónde guardarse: se muestran vacíos
+// en su lugar del diseño hasta su paso.
 
 import { useMemo, useState } from "react";
 import { useDashboardEnVivo, useData } from "@/context/DataContext";
@@ -22,6 +23,8 @@ import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { splitBoardName } from "@/lib/proj";
 import { useCarga } from "@/features/tableros/ui/comun";
 import type { Prioridad, PrioridadesAnio } from "@/features/tableros/dominio/prioridades";
+import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
+import { hoyLocal } from "@/features/tableros/dominio/formulas";
 import CpmGantt from "@/components/prioridades/CpmGantt";
 import {
   ChipsProyectos, Detalle, Marco, SinCronograma, SinPrioridades, trimestreDeMeta, VistaTablero,
@@ -83,6 +86,10 @@ function VistaPrioridad({ p, anio, data, elementos, enOnHold, hoy }: {
   p: Prioridad; anio: number; data: DashboardData; elementos: ElementoPortafolio[]; enOnHold: Set<string>; hoy: Date;
 }) {
   const ligados = elementosDePrioridad(p, elementos);
+  const urlRiesgos = p.proyectos.length ? `/api/prioridades/riesgos?proyectos=${encodeURIComponent(p.proyectos.join(","))}` : "";
+  const cargaRiesgos = useCarga<{ riesgos: RiesgoPrioridad[] }>(urlRiesgos);
+  const riesgos = !urlRiesgos ? [] : cargaRiesgos.data?.riesgos ?? (cargaRiesgos.error ? [] : null);
+  const [hoyIso] = useState(hoyLocal);
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados.elementos);
   const hitos = hitosPrioridad(ligados.elementos, data.proj, hoy);
   const resumen = resumenSemana(completadasSemana(ligados.elementos, data.proj, hoy), avancePrioridad(ligados.elementos, data.proj, hoy));
@@ -103,6 +110,8 @@ function VistaPrioridad({ p, anio, data, elementos, enOnHold, hoy }: {
       anio={anio}
       trimestre={trimestre}
       hitos={hitos}
+      riesgos={riesgos}
+      hoyIso={hoyIso}
       cpm={<Cpm proyectos={ligados.elementos.filter((e) => e.tipo === "proyecto")} data={data} />}
       detalle={(
         <Detalle

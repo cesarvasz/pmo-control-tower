@@ -5,6 +5,9 @@
 // ver src/lib/notifications.ts, función pura que hace todo el cálculo).
 // 3 pestañas: hace 3 días, hoy y próximos 3 días — SOLO lo pendiente; lo ya
 // Done/Cerrado nunca aparece aquí (pedido explícito del usuario).
+// 2026-12-29: 4.ª pestaña «Riesgos», solo cuando hay alguno: los riesgos con la mitigación vencida (pasó la fecha planificada y no
+// hay fecha real) de los que eres responsable o de los proyectos donde eres el PM (regla del PMIS; /api/tableros/riesgos/alertas).
+// Suman al número rojo.
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,13 +15,51 @@ import { useData } from "@/context/DataContext";
 import { useMe } from "@/context/PermissionsContext";
 import { fmtDate } from "@/lib/business";
 import { buildTodoNotifications, type TodoNotification } from "@/lib/notifications";
+import { hoyLocal } from "@/features/tableros/dominio/formulas";
+import { EVENTO_RIESGOS_CAMBIARON, type AlertaRiesgo, type NivelCriticidad } from "@/features/tableros/dominio/riesgos";
+import { useCarga } from "@/features/tableros/ui/comun";
 
-type TabKey = "atras" | "hoy" | "adelante";
-const TABS: { key: TabKey; label: string }[] = [
+type TabKey = "atras" | "hoy" | "adelante" | "riesgos";
+const TABS: { key: Exclude<TabKey, "riesgos">; label: string }[] = [
   { key: "atras", label: "Hace 3 días" },
   { key: "hoy", label: "Hoy" },
   { key: "adelante", label: "Próximos 3 días" },
 ];
+
+const COLOR_NIVEL: Record<NivelCriticidad, string> = { Alta: "var(--bad)", Media: "var(--warn)", Baja: "var(--ok)" };
+const COMO: Record<string, string> = { responsable: "Eres el responsable", pm: "Eres el PM", "responsable,pm": "Eres el responsable y el PM" };
+const fechaDe = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
+
+/** Un riesgo vencido: abre la pestaña Riesgos de su tablero. Si ya estás en /tableros, la página no vuelve a leer la URL al
+ *  navegar dentro de ella: ahí se carga de nuevo. */
+function FilaRiesgo({ a, onClick }: { a: AlertaRiesgo; onClick: () => void }) {
+  const href = `/tableros?abrir=${a.tableroId}&vista=riesgos`;
+  return (
+    <Link
+      href={href}
+      onClick={(e) => {
+        onClick();
+        if (window.location.pathname === "/tableros") { e.preventDefault(); window.location.assign(href); }
+      }}
+      className="flex flex-col gap-1 border-b px-3.5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[var(--bg-hover)]"
+      style={{ borderColor: "var(--border)" }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-[0.6rem] font-bold uppercase tracking-wide" style={{ color: "var(--bad)" }}>⚠ Mitigación vencida</span>
+        <span className="ml-auto text-[0.66rem] text-[var(--text-muted)]">Plan: {fmtDate(fechaDe(a.fechaPlan))}</span>
+      </div>
+      <div className="text-[0.82rem] font-medium leading-snug text-[var(--text-primary)]">{a.titulo}</div>
+      {a.proyecto && <div className="truncate text-[0.72rem] text-[var(--text-muted)]">{a.proyecto}</div>}
+      <div className="mt-0.5 flex items-center gap-2 text-[0.66rem]">
+        <span className="flex items-center gap-1 font-bold text-[var(--text-secondary)]">
+          <span className="h-2 w-2 rounded-full" style={{ background: COLOR_NIVEL[a.nivel] }} aria-hidden />
+          Criticidad {a.nivel}
+        </span>
+        <span className="text-[var(--text-muted)]">· {COMO[a.como.join(",")] ?? ""}</span>
+      </div>
+    </Link>
+  );
+}
 
 const BOARD_COLOR: Record<TodoNotification["board"], string> = {
   Iniciativas: "var(--accent-light)",
@@ -74,15 +115,33 @@ export default function NotificationsBell() {
     return buildTodoNotifications(data, { email: me.email, displayName: me.displayName });
   }, [data, me]);
 
-  const badgeCount = buckets.hoy.length;
-  const rows = buckets[tab];
+  // Riesgos vencidos: se piden aparte (no vienen en el dashboard) y se mantienen al día con los avisos en vivo de la tabla riesgos;
+  // al abrir la campanita y al guardar en la pestaña Riesgos de esta misma ventana se vuelven a pedir.
+  const [hoy] = useState(hoyLocal);
+  const riesgos = useCarga<{ alertas: AlertaRiesgo[] }>(me ? `/api/tableros/riesgos/alertas?hoy=${hoy}` : "", { actividad: "silenciosa" });
+  const alertas = riesgos.data?.alertas ?? [];
+  const recargarRiesgos = riesgos.recargar;
+  useEffect(() => {
+    if (!me) return;
+    const alCambiar = () => { void recargarRiesgos().catch(() => {}); };
+    window.addEventListener(EVENTO_RIESGOS_CAMBIARON, alCambiar);
+    return () => window.removeEventListener(EVENTO_RIESGOS_CAMBIARON, alCambiar);
+  }, [me, recargarRiesgos]);
+
+  const badgeCount = buckets.hoy.length + alertas.length;
+  const tabActual: TabKey = tab === "riesgos" && !alertas.length ? "hoy" : tab;
+  const rows = tabActual === "riesgos" ? [] : buckets[tabActual];
 
   return (
     <div ref={wrapRef} className="relative">
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
-        title="Qué hay que hacer hoy"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!open && me) void recargarRiesgos();
+          setOpen(!open);
+        }}
+        title={alertas.length ? `Qué hay que hacer hoy · ${alertas.length} ${alertas.length === 1 ? "riesgo vencido" : "riesgos vencidos"}` : "Qué hay que hacer hoy"}
         className="relative flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
         style={{ borderColor: "var(--border)" }}
       >
@@ -110,22 +169,38 @@ export default function NotificationsBell() {
                 onClick={() => setTab(t.key)}
                 className="flex-1 px-2 py-2.5 text-center text-[0.72rem] font-semibold transition-colors"
                 style={{
-                  color: tab === t.key ? "var(--accent-light)" : "var(--text-muted)",
-                  borderBottom: tab === t.key ? "2px solid var(--accent)" : "2px solid transparent",
+                  color: tabActual === t.key ? "var(--accent-light)" : "var(--text-muted)",
+                  borderBottom: tabActual === t.key ? "2px solid var(--accent)" : "2px solid transparent",
                 }}
               >
                 {t.label}
                 {buckets[t.key].length > 0 && <span className="ml-1 opacity-70">({buckets[t.key].length})</span>}
               </button>
             ))}
+            {alertas.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setTab("riesgos")}
+                title="Riesgos con la mitigación vencida"
+                className="flex-1 px-2 py-2.5 text-center text-[0.72rem] font-semibold transition-colors"
+                style={{
+                  color: tabActual === "riesgos" ? "var(--bad)" : "var(--text-muted)",
+                  borderBottom: tabActual === "riesgos" ? "2px solid var(--bad)" : "2px solid transparent",
+                }}
+              >
+                ⚠ Riesgos <span className="opacity-70">({alertas.length})</span>
+              </button>
+            )}
           </div>
           <div className="overflow-y-auto">
-            {rows.length === 0 ? (
+            {tabActual === "riesgos" ? (
+              alertas.map((a) => <FilaRiesgo key={a.id} a={a} onClick={() => setOpen(false)} />)
+            ) : rows.length === 0 ? (
               <p className="px-3.5 py-6 text-center text-[0.8rem] text-[var(--text-muted)]">
                 Nada por aquí.
               </p>
             ) : (
-              rows.map((n) => <Row key={n.key} n={n} tab={tab} onClick={() => setOpen(false)} />)
+              rows.map((n) => <Row key={n.key} n={n} tab={tabActual} onClick={() => setOpen(false)} />)
             )}
           </div>
         </div>

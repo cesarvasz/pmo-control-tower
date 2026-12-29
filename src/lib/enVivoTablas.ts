@@ -12,6 +12,8 @@ export const TABLAS_DE_TABLERO = [
   // Minutas de llamadas (2026-12-24, supabase/migrations/20261224120000_minutas.sql) y las partes de las grabadas en la app
   // (2026-12-28, 20261228120000_minutas_grabacion.sql).
   "minutas", "minuta_acciones", "minuta_partes",
+  // Riesgos del proyecto (2026-12-29, 20261229120000_riesgos.sql).
+  "riesgos",
 ] as const;
 
 /** Las demás tablas con aviso (sin tablero). */
@@ -84,12 +86,18 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/bitacora$`, "i"), tablas: T("elemento_comentarios", "elemento_archivos"), porTablero: true },
   // Minutas de llamadas: la lista (y la transcripción con ?minuta=) de ESE tablero.
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/minutas$`, "i"), tablas: T("minutas", "minuta_acciones", "minuta_partes"), porTablero: true },
+  // Riesgos del proyecto: la lista de ESE tablero (el responsable sale del directorio).
+  { patron: new RegExp(`^/api/tableros/tableros/${ID}/riesgos$`, "i"), tablas: T("riesgos", "personas"), porTablero: true },
+  // Campanita: los riesgos vencidos del usuario, de cualquier tablero.
+  { patron: /^\/api\/tableros\/riesgos\/alertas$/i, tablas: T("riesgos") },
   // El historial sale de tablero_historial, que no avisa: siempre cambia junto con su elemento.
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/historial$`, "i"), tablas: T("elementos", "tablero_columnas", "tablero_grupos"), porTablero: true },
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/datos-faltantes$`, "i"), tablas: T("tableros", "tablero_grupos", "tablero_columnas", "elementos", "personas", "costos_software"), porTablero: true },
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/presupuesto$`, "i"), tablas: T("presupuestos", "presupuesto_partidas", "costos_reales", "categorias_costo", "elementos"), porTablero: true },
   // La iniciativa de origen vive en OTRO tablero (Iniciativas): cuenta cualquiera.
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/iniciativa$`, "i"), tablas: T("tableros", "tablero_columnas", "elementos") },
+  // «Prioridad GG» del proyecto: sale de los tableros Estrategia, Iniciativas y PML y de los demás proyectos: cuenta cualquiera.
+  { patron: new RegExp(`^/api/tableros/tableros/${ID}/prioridad$`, "i"), tablas: T("tableros", "tablero_columnas", "elementos") },
   { patron: /^\/api\/tableros\/tableros$/, tablas: T("tableros", "elementos", "tablero_permisos", "pm_backups", "roles", "personas") },
   // Carga de los Responsables (2026-12-23): las tareas de todos los proyectos y quién puede ver cuáles.
   { patron: /^\/api\/tableros\/carga$/, tablas: T("tableros", "tablero_columnas", "elementos", "tablero_permisos", "pm_backups", "roles", "personas") },
@@ -102,6 +110,8 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   { patron: /^\/api\/iniciativas\/clase$/, tablas: T("plantillas", "tableros") },
   { patron: /^\/api\/aprobaciones$/, tablas: T("tablero_solicitudes_fecha", "tableros", "personas") },
   { patron: /^\/api\/prioridades$/, tablas: T("tableros", "tablero_grupos", "tablero_columnas", "elementos", "personas") },
+  // Prioridades GG · «Riesgos principales y mitigación»: los riesgos abiertos de los proyectos ligados.
+  { patron: /^\/api\/prioridades\/riesgos$/, tablas: T("riesgos", "personas", "tableros") },
   { patron: /^\/api\/reuniones$/, tablas: T("reuniones") },
   { patron: /^\/api\/surveys(\/.*)?$/, tablas: T("surveys", "survey_responses") },
   { patron: /^\/api\/surveys-cku(\/.*)?$/, tablas: T("cku_surveys", "cku_survey_responses") },

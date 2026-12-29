@@ -1,7 +1,7 @@
 "use client";
 
 // Resumen del tablero (pedido 2026-12-10), a la derecha de la barra (Tabla/Gantt, + Grupo, buscar…), en la misma fila: el Plan Cost y el
-// Final Cost totales del proyecto y el botón general de alertas.
+// Final Cost totales del proyecto y el botón general de alertas. Desde el 2026-12-29 también la «Prioridad GG» del proyecto.
 //   · Plan Cost = costo plan de los elementos + costos de software (el ✎ abre el popup para agregarlos). Reemplaza al botón «Presupuesto».
 //   · Final Cost = costo de los elementos con sus fechas reales; en rojo si pasa del costo plan de los elementos.
 //   · Alertas: una LUZ que se prende cuando hay alertas o faltan datos; si todo está bien, el botón queda apagado (gris, deshabilitado).
@@ -57,18 +57,43 @@ export interface ResumenInicio {
   onAbrir: (() => void) | null;
 }
 
-export default function ResumenTablero({ costos, alertas, iniciativa, inicio }: {
+export interface ResumenPrioridad {
+  /** Las prioridades del proyecto ya listas para mostrar («Road · 2027»); [] = ninguna. */
+  textos: string[];
+  /** true = llegan por su iniciativa (no se cambian aquí). */
+  porIniciativa: boolean;
+  /** null = no puede cambiarla (no edita todo el tablero, o ya llega por su iniciativa). */
+  onAbrir: (() => void) | null;
+}
+
+export default function ResumenTablero({ costos, alertas, iniciativa, inicio, prioridad }: {
   costos: ResumenCostos | null; alertas: ResumenAlertas | null;
   /** Botón para ver la iniciativa de origen (solo proyectos nacidos de una iniciativa). */
   iniciativa: ResumenIniciativa | null;
   /** Fecha de inicio del proyecto (todo tablero de proyecto; solo es un dato, no mueve el CPM). */
   inicio: ResumenInicio | null;
+  /** «Prioridad GG» del proyecto (todo tablero de proyecto); undefined/null = no se muestra (o aún no carga). */
+  prioridad?: ResumenPrioridad | null;
 }) {
-  if (!costos && !alertas && !iniciativa && !inicio) return null;
+  if (!costos && !alertas && !iniciativa && !inicio && !prioridad) return null;
   const encendida = !!alertas && alertas.cantidad > 0;
   return (
     // En la MISMA fila de la barra (Tabla/Gantt, + Grupo, buscar…), empujado a la derecha: inicio, Plan Cost, Final Cost y el botón de alertas.
     <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+      {prioridad && (
+        <Cifra
+          titulo="Prioridad GG" valor={prioridad.textos.length ? prioridad.textos.join(", ") : "Sin prioridad"}
+          detalle={prioridad.textos.length
+            ? (prioridad.porIniciativa ? "Llega a esta prioridad por su iniciativa (se cambia en el tablero Estrategia o en la iniciativa)" : "Prioridad ligada a mano en este tablero")
+            : "El proyecto no está ligado a ninguna prioridad de Gerencia General: no sale en Prioridades GG"}
+          accion={prioridad.onAbrir && (
+            <button
+              type="button" onClick={prioridad.onAbrir} title="Ligar el proyecto a una prioridad GG" aria-label="Ligar el proyecto a una prioridad GG"
+              className="rounded px-1.5 text-[0.85rem] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+            >✎</button>
+          )}
+        />
+      )}
       {inicio && (
         <Cifra
           titulo="Inicio del proyecto" valor={inicio.texto ?? "Sin fecha"} rojo={!inicio.texto}

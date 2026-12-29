@@ -1728,6 +1728,87 @@ export type Database = {
           },
         ]
       }
+      riesgos: {
+        Row: {
+          creado_at: string
+          creado_nombre: string
+          creado_por: string | null
+          criticidad: number | null
+          descripcion: string
+          editado_at: string | null
+          editado_nombre: string | null
+          estado: string
+          estrategia: string | null
+          fecha_plan: string | null
+          fecha_real: string | null
+          id: string
+          impacto: number
+          nombre: string
+          numero: number
+          plan: string
+          probabilidad: number
+          responsable_persona_id: string | null
+          tablero_id: string
+        }
+        Insert: {
+          creado_at?: string
+          creado_nombre?: string
+          creado_por?: string | null
+          criticidad?: never
+          descripcion?: string
+          editado_at?: string | null
+          editado_nombre?: string | null
+          estado?: string
+          estrategia?: string | null
+          fecha_plan?: string | null
+          fecha_real?: string | null
+          id?: string
+          impacto: number
+          nombre: string
+          numero: number
+          plan?: string
+          probabilidad: number
+          responsable_persona_id?: string | null
+          tablero_id: string
+        }
+        Update: {
+          creado_at?: string
+          creado_nombre?: string
+          creado_por?: string | null
+          criticidad?: never
+          descripcion?: string
+          editado_at?: string | null
+          editado_nombre?: string | null
+          estado?: string
+          estrategia?: string | null
+          fecha_plan?: string | null
+          fecha_real?: string | null
+          id?: string
+          impacto?: number
+          nombre?: string
+          numero?: number
+          plan?: string
+          probabilidad?: number
+          responsable_persona_id?: string | null
+          tablero_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "riesgos_responsable_persona_id_fkey"
+            columns: ["responsable_persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "riesgos_tablero_id_fkey"
+            columns: ["tablero_id"]
+            isOneToOne: false
+            referencedRelation: "tableros"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       roles: {
         Row: {
           created_at: string
@@ -2127,6 +2208,7 @@ export type Database = {
           creado_por: string | null
           descripcion: string | null
           desde_iniciativa: string | null
+          estrategia_id: string | null
           fecha_inicio: string | null
           id: string
           monday_board_id: string | null
@@ -2144,6 +2226,7 @@ export type Database = {
           creado_por?: string | null
           descripcion?: string | null
           desde_iniciativa?: string | null
+          estrategia_id?: string | null
           fecha_inicio?: string | null
           id?: string
           monday_board_id?: string | null
@@ -2161,6 +2244,7 @@ export type Database = {
           creado_por?: string | null
           descripcion?: string | null
           desde_iniciativa?: string | null
+          estrategia_id?: string | null
           fecha_inicio?: string | null
           id?: string
           monday_board_id?: string | null
@@ -2170,6 +2254,13 @@ export type Database = {
           plantilla_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "tableros_estrategia_id_fkey"
+            columns: ["estrategia_id"]
+            isOneToOne: false
+            referencedRelation: "elementos"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tableros_plantilla_id_fkey"
             columns: ["plantilla_id"]
