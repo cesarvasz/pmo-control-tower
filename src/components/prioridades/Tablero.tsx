@@ -8,7 +8,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import { avanceDeMeta, pctDeMeta, type AvanceVsPlan, type EstadoHito, type HitoPrioridad, type MetaKpi, type MetasKpi } from "@/lib/prioridades";
-import { spiTone } from "@/lib/reportTheme";
+import { spiTone, TONE, type Tone } from "@/lib/reportTheme";
 import {
   codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, TOPE_RIESGOS_PRIORIDAD, type NivelCriticidad, type RiesgoPrioridad,
 } from "@/features/tableros/dominio/riesgos";
@@ -42,9 +42,14 @@ function Icono({ k }: { k: Semaforo }) {
   );
 }
 
-const Pill = ({ k, txt }: { k: Semaforo; txt?: string }) => (
-  <span className={`${s.pill} ${CLASE_SEM[k]}`}><Icono k={k} />{txt ?? TXT[k]}</span>
+const Pill = ({ k, txt, status }: { k: Semaforo; txt?: string; status?: boolean }) => (
+  <span className={`${s.pill} ${CLASE_SEM[k]}`} style={status ? { color: TONE[TONO_DE[k]].fg } : undefined}><Icono k={k} />{txt ?? TXT[k]}</span>
 );
+
+// Colores del Status Card (lib/reportTheme.ts: verde / ámbar / rojo, fondo tenue y barra de 4 px arriba) para el EVM y el
+// Avance vs Plan (2026-12-29, pedido del usuario). Es la paleta del reporte, igual en tema claro y oscuro.
+const TONO_DE: Record<Semaforo, Tone> = { verde: "good", amarillo: "warn", rojo: "crit", nd: "neutral" };
+const estiloTarjeta = (k: Semaforo) => ({ background: TONE[TONO_DE[k]].bg, borderTop: `4px solid ${TONE[TONO_DE[k]].fg}` });
 
 // ── Fechas y números ────────────────────────────────────────────────────
 
@@ -134,17 +139,20 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
         <div className={s.card} title={pmDeLoLigado ? "Sin PM en el tablero Estrategia: se muestran los PM de lo ligado" : undefined}>
           <div className={s.lbl}>PM</div><div className={s.val}>{pms.join(", ") || "—"}</div>
         </div>
-        <div className={s.card} title="EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
+        <div className={s.card} style={estiloTarjeta(semaforoDe(salud))} title="EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
           <div className={s.lbl}>Salud (EVM)</div>
-          <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} /></div>
+          <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} status /></div>
         </div>
-        <div className={s.card} title="El Avance vs Plan del Status Card: avance real / avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
+        <div className={s.card} style={estiloTarjeta(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del Status Card: avance real y avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
           <div className={s.lbl}>Avance vs Plan</div>
           {avance ? (
-            <div className={s.evm}>
-              <span className={s.pct}>{avance.real}% / {avance.plan}%</span>
-              <Pill k={DE_SPI[spiTone(avance.spi)]} txt={avance.spi === null ? "SPI —" : `SPI ${avance.spi.toFixed(2)}`} />
-            </div>
+            <>
+              <div className={s.evm}>
+                <span className={s.pct}>{avance.real}%</span><span className={s.suave}>real</span>
+                <span className={s.pct}>{avance.plan}%</span><span className={s.suave}>plan</span>
+              </div>
+              <div className={s.evm}><Pill k={DE_SPI[spiTone(avance.spi)]} txt={avance.spi === null ? "SPI —" : `SPI ${avance.spi.toFixed(2)}`} status /></div>
+            </>
           ) : <div className={s.val}>—</div>}
         </div>
         <div className={s.card} title="Actividades (items y subitems) cerradas en los últimos 7 días y «Avance real» (el del Status Card) promedio de los proyectos ligados">
