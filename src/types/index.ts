@@ -348,7 +348,8 @@ export interface DashboardRaw {
   reqItems: BoardItem[];
   hrItems: BoardItem[]; // Directorio RH (email → nombre del recurso)
   estrategiaItems: BoardItem[]; // Board "Estrategia 🔝" (U Neg, País por estrategia)
-  projBoards: { id: string; name: string }[];
+  /** `deApp`: el tablero nació en la app (no viene de Monday): su tipo de beneficio sale de su Clase. */
+  projBoards: { id: string; name: string; deApp?: boolean }[];
   projRaw: ProjBoardRaw[];
   calData: CalMeetingRaw[];
   sheetRows: SheetRow[];

@@ -95,7 +95,7 @@ export async function fetchReminderLog(opciones: OpcionesFuente = {}): Promise<R
 /** Todo lo que necesita el refresh de UN board de Proyectos: la lista de todos los boards, los items de ese board
  *  (`projRaw` null = no existe ese proyecto), Iniciativas y el Directorio RH. */
 export async function fetchProjBoardConContexto(boardId: string): Promise<{
-  allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: BoardItem[]; hrItems: BoardItem[];
+  allBoardsMeta: DashboardRaw["projBoards"]; projRaw: ProjBoardRaw | null; iniItems: BoardItem[]; hrItems: BoardItem[];
 }> {
   const { proyectoDesdeTableros } = await import("@/features/tableros/datos/fuente-dashboard");
   return proyectoDesdeTableros(boardId);

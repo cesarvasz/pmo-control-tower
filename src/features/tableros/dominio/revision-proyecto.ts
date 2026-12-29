@@ -79,7 +79,7 @@ export function revisarProyecto(e: EntradaRevision): RevisionProyecto {
   puntos.push(dePuntoDelProyecto("cku", "CKU", "requerido", board?.cku, "Sin CKU: el CKU no recibe su Cumplimiento ni su Calidad. Ponlo en la iniciativa.", (v) => v));
   puntos.push(dePuntoDelProyecto("estrategia", "Estrategia", "requerido", board?.estrategia, "Sin Estrategia: no se agrupa en el portafolio. Elígela en la iniciativa.", (v) => v));
   puntos.push(dePuntoDelProyecto("sponsor", "Sponsor", "requerido", board?.sponsor, "Sin Sponsor: sale de la Estrategia de la iniciativa. Elige la Estrategia en la iniciativa (y que ella tenga Sponsor).", (v) => v));
-  puntos.push(dePuntoDelProyecto("benefit", "Tipo de beneficio", "recomendado", board?.benefitType, "Sin Benefit Type (HardSaving / SoftSaving) en la iniciativa: el Beneficio no se clasifica.", (v) => v));
+  puntos.push(dePuntoDelProyecto("benefit", "Tipo de beneficio", "recomendado", board?.benefitType, "Sin tipo de beneficio: sale de la Clase del proyecto (A = HardSaving, B y C = SoftSaving). Asígnale Clase y el Beneficio se clasifica.", (v) => v));
 
   // ── De la estructura del tablero ──
   const roles = rolesFaltantes(e.categoria, e.columnas);

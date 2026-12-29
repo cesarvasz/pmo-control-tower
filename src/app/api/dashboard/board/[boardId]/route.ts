@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { fetchProjBoardConContexto } from "@/lib/fuentes";
 import { buildIniLookup, projEnrichBoards, projProcess } from "@/lib/proj";
 import { syncBoardBaselines } from "@/lib/projBaselineSync";
+import { getClases } from "@/lib/store";
 import { requireSession } from "@/lib/users";
 import type { ProjBoard, ProjBoardRaw, ProjItemBaseline } from "@/types";
 
@@ -40,7 +41,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ boar
     // PM-013 hereda Estrategia/Sponsor/CKU de PM-003, ver proj.ts) aunque acá
     // solo se traigan los items de UNO.
     // Sale de los tableros de Supabase (ver fetchProjBoardConContexto en lib/fuentes.ts).
-    const { allBoardsMeta, projRaw, iniItems, hrItems } = await fetchProjBoardConContexto(boardId);
+    // Las clases, para el tipo de beneficio de un proyecto nacido en la app (sale de su Clase; ver projEnrichBoards).
+    const [{ allBoardsMeta, projRaw, iniItems, hrItems }, clases] = await Promise.all([fetchProjBoardConContexto(boardId), getClases()]);
 
     if (!projRaw || !allBoardsMeta.some((b) => b.id === boardId)) {
       return NextResponse.json({ error: "Ese board no pertenece a la carpeta de Proyectos" }, { status: 404 });
@@ -53,7 +55,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ boar
     // items de este board es correcto para su propia entrada; las de los
     // demás boards salen vacías y se descartan (nos quedamos con la nuestra).
     const items = projProcess(projRaw.name, projRaw.id, projRaw.items_page.items);
-    const enriched = projEnrichBoards(allBoardsMeta, items, buildIniLookup(iniItems, hrItems));
+    const enriched = projEnrichBoards(allBoardsMeta, items, buildIniLookup(iniItems, hrItems), clases);
     const projBoard = enriched.find((b) => b.id === boardId);
     if (!projBoard) return NextResponse.json({ error: "No se pudo enriquecer el board" }, { status: 500 });
 

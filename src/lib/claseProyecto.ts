@@ -96,6 +96,14 @@ export const claseDeItemProyecto = (p: { boardId: string; boardName: string }, c
  *  (hasta que se le asigne una clase) y devuelve null. */
 export const fuenteDeClase = (c: Clase): "A" | "B" | "C" | null => (c === "A" || c === "B" || c === "C" ? c : null);
 
+/** Tipo de beneficio de un proyecto nacido en la app según su Clase (regla del usuario, 2026-12-29): Clase A = HardSaving,
+ *  Clase B y C = SoftSaving; sin clase, "" (no se sabe). Los proyectos que vienen de Monday siguen con el de su Iniciativa. */
+export function beneficioDeClase(clase: Clase | null | undefined): "HardSaving" | "SoftSaving" | "" {
+  if (clase === "A") return "HardSaving";
+  if (clase === "B" || clase === "C") return "SoftSaving";
+  return "";
+}
+
 /** Clase y países de un código de board ("PM-003", "PM 003"…); undefined si no está clasificado. */
 export function claseDeCodigo(code: string): ClaseInfo | undefined {
   const n = code.match(/(\d{3})/);

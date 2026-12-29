@@ -84,7 +84,7 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   const porCarpeta = (a: { id: string; name: string }, b: { id: string; name: string }) =>
     (posicion.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (posicion.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name, "es");
   const proyectosMeta = filas.filter((f) => f.categoria === "proyecto")
-    .map((f) => ({ id: idBoard(f), name: nombreBoard(f) }))
+    .map((f) => ({ id: idBoard(f), name: nombreBoard(f), deApp: !f.monday_board_id }))
     .sort(porCarpeta);
   const aLeer = soloProyecto
     ? filas.filter((f) => f.categoria === "iniciativas" || (f.categoria === "proyecto" && idBoard(f) === soloProyecto))
@@ -121,7 +121,7 @@ export function fuenteDesdeTableros(): Promise<FuenteTableros> {
 /** Un solo proyecto (el refresh de un board): sus items, la lista de todos los boards, Iniciativas
  *  y el directorio — lo mismo que /api/dashboard/board/[boardId] pide a Monday. */
 export async function proyectoDesdeTableros(boardId: string): Promise<{
-  allBoardsMeta: { id: string; name: string }[]; projRaw: ProjBoardRaw | null; iniItems: BoardItem[]; hrItems: BoardItem[];
+  allBoardsMeta: FuenteTableros["projBoards"]; projRaw: ProjBoardRaw | null; iniItems: BoardItem[]; hrItems: BoardItem[];
 }> {
   const f = await leerFuenteTableros({ soloProyecto: boardId });
   return { allBoardsMeta: f.projBoards, projRaw: f.projRaw[0] ?? null, iniItems: f.iniItems, hrItems: f.hrItems };

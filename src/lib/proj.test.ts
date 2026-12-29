@@ -365,6 +365,26 @@ describe("projEnrichBoards", () => {
     });
   });
 
+  describe("tipo de beneficio: un proyecto nacido en la app lo toma de su Clase (A = HardSaving, B/C = SoftSaving)", () => {
+    const ent = (clase: "A" | "B" | "C") => ({ clase, by: "admin@c807.com", at: "2026-12-29T10:00:00.000Z" });
+    const ini = (benefitType: string) => ({ estrategia: "", sponsor: "", cku: "", benefitType });
+    const lookup = { byId: new Map([["PM-2701", ini("")], ["PM-2708", ini("HardSaving")], ["PM-005", ini("HardSaving")]]), byName: new Map() };
+
+    it("Clase A da HardSaving y B/C SoftSaving, aunque la Iniciativa diga otra cosa o nada", () => {
+      const boards = [{ id: "t1", name: "PM-2701 | FI", deApp: true }, { id: "t8", name: "PM-2708 | Finanzas 360", deApp: true }];
+      const r = projEnrichBoards(boards, [], lookup, { t1: ent("A"), t8: ent("B") });
+      expect(r.map((b) => b.benefitType)).toEqual(["HardSaving", "SoftSaving"]);
+    });
+
+    it("sin Clase no hay tipo de beneficio", () => {
+      expect(projEnrichBoards([{ id: "t1", name: "PM-2701 | FI", deApp: true }], [], lookup, {})[0].benefitType).toBe("");
+    });
+
+    it("un proyecto que viene de Monday sigue con el de su Iniciativa, aunque tenga Clase", () => {
+      expect(projEnrichBoards([{ id: "m5", name: "PM-005 | Viejo" }], [], lookup, { m5: ent("B") })[0].benefitType).toBe("HardSaving");
+    });
+  });
+
   describe("buildIniLookup: clase con la que se aprobó la Iniciativa", () => {
     const ini = (name: string, projectId: string, status: string): BoardItem => ({
       id: name, name, group: { title: "Aprobadas" },

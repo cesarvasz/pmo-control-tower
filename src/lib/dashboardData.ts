@@ -21,6 +21,7 @@ export const RH_EMAIL_COL = "email_mkz5qg4v";
 export const RH_ROLE_COL = "dropdown_mkz53tjj";
 
 export function buildDashboardData(raw: DashboardRaw): DashboardData {
+  const clases = leerClases(raw.clases);
   const ini = iniProcess(raw.iniItems, buildNameResolver(raw.hrItems ?? []));
   const benefitTypeMap = buildBenefitTypeMap(raw.iniItems);
   const req = reqProcess(raw.reqItems, raw.baselines ?? {}, benefitTypeMap);
@@ -28,7 +29,7 @@ export function buildDashboardData(raw: DashboardRaw): DashboardData {
   raw.projRaw.forEach((b) =>
     proj.push(...projProcess(b.name, b.id, b.items_page.items))
   );
-  const projBoards = projEnrichBoards(raw.projBoards, proj, buildIniLookup(raw.iniItems, raw.hrItems));
+  const projBoards = projEnrichBoards(raw.projBoards, proj, buildIniLookup(raw.iniItems, raw.hrItems), clases);
   const projItemBaselines: Record<string, ProjItemBaseline> = raw.projItemBaselines ?? {};
   const calMap = buildCalMap(raw.calData);
   const npsRecords = raw.npsRecords ?? [];
@@ -56,7 +57,7 @@ export function buildDashboardData(raw: DashboardRaw): DashboardData {
     atrasoDetalles: raw.atrasoDetalles ?? {},
     boardAlcance: raw.boardAlcance ?? {},
     onHold: leerOnHold(raw.onHold),
-    clases: leerClases(raw.clases),
+    clases,
     directorio, devTeamRoster, estrategiaMap, reminderMap,
     fetchedAt: new Date(raw.fetchedAt),
   };

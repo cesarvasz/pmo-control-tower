@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { claseDeBoard, claseDeCodigo, claseDePml, claseDeProyecto, codigoDeBoard, esClaseAsignable, fuenteDeClase, leerClases, PROYECTO_SIN_ID, PAISES_TODOS } from "./claseProyecto";
+import { beneficioDeClase, claseDeBoard, claseDeCodigo, claseDePml, claseDeProyecto, codigoDeBoard, esClaseAsignable, fuenteDeClase, leerClases, PROYECTO_SIN_ID, PAISES_TODOS } from "./claseProyecto";
 
 describe("claseDeCodigo", () => {
   it("acepta PM-003 y PM 003", () => {
@@ -73,5 +73,16 @@ describe("clase asignada a mano", () => {
     expect(leerClases({ b1: ent("A"), b2: { clase: "Z", by: "x", at: "y" }, b3: null, b4: "A", b5: { by: "x" } })).toEqual({ b1: ent("A") });
     expect(leerClases(undefined)).toEqual({});
     expect(leerClases("basura")).toEqual({});
+  });
+});
+
+describe("beneficioDeClase (proyectos nacidos en la app)", () => {
+  it("Clase A es HardSaving; B y C, SoftSaving", () => {
+    expect(beneficioDeClase("A")).toBe("HardSaving");
+    expect(beneficioDeClase("B")).toBe("SoftSaving");
+    expect(beneficioDeClase("C")).toBe("SoftSaving");
+  });
+  it("sin clase no hay tipo de beneficio", () => {
+    for (const c of ["Sin clasificar", null, undefined] as const) expect(beneficioDeClase(c)).toBe("");
   });
 });

@@ -5,8 +5,10 @@
 import { parseYMD, today } from "@/lib/business";
 import { colText, colDisplay, colByTitle, colByTitleAny, colNumByTitle } from "@/lib/board-cols";
 import { calcVem, healthStatusFromIndex, type HealthStatus } from "@/lib/health";
+import { beneficioDeClase, claseDeBoard } from "@/lib/claseProyecto";
 import { claseDeAprobacion } from "@/lib/ini";
 import type {
+  ClaseEntry,
   EstrategiaInfo,
   BoardColumnValue,
   MedicionInfo,
@@ -528,10 +530,16 @@ function resolverIniDeBoard(
   return ini;
 }
 
+/**
+ * Completa cada board de Proyectos con lo de su Iniciativa (PM, Estrategia, Sponsor, CKU, Benefit Type).
+ * `clases` (las asignadas a mano, tabla clasificacion): un proyecto NACIDO EN LA APP (`deApp`) toma su tipo de beneficio de su Clase
+ * (A = HardSaving, B/C = SoftSaving; regla del 2026-12-29), no de la Iniciativa; los que vienen de Monday siguen con la Iniciativa.
+ */
 export function projEnrichBoards(
-  boards: { id: string; name: string }[],
+  boards: { id: string; name: string; deApp?: boolean }[],
   projData: ProjItem[],
   iniLookup: IniLookup = { byId: new Map(), byName: new Map() },
+  clases: Record<string, ClaseEntry> = {},
 ): ProjBoard[] {
   const boardResp: Record<string, string> = {};
   projData.forEach((item) => {
@@ -569,7 +577,7 @@ export function projEnrichBoards(
       estrategia: iniCompartida?.estrategia || "",
       sponsor,
       cku: iniCompartida?.cku || "",
-      benefitType: ini?.benefitType || "",
+      benefitType: b.deApp ? beneficioDeClase(claseDeBoard(b, clases)) : (ini?.benefitType || ""),
       // Solo la Iniciativa PROPIA del proyecto (PM-013 no hereda la de PM-003: no la aprobaron como a él).
       iniClase: ini?.claseIni,
     };

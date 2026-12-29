@@ -1069,3 +1069,10 @@ Pedido del usuario: las flechas ↑↓ eran tediosas; se cambian por **arrastrar
 - Solo dentro de su lista (los items de su grupo, los subelementos de su item); pasar a otro grupo sigue siendo «Mover a». No con el buscador ni con «Solo lo mío» (la lista en pantalla no es la completa).
 - Eventos de puntero (mouse, dedo, lápiz), no el drag & drop de HTML, que no funciona con el dedo (APK). Op nueva `elemento.colocar { elementoId, posicion }`; `elemento.reordenar` (±1) se queda para compatibilidad.
 - Código: `dominio/reordenar.ts` (dónde cae, línea, desplazamiento), `ui/tablero/arrastrar.tsx` (el gesto), `TableroVista.tsx`.
+
+## Tipo de beneficio por Clase (2026-12-29)
+
+Regla del usuario: **Clase A = HardSaving; Clase B y C = SoftSaving.**
+
+- **Métricas:** un proyecto NACIDO EN LA APP (tablero sin `monday_board_id`, marcado `deApp` en `projBoards`) toma su `benefitType` de su Clase (tabla `clasificacion`), no de la Iniciativa: `projEnrichBoards(…, clases)` con `beneficioDeClase` ([src/lib/claseProyecto.ts](../../src/lib/claseProyecto.ts)). Sin Clase, queda vacío. Los proyectos que vienen de Monday (PM-001…023) siguen con el Benefit Type de su Iniciativa. Lo usan el KPI de Beneficio HardSaving, la Status Card y «Datos faltantes».
+- **Columna en los tableros:** las plantillas A, B y C llevan en los elementos la columna «Benefit Type», una **fórmula de texto fijo** (`"HardSaving"` en A, `"SoftSaving"` en B y C): se llena sola en cada elemento y no se edita. Llega a los tableros existentes con «Actualizar tableros». Es informativa: si a un proyecto se le cambia la Clase en Clasificación, las métricas siguen a la Clase nueva, pero la fórmula de su tablero sigue diciendo lo de la plantilla con la que nació.
