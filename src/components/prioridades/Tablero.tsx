@@ -144,13 +144,10 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
           <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} status /></div>
         </div>
         <div className={s.card} style={estiloTarjeta(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del Status Card: avance real y avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
-          <div className={s.lbl}>Avance vs Plan</div>
+          <div className={s.lbl}>Avance real / Plan</div>
           {avance ? (
             <>
-              <div className={s.evm}>
-                <span className={s.pct}>{avance.real}%</span><span className={s.suave}>real</span>
-                <span className={s.pct}>{avance.plan}%</span><span className={s.suave}>plan</span>
-              </div>
+              <div className={s.evm}><span className={s.pct} style={{ fontSize: 22 }}>{avance.real}% / {avance.plan}%</span></div>
               <div className={s.evm}><Pill k={DE_SPI[spiTone(avance.spi)]} txt={avance.spi === null ? "SPI —" : `SPI ${avance.spi.toFixed(2)}`} status /></div>
             </>
           ) : <div className={s.val}>—</div>}
