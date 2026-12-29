@@ -69,8 +69,35 @@ export async function ensureUser(v: VerifiedUser): Promise<Tables<"app_users">> 
   ));
   const creada = unwrap(await db.from("app_users").select("*").eq("id", v.uid).maybeSingle());
   if (!creada) throw new Error("user-not-found");
-  await ligarPersonaPorCorreo(creada.id, creada.email);
-  return creada;
+  const personaId = await ligarPersonaPorCorreo(creada.id, creada.email);
+  return (personaId && !creada.role_id ? await rolSponsorSiLoEs(creada, personaId) : null) ?? creada;
+}
+
+/** Nombre del rol que se da solo al Sponsor de una prioridad (los roles son dinámicos: se busca por nombre, sin mayúsculas). */
+export const ROL_SPONSOR_AUTOMATICO = "Sponsor";
+
+/**
+ * Regla (2026-12-29, pedido del usuario; las condiciones las propuse yo): la cuenta NUEVA cuya persona del directorio es Sponsor
+ * de alguna prioridad del tablero Estrategia entra ya con el rol Sponsor (y Prioridades de página principal si no tiene otra), en
+ * vez de quedar en espera. Quién es Sponsor lo pone un Admin en Estrategia: es una aprobación por adelantado. Todos los demás
+ * siguen naciendo en espera. Solo escribe si la cuenta sigue sin rol (no pisa a un Admin que se adelantó). Si falla o no existe
+ * el rol, la cuenta queda en espera como siempre. Devuelve la fila actualizada, o null si no cambió.
+ */
+async function rolSponsorSiLoEs(cuenta: Tables<"app_users">, personaId: string): Promise<Tables<"app_users"> | null> {
+  try {
+    // import() en vez de import arriba: features/tableros/datos/puerta.ts importa este archivo (ciclo).
+    const { esSponsorDePrioridad } = await import("@/features/tableros/datos/prioridades");
+    if (!(await esSponsorDePrioridad(personaId))) return null;
+    const rol = (await listRoles()).find((r) => r.name.trim().toLowerCase() === ROL_SPONSOR_AUTOMATICO.toLowerCase());
+    if (!rol) return null;
+    const filas = unwrap(await getSupabaseAdmin().from("app_users")
+      .update({ role_id: rol.id, default_page: cuenta.default_page ?? "prioridades", updated_at: new Date().toISOString() })
+      .eq("id", cuenta.id).is("role_id", null).select("*")) ?? [];
+    return filas[0] ?? null;
+  } catch (err) {
+    console.error("No se pudo dar el rol Sponsor a la cuenta nueva:", err);
+    return null;
+  }
 }
 
 /**
@@ -79,18 +106,21 @@ export async function ensureUser(v: VerifiedUser): Promise<Tables<"app_users">> 
  * (Prioridades del Sponsor, tableros del PM, entregables del CKU) salía vacía. El caso al revés (la cuenta ya existe y luego se
  * da de alta o se corrige el correo de la persona) ya lo cubre features/tableros/datos/personas.ts. Los correos de ambos lados
  * se guardan en minúsculas, así que basta con comparar igual. Si falla, no bloquea el ingreso: un Admin puede ligarla a mano.
+ * Devuelve el id de la persona ligada a la cuenta (la que ya tenía o la recién ligada); null = ninguna.
  */
-export async function ligarPersonaPorCorreo(uid: string, email: string): Promise<void> {
+export async function ligarPersonaPorCorreo(uid: string, email: string): Promise<string | null> {
   const correo = email.trim().toLowerCase();
-  if (!correo) return;
+  if (!correo) return null;
   const db = getSupabaseAdmin();
   try {
     const yaLigada = unwrap(await db.from("personas").select("id").eq("app_user_id", uid).maybeSingle());
-    if (yaLigada) return;
-    unwrap(await db.from("personas").update({ app_user_id: uid, actualizado_at: new Date().toISOString() })
-      .eq("email", correo).is("app_user_id", null));
+    if (yaLigada) return yaLigada.id;
+    const filas = unwrap(await db.from("personas").update({ app_user_id: uid, actualizado_at: new Date().toISOString() })
+      .eq("email", correo).is("app_user_id", null).select("id")) ?? [];
+    return filas[0]?.id ?? null;
   } catch (err) {
     console.error("No se pudo ligar la cuenta nueva a su persona del directorio:", err);
+    return null;
   }
 }
 

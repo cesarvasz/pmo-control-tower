@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  anioPorDefecto, armarPrioridades, prioridadDelProyecto, prioridadesVisibles, sponsorsDe, veLaPrioridad, type EntradaPrioridades,
+  anioPorDefecto, armarPrioridades, esSponsorDeAlguna, prioridadDelProyecto, prioridadesVisibles, sponsorsDe, veLaPrioridad, type EntradaPrioridades,
 } from "./prioridades";
 import type { Columna, Elemento, Grupo, TableroCompleto } from "./tablero";
 
@@ -194,6 +194,13 @@ describe("cada Sponsor ve solo sus prioridades (2026-12-29)", () => {
     expect(veLaPrioridad({ todas: false, personaId: ANA }, { sponsorIds: sponsorsDe(est, ROAD) })).toBe(true);
     expect(veLaPrioridad({ todas: false, personaId: LUIS }, { sponsorIds: sponsorsDe(est, ROAD) })).toBe(false);
     expect(veLaPrioridad({ todas: true }, { sponsorIds: [] })).toBe(true);
+  });
+
+  it("esSponsorDeAlguna: Sponsor de alguna prioridad sí; quien solo es PM, o nadie, no", () => {
+    const est = entrada().estrategia;
+    expect(esSponsorDeAlguna(est, ANA)).toBe(true);
+    expect(esSponsorDeAlguna(est, LUIS)).toBe(false); // es PM de Road, no Sponsor
+    expect(esSponsorDeAlguna(est, "no-existe")).toBe(false);
   });
 });
 

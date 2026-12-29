@@ -160,6 +160,12 @@ export function armarPrioridades(e: EntradaPrioridades, anio: number | null, ani
   return { anio: elegido, anios, prioridades: todas.filter((p) => p.anio === elegido), soloSponsor };
 }
 
+/** ¿La persona es Sponsor de alguna prioridad (cualquier item del tablero Estrategia, de cualquier año)? Para darle el rol Sponsor
+ *  sola al entrar por primera vez (lib/users.ts). */
+export function esSponsorDeAlguna(estrategia: TableroCompleto, personaId: string): boolean {
+  return estrategia.elementos.some((x) => !x.parentId && sponsorsDe(estrategia, x.id).includes(personaId));
+}
+
 /** Los Sponsors (personas) de un elemento del tablero Estrategia: para saber si alguien puede ver esa prioridad sin armarlas todas. */
 export function sponsorsDe(estrategia: TableroCompleto, elementoId: string): string[] {
   const x = estrategia.elementos.find((el) => el.id === elementoId && !el.parentId);

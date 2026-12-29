@@ -6,7 +6,7 @@
 import { getSupabaseAdmin, unwrap } from "@/lib/supabase-admin";
 import type { AppUser } from "@/lib/permissions";
 import {
-  ACCION_VER_TODAS_PRIORIDADES, armarPrioridades, prioridadDelProyecto, prioridadesVisibles, sponsorsDe, VER_TODAS, veLaPrioridad,
+  ACCION_VER_TODAS_PRIORIDADES, armarPrioridades, esSponsorDeAlguna, prioridadDelProyecto, prioridadesVisibles, sponsorsDe, VER_TODAS, veLaPrioridad,
   type AlcancePrioridades, type EntradaPrioridades, type PrioridadDelProyecto, type PrioridadesAnio,
 } from "../dominio/prioridades";
 import { usuarioTableros } from "./puerta";
@@ -74,6 +74,13 @@ export async function sponsorsDePrioridades(): Promise<(prioridadId: string) => 
   const estId = await tableroDeEstrategia();
   const est = estId ? await leerTablero(estId, ACCESO_SISTEMA) : null;
   return (id) => (est ? sponsorsDe(est, id) : []);
+}
+
+/** ¿Esta persona del directorio es Sponsor de alguna prioridad? Lee solo el tablero Estrategia. */
+export async function esSponsorDePrioridad(personaId: string): Promise<boolean> {
+  const estId = await tableroDeEstrategia();
+  const est = estId ? await leerTablero(estId, ACCESO_SISTEMA) : null;
+  return !!est && esSponsorDeAlguna(est, personaId);
 }
 
 /** Los códigos de proyecto que el usuario ve en Prioridades GG (los de sus prioridades, de cualquier año). null = todos. */
