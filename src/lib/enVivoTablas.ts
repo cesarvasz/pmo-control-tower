@@ -90,6 +90,8 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/minutas$`, "i"), tablas: T("minutas", "minuta_acciones", "minuta_partes"), porTablero: true },
   // Riesgos del proyecto: la lista de ESE tablero (el responsable sale del directorio).
   { patron: new RegExp(`^/api/tableros/tableros/${ID}/riesgos$`, "i"), tablas: T("riesgos", "personas"), porTablero: true },
+  // /cpm: qué proyectos y entregables ve el usuario (sus responsables, los grupos y los proyectos).
+  { patron: /^\/api\/cpm$/i, tablas: T("elementos", "tablero_grupos", "tableros", "personas") },
   // Campanita: los riesgos vencidos del usuario, de cualquier tablero.
   { patron: /^\/api\/tableros\/riesgos\/alertas$/i, tablas: T("riesgos") },
   // El historial sale de tablero_historial, que no avisa: siempre cambia junto con su elemento.

@@ -57,6 +57,9 @@ export const PAGES: PageDef[] = [
   // (antes «Prioridades GG») con una chincheta verde C807 (dibujo en components/IconoPagina.tsx; pedido del usuario); la clave y la
   // ruta no cambian.
   { key: "prioridades", label: "Prioridades C807 2027", href: "/prioridades", icon: "chincheta-c807" },
+  // El Status Card (línea de tiempo) de los proyectos según quién entra (2026-12-29): Admin todos; Sponsor, los de sus prioridades
+  // completos; CKU, solo sus entregables (donde es el Responsable). Ver features/tableros/dominio/cpm-vista.ts.
+  { key: "cpm",         label: "CPM",           href: "/cpm",      icon: "🗓️" },
   { key: "visor",       label: "Visor",         href: "/visor",    icon: "🛃", public: true },
   { key: "encuestas",   label: "Encuestas",     href: "/encuestas", icon: "📋" },
   { key: "roi",         label: "ROI",           href: "/roi",       icon: "📈" },
