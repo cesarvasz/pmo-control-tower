@@ -8,7 +8,7 @@
 //    atrasados (regla de la app: Limit Date vencida sin Done) y lo cerrado en los últimos 7 días.
 //  · Avance vs Plan: el «Avance vs Plan» del Status Card (avance real / avance planificado y su SPI), promediado entre proyectos.
 //  · Metas (año, trimestre, semana): KPIs de negocio de cada prioridad (2026-12-29). Su fuente aún no existe: por ahora son
-//    datos FIJOS de METAS_KPI_PROVISIONALES (solo Aduana 2027); las demás quedan «por definir» y la semanal, pendiente.
+//    datos FIJOS de METAS_KPI_PROVISIONALES (Aduana y FI BackOffice 2027); las demás quedan «por definir» y la semanal, pendiente.
 //  · Resumen de la semana: las actividades (items y subitems) cerradas en esos 7 días y el «Avance real» del Status Card de sus proyectos.
 // Módulo PURO. Recibe el `data` SIN lo que está en On Hold (ver aplicarOnHold).
 
@@ -190,8 +190,9 @@ export interface MetaKpi {
    *  (100 DUCAs) y el % que se muestra es el avance, actual ÷ meta. */
   medida: "porcentaje" | "cantidad";
   unidad?: string;
-  /** La meta y cómo se escribe («≥ 50 %», «100 DUCAs»). */
-  meta: number;
+  /** La meta y cómo se escribe («≥ 50 %», «100 DUCAs»). meta null = el KPI ya se conoce pero su meta todavía no (metaTexto
+   *  «por definir»): la tarjeta muestra el actual y la barra queda vacía. */
+  meta: number | null;
   metaTexto: string;
   /** Valor actual; null = sin dato todavía. */
   actual: number | null;
@@ -201,12 +202,12 @@ export interface MetaKpi {
 export function pctDeMeta(m: MetaKpi): number | null {
   if (m.actual === null) return null;
   if (m.medida === "porcentaje") return m.actual;
-  return m.meta > 0 ? m.actual / m.meta : null;
+  return m.meta !== null && m.meta > 0 ? m.actual / m.meta : null;
 }
 
 /** Cuánto de la meta se lleva (0–1, tope 1): la barra de la tarjeta. */
 export function avanceDeMeta(m: MetaKpi): number {
-  return m.actual === null || m.meta <= 0 ? 0 : Math.min(1, Math.max(0, m.actual / m.meta));
+  return m.actual === null || m.meta === null || m.meta <= 0 ? 0 : Math.min(1, Math.max(0, m.actual / m.meta));
 }
 
 export interface MetasKpi {
@@ -218,7 +219,7 @@ export interface MetasKpi {
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 /** PROVISIONAL (2026-12-29, pedido del usuario): las metas se calcularán como KPIs cuando exista su fuente de datos. Mientras,
- *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Solo Aduana 2027. */
+ *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Aduana y FI BackOffice 2027. */
 export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> = {
   aduana: {
     2027: {
@@ -226,6 +227,15 @@ export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> =
       // 2026-12-29 (usuario): la meta del Q1 es una CANTIDAD, 100 DUCAs; el % es cuánto se lleva de esas 100.
       trimestres: {
         1: { indicador: "DUCAs sin intervención humana", medida: "cantidad", unidad: "DUCAs", meta: 100, metaTexto: "100 DUCAs", actual: 0 },
+      },
+    },
+  },
+  // 2026-12-29 (usuario): anual «reducción de horas extras», actual 0 %, SIN meta todavía; Q1 40 clientes usando FactFast, actual 0.
+  "fi backoffice": {
+    2027: {
+      anual: { indicador: "% de reducción de horas extras", medida: "porcentaje", meta: null, metaTexto: "por definir", actual: 0 },
+      trimestres: {
+        1: { indicador: "Clientes utilizando FactFast", medida: "cantidad", unidad: "clientes", meta: 40, metaTexto: "40 clientes", actual: 0 },
       },
     },
   },

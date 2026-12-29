@@ -6,7 +6,7 @@
 // iniciativas) lo arma el servidor (features/tableros/dominio/prioridades.ts). Lo calculado sale de los mismos datos que el
 // Control Tower y el Status Card (lib/prioridades.ts), así que los números coinciden con esas pantallas. Lo que está en On Hold
 // no cuenta (`data` ya viene sin eso). El resumen de la semana (actividades cerradas y avance real) y el Avance vs Plan (el del
-// Status Card) se calculan. Las metas (año, trimestre y semana) son KPIs de negocio: por ahora datos fijos (solo Aduana 2027, ver
+// Status Card) se calculan. Las metas (año, trimestre y semana) son KPIs de negocio: por ahora datos fijos (Aduana y FI BackOffice 2027, ver
 // METAS_KPI_PROVISIONALES), la semanal pendiente. Los riesgos salen de la pestaña «Riesgos» de los tableros de
 // los proyectos ligados (2026-12-29, /api/prioridades/riesgos). Los acuerdos se registran en la reunión y se guardan en la app
 // (2026-12-29, /api/prioridades/acuerdos; reglas en features/tableros/dominio/acuerdos.ts). Cada Sponsor ve solo sus prioridades;

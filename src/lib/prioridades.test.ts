@@ -179,6 +179,20 @@ describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
     expect(avanceDeMeta({ ...cant, actual: 140 })).toBe(1); // la barra topa en 100 %
     expect(pctDeMeta({ ...cant, actual: null })).toBeNull();
   });
+  it("FI BackOffice 2027: anual reducción de horas extras SIN meta todavía; Q1 40 clientes con FactFast; actual 0", () => {
+    const m = metasKpiDe("FI BackOffice", 2027);
+    expect(m?.anual).toMatchObject({ medida: "porcentaje", meta: null, metaTexto: "por definir", actual: 0 });
+    expect(pctDeMeta(m!.anual!)).toBe(0);
+    expect(avanceDeMeta(m!.anual!)).toBe(0); // sin meta, la barra queda vacía
+    expect(m?.trimestres[1]).toMatchObject({ medida: "cantidad", unidad: "clientes", meta: 40, metaTexto: "40 clientes", actual: 0 });
+    expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
+    expect(avanceDeMeta({ ...m!.trimestres[1]!, actual: 10 })).toBeCloseTo(0.25);
+  });
+  it("una cantidad sin meta: sin % de avance", () => {
+    const sinMeta: MetaKpi = { indicador: "x", medida: "cantidad", unidad: "clientes", meta: null, metaTexto: "por definir", actual: 5 };
+    expect(pctDeMeta(sinMeta)).toBeNull();
+    expect(avanceDeMeta(sinMeta)).toBe(0);
+  });
   it("otra prioridad u otro año → sin metas", () => {
     expect(metasKpiDe("Road", 2027)).toBeNull();
     expect(metasKpiDe("Aduana", 2028)).toBeNull();

@@ -181,12 +181,12 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
 }
 
 /** Tarjeta de meta: un KPI de la prioridad, su % y su meta (la barra = actual ÷ meta, tope 100 %). Meta en %: el % es el valor
- *  actual. Meta en cantidad (100 DUCAs): el % es cuánto se lleva y abajo «N de 100 DUCAs». Sin KPI: «KPI por definir» (o el
- *  texto de `pendiente`). */
+ *  actual. Meta en cantidad (100 DUCAs): el % es cuánto se lleva y abajo «N de 100 DUCAs». KPI sin meta todavía: el actual y
+ *  «Meta por definir», barra vacía. Sin KPI: «KPI por definir» (o el texto de `pendiente`). */
 function MetaCard({ nivel, m, pendiente = "KPI por definir" }: { nivel: string; m: MetaKpi | null; pendiente?: string }) {
   const pct = m ? pctDeMeta(m) : null;
   const avance = m ? avanceDeMeta(m) : 0;
-  const cuenta = m?.medida === "cantidad" && m.actual !== null
+  const cuenta = m?.medida === "cantidad" && m.actual !== null && m.meta !== null
     ? `${m.actual.toLocaleString("es")} de ${m.meta.toLocaleString("es")}${m.unidad ? ` ${m.unidad}` : ""}` : null;
   const lectura = m ? (cuenta ? `${porcentaje(pct)}: ${cuenta}` : `actual ${porcentaje(pct)} · meta ${m.metaTexto}`) : "";
   return (
