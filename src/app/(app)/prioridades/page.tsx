@@ -60,7 +60,7 @@ function Prioridades({ data }: { data: DashboardData }) {
   // Salud y fase de cada Proyecto/PML: lo mismo que el Control Tower.
   const elementos = useMemo(() => {
     const { boardHealthMap } = buildBoardMaps(data.proj, data.projBoards, data.projItemBaselines);
-    return sinAtrasosComoCien(elementosPortafolio(data, boardHealthMap), boardHealthMap);
+    return sinAtrasosComoCien(elementosPortafolio(data, boardHealthMap), boardHealthMap, data.proj);
   }, [data]);
 
   if (error) return <ErrorBox msg={error} />;

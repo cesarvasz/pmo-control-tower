@@ -41,15 +41,26 @@ describe("sinAtrasosComoCien (solo Prioridades)", () => {
   const h = (o: Partial<BoardHealthData>): Map<string, BoardHealthData> =>
     new Map([["b1", { ev: 0, pv: 0, ac: 0, scope: 100, spi: null, cpi: null, healthIndex: null, healthStatus: null, ...o }]]);
   it("sin EVM y sin atrasos → 100 %", () => {
-    expect(sinAtrasosComoCien([base], h({}))[0].healthIndex).toBe(1);
+    expect(sinAtrasosComoCien([base], h({}), [])[0].healthIndex).toBe(1);
   });
   it("con atraso (Scope 0) o SPI bajo, o con EVM propio → no se toca", () => {
-    expect(sinAtrasosComoCien([base], h({ scope: 0 }))[0].healthIndex).toBeNull();
-    expect(sinAtrasosComoCien([base], h({ spi: 0.5 }))[0].healthIndex).toBeNull();
-    expect(sinAtrasosComoCien([{ ...base, healthIndex: 0.8 }], h({}))[0].healthIndex).toBe(0.8);
+    expect(sinAtrasosComoCien([base], h({ scope: 0 }), [])[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([base], h({ spi: 0.5 }), [])[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([{ ...base, healthIndex: 0.8 }], h({}), [])[0].healthIndex).toBe(0.8);
+  });
+  it("un item o subitem ATRASADO (aunque el EVM no lo vea) → no se toca", () => {
+    const item = (o: Partial<ProjItem>) => ({ boardId: "b1", status: "Working on it", estado: "", deadline: null, subitems: [], ...o }) as unknown as ProjItem;
+    const sub = { status: "Future Steps", estado: "ATRASADO", deadline: new Date(2026, 11, 15) } as unknown as ProjSubitem;
+    expect(sinAtrasosComoCien([base], h({}), [item({ subitems: [sub] })])[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([base], h({}), [item({ estado: "ATRASADO", deadline: new Date(2026, 11, 15) })])[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([base], h({}), [item({ status: "Stuck" })])[0].healthIndex).toBeNull();
+    // sin Limit Date, `estado` dice ATRASADO por defecto pero no venció; y un Done no cuenta
+    expect(sinAtrasosComoCien([base], h({}), [item({ estado: "ATRASADO" })])[0].healthIndex).toBe(1);
+    expect(sinAtrasosComoCien([base], h({}), [item({ status: "Done", estado: "ATRASADO", deadline: new Date(2026, 11, 15) })])[0].healthIndex).toBe(1);
+    expect(sinAtrasosComoCien([base], h({}), [item({ boardId: "otro", estado: "ATRASADO", deadline: new Date(2026, 11, 15) })])[0].healthIndex).toBe(1); // atraso de otro proyecto
   });
   it("sin dato de salud del board → no se toca", () => {
-    expect(sinAtrasosComoCien([base], new Map())[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([base], new Map(), [])[0].healthIndex).toBeNull();
   });
 });
 

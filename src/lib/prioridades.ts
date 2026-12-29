@@ -45,11 +45,17 @@ export function elementosDePrioridad(
 }
 
 /** Solo para Prioridades C807 (2026-12-29, pedido del usuario): un Proyecto sin EVM todavía (aún no vence ni se entrega nada, así que
- *  no hay SPI/CPI) pero SIN nada atrasado (Scope 100 %, SPI no menor a 100 %) cuenta como 100 %, no como «Sin dato». En el resto de la
- *  app el EVM sigue sin dato en ese caso. Los PML no se tocan. */
-export function sinAtrasosComoCien(elementos: ElementoPortafolio[], salud: Map<string, BoardHealthData>): ElementoPortafolio[] {
+ *  no hay SPI/CPI) pero SIN nada atrasado cuenta como 100 %, no como «Sin dato». «Sin nada atrasado» = Scope 100 %, SPI no menor a
+ *  100 % Y ningún item ni subitem de ese proyecto atrasado (regla de la app): el EVM solo ve atrasos de items con Limit Date, y un
+ *  proyecto con las fechas en los subitems (Road) los tiene vencidos sin que el EVM lo note. En el resto de la app el EVM sigue sin
+ *  dato en ese caso. Los PML no se tocan. */
+export function sinAtrasosComoCien(elementos: ElementoPortafolio[], salud: Map<string, BoardHealthData>, proj: ProjItem[]): ElementoPortafolio[] {
+  // Atrasado = la regla de la app: no Done y vencido CON Limit Date (sin fecha, `estado` dice ATRASADO por defecto: no cuenta) o Stuck.
+  const atrasado = (x: { status: string; estado: string; deadline: Date | null }) =>
+    x.status !== "Done" && ((x.estado === "ATRASADO" && x.deadline !== null) || x.status.trim().toLowerCase() === "stuck");
+  const conAtraso = new Set(proj.filter((it) => atrasado(it) || it.subitems.some(atrasado)).map((it) => it.boardId));
   return elementos.map((e) => {
-    if (e.tipo !== "proyecto" || e.healthIndex !== null) return e;
+    if (e.tipo !== "proyecto" || e.healthIndex !== null || conAtraso.has(e.id)) return e;
     const h = salud.get(e.id);
     if (!h || h.scope !== 100 || (h.spi !== null && h.spi < 1)) return e;
     return { ...e, healthIndex: 1, salud: healthStatusFromIndex(1) };
