@@ -121,6 +121,8 @@ const HEALTH_LABEL: Record<string, string> = { "on-track": "On Track", "in-risk"
 const HEALTH_TONE: Record<string, Tone> = { "on-track": "good", "in-risk": "warn", "off-track": "crit" };
 
 // ── Gantt: filas de nivel 0 (fases) + Fase 3 expandida en sus steps/hitos ──
+// La Fase 3 del Gantt es la etapa L de VALOR: «Launch…» (Monday) o «Lanzamiento» (plantillas de la app, 2026-12-29); en la app
+// cada item del grupo es un entregable con sus actividades.
 interface GRow { grupo: string; total: number; done: number; offTrack: boolean; started: boolean; isCurrent: boolean; indent: 0 | 1; units: WorkUnit[] }
 
 function buildGanttRows(phases: PhaseSummary[], units: WorkUnit[]): GRow[] {
@@ -128,7 +130,7 @@ function buildGanttRows(phases: PhaseSummary[], units: WorkUnit[]): GRow[] {
   const rows: GRow[] = [];
   phases.forEach((p, i) => {
     rows.push({ grupo: p.grupo || "Sin grupo", total: p.total, done: p.done, offTrack: p.offTrack, started: p.started, isCurrent: i === curPhaseIdx, indent: 0, units: units.filter((u) => u.grupo === p.grupo) });
-    if (!isFase3(p.grupo)) return;
+    if (valorStageOf(p.grupo) !== 2) return;
     // Los entregables salen ordenados alfabéticamente (A→Z, números en orden natural).
     const groups = [...groupFase3Units(units, p.grupo)].sort((a, b) =>
       a.name.localeCompare(b.name, "es", { numeric: true, sensitivity: "base" }));

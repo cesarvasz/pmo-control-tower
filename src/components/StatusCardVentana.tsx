@@ -3,37 +3,20 @@
 // Ventana del Status Card de UN proyecto (el «Status Ejecutivo PMO», ver components/StatusReport.tsx y la skill /status-pdf). Se
 // abre desde el tablero del proyecto (botón «Status Card»), desde Players y Prioridades GG, y con ?statusCard=<id> en
 // cualquier página (el enlace del bot de Google Chat; ver StatusCardDesdeUrl). Reemplaza a la página /resumen-ejecutivo.
-// Alcance, responsable y motivo de cada atraso se editan aquí solo si quien la abre puede «Editar valores» en el tablero del
-// proyecto (Admin, su PM y el backup del PM: /api/status-card/permiso); los demás la ven en solo lectura.
+// Desde el 2026-12-29 es solo lectura: el Status Card simplificado (encabezado + línea de tiempo) ya no lleva Alcance ni
+// Causas de atraso, que eran lo que se editaba aquí.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useDashboardEnVivo, useData } from "@/context/DataContext";
-import { authedFetch } from "@/lib/api";
 import { splitBoardName } from "@/lib/proj";
 import { GRID } from "@/lib/reportTheme";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { actividadesComoFases } from "@/lib/statusActividades";
 import StatusReport from "@/components/StatusReport";
 import StatusReportPantalla from "@/components/StatusReportPantalla";
-import { AtrasoMotivoInput, AtrasoRespReparto } from "@/components/AtrasoInlineEdit";
-import { AlcanceInput } from "@/components/AlcanceInlineEdit";
 import Modal from "@/components/Modal";
 import { Loader } from "@/components/ui";
-
-/** ¿Puede editar el Status Card de este proyecto? null mientras pregunta (se muestra en solo lectura). */
-function usePuedeEditar(boardId: string): boolean | null {
-  const [r, setR] = useState<{ boardId: string; editar: boolean } | null>(null);
-  useEffect(() => {
-    let vivo = true;
-    authedFetch(`/api/status-card/permiso?board=${encodeURIComponent(boardId)}`, { actividad: "silenciosa" })
-      .then((res) => (res.ok ? res.json() : { editar: false }))
-      .then((j: { editar?: boolean }) => { if (vivo) setR({ boardId, editar: !!j.editar }); })
-      .catch(() => { if (vivo) setR({ boardId, editar: false }); });
-    return () => { vivo = false; };
-  }, [boardId]);
-  return r?.boardId === boardId ? r.editar : null;
-}
 
 const sinSuscripcion = () => () => {};
 
@@ -44,7 +27,6 @@ export default function StatusCardVentana({ boardId, onClose }: { boardId: strin
   useDashboardEnVivo(); // al día con los cambios de otros usuarios (avisos en vivo)
   const [now] = useState(() => Date.now());
   const [errorActualizar, setErrorActualizar] = useState(false);
-  const editar = usePuedeEditar(boardId);
 
   // Al abrirse trae de nuevo ese proyecto, para no mostrar lo que había antes de un cambio hecho en su tablero.
   useEffect(() => { refreshBoard(boardId).catch(() => {}); }, [boardId, refreshBoard]);
@@ -83,7 +65,6 @@ export default function StatusCardVentana({ boardId, onClose }: { boardId: strin
           <div className="truncate text-[0.95rem] font-semibold text-[var(--text-primary)]">{titulo}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {editar === false && board && <span className="text-[0.72rem] text-[var(--text-muted)]">Solo lectura</span>}
           <button type="button" onClick={actualizar} disabled={actualizando || !board} className={botonCls}
             title="Trae de nuevo solo este proyecto" style={{ borderColor: errorActualizar ? "var(--bad)" : "var(--border)", color: errorActualizar ? "var(--bad)" : undefined }}>
             {actualizando ? "…" : errorActualizar ? "✕ Error" : "↻ Actualizar"}
@@ -107,9 +88,6 @@ export default function StatusCardVentana({ boardId, onClose }: { boardId: strin
         ) : (
           <StatusReportPantalla
             data={reporte} maxScale={1.5} borderColor={GRID}
-            renderAlcance={editar ? () => <AlcanceInput boardId={board.id} /> : undefined}
-            renderResp={editar ? (a) => <AtrasoRespReparto boardId={board.id} itemId={a.id} totalDias={a.diasNum} /> : undefined}
-            renderMotivo={editar ? (a) => <AtrasoMotivoInput boardId={board.id} itemId={a.id} totalDias={a.diasNum} /> : undefined}
             actividadesDe={(id) => actividadesComoFases(items.find((p) => p.id === id), now)}
           />
         )}

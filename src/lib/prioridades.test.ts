@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ElementoPortafolio } from "@/lib/portafolio";
 import type { ProjItem, ProjSubitem } from "@/types";
 import {
-  avancePrioridad, completadasSemana, conteoHitos, elementosDePrioridad, hitosPrioridad, metaAnual, metaSemana, metaTrimestre, pmsDePrioridad,
+  avancePrioridad, avanceVsPlanPrioridad, completadasSemana, conteoHitos, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad,
   resumenSemana, saludPrioridad,
 } from "./prioridades";
 
@@ -137,7 +137,44 @@ describe("resumenSemana", () => {
   });
 });
 
-describe("metas y actividades cerradas (items y subitems, sin importar el Type)", () => {
+describe("avanceVsPlanPrioridad (el Avance vs Plan del Status Card)", () => {
+  // Fechas lejanas: el avance planificado se mide contra el día real (calcPlannedProgress usa today()).
+  const proj = [
+    item("b1", "1", { status: "Done", deadline: d("2020-01-10") }),
+    item("b1", "2", { status: "Working on it", deadline: d("2020-02-10") }), // ya debía estar cerrado
+    item("b1", "3", { deadline: d("2099-01-10") }),
+    item("b1", "4", { deadline: d("2099-02-10") }),
+    item("b2", "5", { status: "Done", deadline: d("2020-01-10") }),
+    item("b2", "6", { deadline: d("2099-01-10") }),
+  ];
+  it("un proyecto: real / plan y SPI, como su Status Card", () => {
+    // b1: real 1/4 = 25 % · plan 2/4 = 50 % → SPI 0.5
+    expect(avanceVsPlanPrioridad([ELEMENTOS[0]], proj)).toEqual({ real: 25, plan: 50, spi: 0.5 });
+  });
+  it("varios proyectos: promedia real y plan; el SPI sale de los promedios", () => {
+    // b1 25/50 · b2 50/50 → real 37.5 → 38, plan 50, SPI 0.75
+    expect(avanceVsPlanPrioridad(ELEMENTOS.slice(0, 2), proj)).toEqual({ real: 38, plan: 50, spi: 0.75 });
+  });
+  it("sin plan a la fecha → SPI null; sin proyectos con actividades (o solo PML) → null", () => {
+    expect(avanceVsPlanPrioridad([ELEMENTOS[0]], [item("b1", "x", { deadline: d("2099-01-01") })])).toEqual({ real: 0, plan: 0, spi: null });
+    expect(avanceVsPlanPrioridad([ELEMENTOS[2], ELEMENTOS[3]], proj)).toBeNull();
+  });
+});
+
+describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
+  it("Aduana 2027: % DUCAs sin intervención humana, meta anual ≥ 50 % y Q1 2 %, actual 0 %", () => {
+    const m = metasKpiDe(" ADUANA ", 2027);
+    expect(m?.anual).toEqual({ indicador: "% DUCAs sin intervención humana", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 });
+    expect(m?.trimestres[1]).toMatchObject({ meta: 0.02, metaTexto: "2 %", actual: 0 });
+    expect(m?.trimestres[2]).toBeUndefined();
+  });
+  it("otra prioridad u otro año → sin metas", () => {
+    expect(metasKpiDe("Road", 2027)).toBeNull();
+    expect(metasKpiDe("Aduana", 2028)).toBeNull();
+  });
+});
+
+describe("actividades cerradas en la semana (items y subitems, sin importar el Type)", () => {
   const sub = (id: string, o: Partial<ProjSubitem> = {}) => ({
     id, name: `Sub ${id}`, pmsId: "", status: "Future Steps", person: "", responsible: "", developer: "", tld: "",
     deadline: null, estado: "EN TIEMPO", startDate: null, actualEnd: null, newLimitDate: null, entrega: null, cost: 0, benefit: 0, ...o,
@@ -162,27 +199,6 @@ describe("metas y actividades cerradas (items y subitems, sin importar el Type)"
   ];
   const DOS = ELEMENTOS.slice(0, 2);
 
-  it("anual: todo lo planeado hasta el 31-dic (también lo de antes) que ya debía cerrarse; real = lo cerrado de eso", () => {
-    // planeados: 1, 2, 3, 4, 4a, 4b, 4c, 5, 6 = 9 · meta: 1, 2, 4a, 4b, 5, 6 = 6 · real: 1, 4a, 5, 6 = 4
-    expect(metaAnual(DOS, proj, 2026, HOY)).toEqual({ planeados: 9, meta: 6, real: 4, pct: 4 / 6 });
-  });
-  it("todo lo planeado a la fecha cerrado → 100 %", () => {
-    expect(metaAnual([ELEMENTOS[1]], proj, 2026, HOY).pct).toBe(1);
-  });
-  it("tablero de un año que aún no empieza: ya cuenta lo que arrancó antes", () => {
-    expect(metaAnual(DOS, proj, 2027, HOY)).toEqual({ planeados: 10, meta: 6, real: 4, pct: 4 / 6 });
-    expect(metaAnual(DOS, [item("b1", "x", { deadline: d("2027-03-01") })], 2027, HOY)).toEqual({ planeados: 1, meta: 0, real: 0, pct: null });
-  });
-  it("trimestre: sus tres meses; Q1 suma lo de antes del año", () => {
-    // Q4 2026: 2, 3, 4, 4a, 4b, 4c = 6 planeados · meta: 2, 4a, 4b = 3 · real: 4a = 1
-    expect(metaTrimestre(DOS, proj, 2026, 4, HOY)).toEqual({ planeados: 6, meta: 3, real: 1, pct: 1 / 3 });
-    // Q1 2026: 1 (marzo) + 6 (2025) = 2 · ambos cerrados
-    expect(metaTrimestre(DOS, proj, 2026, 1, HOY)).toEqual({ planeados: 2, meta: 2, real: 2, pct: 1 });
-  });
-  it("semana: los últimos 7 días (del 2 al 9 de diciembre)", () => {
-    // 3 (vence hoy), 4a, 4b = 3 planeados · meta: 4a, 4b = 2 · real: 4a = 1
-    expect(metaSemana(DOS, proj, HOY)).toEqual({ planeados: 3, meta: 2, real: 1, pct: 1 / 2 });
-  });
   it("actividades cerradas en la semana: items por End Date y subitems por Actual End", () => {
     // 3 (04-dic), 4a (03-dic), 5 (08-dic); no 1 (marzo), ni 6/7 (sin cierre), ni 8 (otro proyecto)
     expect(completadasSemana(DOS, proj, HOY)).toBe(3);

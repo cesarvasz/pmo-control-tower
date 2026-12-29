@@ -36,13 +36,14 @@
 
 /* ── Rejillas y tarjetas ── */
 .grid { display: grid; gap: 14px; }
+.g5 { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); }
 .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mt { margin-top: 14px; }
 .card { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: 16px; min-width: 0; }
-.card h2, .detalle summary { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--oscuro); display: flex; align-items: center; gap: 10px; }
-.card h2::before, .detalle summary::before { content: ""; width: 22px; height: 5px; border-radius: 3px; background: var(--lima); flex: none; }
+.card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; color: var(--oscuro); display: flex; align-items: center; gap: 10px; }
+.card h2::before { content: ""; width: 22px; height: 5px; border-radius: 3px; background: var(--lima); flex: none; }
 .lbl { font-size: 11px; letter-spacing: 1px; font-weight: 700; color: var(--verde); text-transform: uppercase; }
 .val { font-size: 16px; font-weight: 700; color: var(--oscuro); margin-top: 3px; }
 .valTexto { font-size: 14px; font-weight: 400; }
@@ -137,22 +138,13 @@
 .cpm .ley a { color: var(--verde); font-weight: 700; text-decoration: none; margin-left: auto; }
 .cpm .ley a:hover { text-decoration: underline; }
 
-/* ── Salud, vacíos, detalle y pie ── */
-.evm { display: flex; align-items: center; gap: 10px; margin-top: 3px; }
+/* ── Salud, vacíos y pie ── */
+.evm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 3px; }
 .vacio { color: var(--nodata); font-style: italic; font-size: 13px; margin: 0; }
-.detalle summary { cursor: pointer; list-style: none; margin: 0; }
-.detalle summary::-webkit-details-marker { display: none; }
-.detalle summary::after { content: "▸"; color: var(--suave); margin-left: auto; }
-.detalle[open] summary { margin-bottom: 12px; }
-.detalle[open] summary::after { content: "▾"; }
-.detalle .resumenLigado { font-weight: 400; color: var(--suave); font-size: 13px; }
-.detalle p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--suave); }
-.detalle p a { color: var(--verde); font-weight: 700; }
-.detalle h3 { margin: 14px 0 8px; font-size: 13px; color: var(--oscuro); }
 .piePagina { margin-top: 16px; font-size: 12px; color: var(--suave); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 4px solid var(--lima); padding-top: 10px; }
 
 @container (max-width: 860px) {
-  .g4, .g3, .g2 { grid-template-columns: 1fr; }
+  .g5, .g4, .g3, .g2 { grid-template-columns: 1fr; }
   .banda h1 { max-width: 100%; font-size: 22px; }
   .lima, .panel, .logo { display: none; }
 }

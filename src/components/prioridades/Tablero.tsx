@@ -5,12 +5,9 @@
 // (salud, hitos, CPM, lo ligado) y estas piezas solo los pintan, para que el mismo diseño sirva después para el PDF.
 
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { EnlaceStatusCard } from "@/components/StatusCardDesdeUrl";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
-import type { ElementoPortafolio, TipoPortafolio } from "@/lib/portafolio";
-import type { EstadoHito, HitoPrioridad, MetaPeriodo } from "@/lib/prioridades";
-import type { IniciativaSinProyecto } from "@/features/tableros/dominio/prioridades";
+import type { AvanceVsPlan, EstadoHito, HitoPrioridad, MetaKpi, MetasKpi } from "@/lib/prioridades";
+import { spiTone } from "@/lib/reportTheme";
 import {
   codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, TOPE_RIESGOS_PRIORIDAD, type NivelCriticidad, type RiesgoPrioridad,
 } from "@/features/tableros/dominio/riesgos";
@@ -25,6 +22,8 @@ const CLASE_SEM: Record<Semaforo, string> = { verde: s.sVerde, amarillo: s.sAmar
 const DE_SALUD: Record<HealthStatus, Semaforo> = { "on-track": "verde", "in-risk": "amarillo", "off-track": "rojo" };
 const EST_HITO: Record<EstadoHito, Semaforo> = { Completado: "verde", "En curso": "verde", Pendiente: "nd", Atrasado: "rojo" };
 const semaforoDe = (indice: number | null): Semaforo => { const h = healthStatusFromIndex(indice); return h ? DE_SALUD[h] : "nd"; };
+/** El SPI con los umbrales del Status Card (spiTone: < 0.8 rojo, < 0.9 amarillo). */
+const DE_SPI = { good: "verde", warn: "amarillo", crit: "rojo", neutral: "nd" } as const satisfies Record<string, Semaforo>;
 
 function Icono({ k }: { k: Semaforo }) {
   const trazo = { fill: "none", stroke: "currentColor", strokeWidth: 1.6 } as const;
@@ -44,10 +43,8 @@ const Pill = ({ k, txt }: { k: Semaforo; txt?: string }) => (
 
 // ── Fechas y números ────────────────────────────────────────────────────
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const dos = (n: number) => String(n).padStart(2, "0");
 const ddmm = (d: Date | null) => (d ? `${dos(d.getDate())}/${dos(d.getMonth() + 1)}` : "—");
-const fechaCorte = (d: Date) => `${dos(d.getDate())}-${MESES[d.getMonth()]}-${d.getFullYear()}`;
 const porcentaje = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -59,10 +56,10 @@ export function trimestreDeMeta(anio: number, hoy: Date): number {
 
 // ── Marco: banda, pestañas y pie ────────────────────────────────────────
 
-export function Marco({ anio, titulo, pestanas, elegida, onElegir, anios, onAnio, corte, children }: {
+export function Marco({ anio, titulo, pestanas, elegida, onElegir, anios, onAnio, children }: {
   anio: number; titulo: string;
   pestanas: { id: string; corto: string; nombre: string }[]; elegida: string | null; onElegir: (id: string) => void;
-  anios: number[]; onAnio: (anio: number) => void; corte: Date; children: ReactNode;
+  anios: number[]; onAnio: (anio: number) => void; children: ReactNode;
 }) {
   return (
     <div className={s.tablero}>
@@ -91,7 +88,6 @@ export function Marco({ anio, titulo, pestanas, elegida, onElegir, anios, onAnio
 
       <footer className={s.piePagina}>
         <span>El negocio lidera; la PMO habilita. Tablero preparado por la PMO con el sponsor.</span>
-        <span>Fecha de corte: {fechaCorte(corte)}</span>
       </footer>
     </div>
   );
@@ -107,18 +103,22 @@ export const SinPrioridades = ({ anio }: { anio: number }) => (
 
 // ── Vista de una prioridad ──────────────────────────────────────────────
 
-export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, cpm, detalle }: {
-  sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null; resumen: string | null;
-  metas: { anual: MetaPeriodo; trimestre: MetaPeriodo; semana: MetaPeriodo };
+export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, cpm }: {
+  sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null;
+  /** El «Avance vs Plan» del Status Card de los proyectos ligados (null = ninguno tiene actividades). */
+  avance: AvanceVsPlan | null;
+  resumen: string | null;
+  /** Metas KPI de la prioridad (null = todavía no tiene; por ahora datos fijos, ver lib/prioridades.ts). */
+  metas: MetasKpi | null;
   anio: number; trimestre: number;
   hitos: HitoPrioridad[];
   /** Los riesgos abiertos de los proyectos ligados (null mientras cargan); `hoyIso` (AAAA-MM-DD) para marcar los vencidos. */
   riesgos: RiesgoPrioridad[] | null; hoyIso: string;
-  cpm: ReactNode; detalle?: ReactNode;
+  cpm: ReactNode;
 }) {
   return (
     <div>
-      <section className={`${s.grid} ${s.g4}`}>
+      <section className={`${s.grid} ${s.g5}`}>
         <div className={s.card} title={sponsor.length ? undefined : "Sin Sponsor en el tablero Estrategia"}>
           <div className={s.lbl}>Sponsor</div><div className={s.val}>{sponsor.join(", ") || "—"}</div>
         </div>
@@ -129,6 +129,15 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas
           <div className={s.lbl}>Salud (EVM)</div>
           <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} /></div>
         </div>
+        <div className={s.card} title="El Avance vs Plan del Status Card: avance real / avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
+          <div className={s.lbl}>Avance vs Plan</div>
+          {avance ? (
+            <div className={s.evm}>
+              <span className={s.pct}>{avance.real}% / {avance.plan}%</span>
+              <Pill k={DE_SPI[spiTone(avance.spi)]} txt={avance.spi === null ? "SPI —" : `SPI ${avance.spi.toFixed(2)}`} />
+            </div>
+          ) : <div className={s.val}>—</div>}
+        </div>
         <div className={s.card} title="Actividades (items y subitems) cerradas en los últimos 7 días y «Avance real» (el del Status Card) promedio de los proyectos ligados">
           <div className={s.lbl}>Resumen de la semana</div>
           <div className={`${s.val} ${s.valTexto}`}>{resumen ?? <span className={s.vacio}>Sin resumen esta semana.</span>}</div>
@@ -138,9 +147,9 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas
       <section className={`${s.card} ${s.mt}`}>
         <h2>Metas: año, trimestre y semana</h2>
         <div className={`${s.grid} ${s.g3}`}>
-          <MetaCard nivel={`Meta anual ${anio}`} m={metas.anual} periodo={`en ${anio}`} />
-          <MetaCard nivel={`Meta Q${trimestre}`} m={metas.trimestre} periodo={`en Q${trimestre}`} />
-          <MetaCard nivel="Meta de la semana" m={metas.semana} periodo="esta semana" />
+          <MetaCard nivel={`Meta anual ${anio}`} m={metas?.anual ?? null} />
+          <MetaCard nivel={`Meta Q${trimestre}`} m={metas?.trimestres[trimestre] ?? null} />
+          <MetaCard nivel="Meta de la semana" m={null} pendiente="Pendiente" />
         </div>
       </section>
 
@@ -158,28 +167,25 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas
         </div>
       </section>
 
-      {detalle}
     </div>
   );
 }
 
-/** Tarjeta de meta: lo planeado a la fecha vs lo cerrado, con items y subitems (lib/prioridades.ts, metaPeriodo). `periodo`
- *  completa «Arranca …» cuando a la fecha todavía no tocaba cerrar nada. */
-function MetaCard({ nivel, m, periodo }: { nivel: string; m: MetaPeriodo; periodo: string }) {
-  const pct = m.pct === null ? null : Math.round(m.pct * 100);
-  const indicador = !m.planeados ? "Sin actividades planeadas"
-    : m.meta ? "Actividades cerradas vs plan a la fecha"
-    : `Arranca ${periodo} · ${cuantos(m.planeados, "actividad planeada", "actividades planeadas")}`;
+/** Tarjeta de meta: un KPI de la prioridad, su valor actual y su meta (la barra = actual ÷ meta, tope 100 %). Sin KPI:
+ *  «KPI por definir» (o el texto de `pendiente`). */
+function MetaCard({ nivel, m, pendiente = "KPI por definir" }: { nivel: string; m: MetaKpi | null; pendiente?: string }) {
+  const actual = m?.actual ?? null;
+  const avance = m && actual !== null && m.meta > 0 ? Math.min(1, actual / m.meta) : 0;
   return (
-    <div
-      className={s.meta}
-      title={`${m.real} de ${m.meta} actividades (items y subitems) que debían estar cerradas a hoy lo están (Limit Date original) · ${cuantos(m.planeados, "planeada", "planeadas")} en total`}
-    >
+    <div className={s.meta} title={m ? `${m.indicador}: actual ${porcentaje(actual)} · meta ${m.metaTexto}` : undefined}>
       <div className={s.lbl}>{nivel}</div>
-      <div className={s.val} style={{ fontSize: 14 }}>{indicador}</div>
-      <div className={s.nums}><span className={s.pct}>{pct === null ? "—" : `${pct}%`}</span><span>Real {m.real} · Meta {m.meta}</span></div>
-      <div className={s.bar} role="img" aria-label={pct === null ? "Avance sin dato" : `Avance ${pct} por ciento`}>
-        <span style={{ width: `${Math.min(100, pct ?? 0)}%` }} />
+      <div className={s.val} style={{ fontSize: 14 }}>{m ? m.indicador : <span className={s.vacio}>{pendiente}</span>}</div>
+      <div className={s.nums}>
+        <span className={s.pct}>{m ? porcentaje(actual) : "—"}</span>
+        {m && <span>Meta {m.metaTexto}</span>}
+      </div>
+      <div className={s.bar} role="img" aria-label={m ? `${porcentaje(actual)} de una meta de ${m.metaTexto}` : "Sin meta"}>
+        <span style={{ width: `${Math.round(avance * 100)}%` }} />
       </div>
     </div>
   );
@@ -292,70 +298,3 @@ export function ChipsProyectos({ proyectos, elegido, onElegir }: {
 }
 
 export const SinCronograma = () => <p className={s.vacio}>Sin cronograma cargado.</p>;
-
-// ── Detalle de lo ligado (no está en el HTML; plegado salvo que no haya nada) ──
-
-export function Detalle({ proyectos, pml, iniciativasSinProyecto, elementos, faltantes, enOnHold }: {
-  proyectos: string[]; pml: string[]; iniciativasSinProyecto: IniciativaSinProyecto[];
-  elementos: ElementoPortafolio[]; faltantes: { tipo: TipoPortafolio; id: string }[]; enOnHold: Set<string>;
-}) {
-  const nada = !proyectos.length && !pml.length && !iniciativasSinProyecto.length;
-  return (
-    <details className={`${s.card} ${s.detalle} ${s.mt} ${s.noPrint}`} open={nada}>
-      <summary>
-        Detalle de lo ligado
-        <span className={s.resumenLigado}>
-          · {cuantos(proyectos.length, "proyecto", "proyectos")} · {pml.length} PML · {cuantos(iniciativasSinProyecto.length, "iniciativa sin proyecto", "iniciativas sin proyecto")}
-        </span>
-      </summary>
-      <p>
-        {nada && "Esta prioridad todavía no tiene nada ligado, por eso no hay salud, hitos ni CPM. "}
-        Lo ligado sale de las iniciativas y PML cuya «Estrategia» es esta prioridad, más lo que se elija a mano en sus
-        columnas «Iniciativas ligadas» y «PML ligados» del tablero <Link href="/estrategia">Estrategia</Link>. Cada
-        iniciativa trae su proyecto (PM-XXX) por su Project ID. Un proyecto que no nació de una iniciativa se liga desde su
-        tablero, con el ✎ de «Prioridad GG».
-      </p>
-      {(elementos.length > 0 || faltantes.length > 0) && (
-        <table>
-          <thead><tr><th>Proyecto / PML</th><th>PM</th><th>Clase</th><th>Fase</th><th>Salud</th></tr></thead>
-          <tbody>
-            {elementos.map((e) => (
-              <tr key={`${e.tipo}:${e.id}`}>
-                <td>
-                  {e.tipo === "proyecto" ? <EnlaceStatusCard boardId={e.id}>{e.codigo}</EnlaceStatusCard> : <strong>PML</strong>} {e.nombre}
-                </td>
-                <td>{e.pm || "—"}</td>
-                <td>{e.clase}</td>
-                <td>{e.fase}</td>
-                <td><Pill k={semaforoDe(e.healthIndex)} txt={porcentaje(e.healthIndex)} /></td>
-              </tr>
-            ))}
-            {faltantes.map((f) => (
-              <tr key={`falta:${f.tipo}:${f.id}`}>
-                <td><strong>{f.tipo === "proyecto" ? f.id : "PML"}</strong></td>
-                <td colSpan={4} className={s.nota}>
-                  {enOnHold.has(f.tipo === "proyecto" ? f.id.toUpperCase() : f.id)
-                    ? "En On Hold: no cuenta en la salud ni en los hitos"
-                    : f.tipo === "pml" ? "PML cerrado o fuera del portafolio (no cuenta)" : "Sin datos en la app (no cuenta)"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {iniciativasSinProyecto.length > 0 && (
-        <>
-          <h3>Iniciativas sin proyecto (todavía en Valuación o Aprobación)</h3>
-          <table>
-            <thead><tr><th>ID</th><th>Iniciativa</th><th>Etapa</th></tr></thead>
-            <tbody>
-              {iniciativasSinProyecto.map((i) => (
-                <tr key={i.id}><td>{i.iniId || "—"}</td><td>{i.nombre}</td><td>{[i.grupo, i.status].filter(Boolean).join(" · ") || "—"}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-    </details>
-  );
-}

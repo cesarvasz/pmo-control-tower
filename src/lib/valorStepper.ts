@@ -23,7 +23,8 @@ export const VALOR_STAGES: ValorStage[] = [
 export function valorStageOf(grupo: string): number {
   const g = sinLetraDeFase(grupo).toLowerCase();   // 3ª plantilla: "L | Launch" → "launch"
   if (!g) return -1;
-  if (g.startsWith("launch")) return 2;
+  // «Lanzamiento» a secas: el grupo de la Fase 3 en las plantillas de la app (PM-27xx). isFase3 (las métricas) sigue mirando solo «Launch».
+  if (g.startsWith("launch") || g.startsWith("lanzamiento")) return 2;
   if (/operaci[oó]n|implementaci[oó]n/.test(g)) return 3;
   if (/revisi[oó]n|cierre\s*roi|resultado/.test(g)) return 4;
   if (/aprobaci[oó]n|value\s*gate/.test(g)) return 1;

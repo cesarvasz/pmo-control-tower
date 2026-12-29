@@ -3,15 +3,17 @@
 // <StatusReport> — réplica EXACTA del "Status Ejecutivo PMO" (skill
 // `/status-pdf`), portada del renderer HTML de referencia
 // (.claude/statusPDF/pmo-status-ejecutivo.md → PMOReport). Una hoja A4
-// horizontal (297×210 mm): header + stepper VALOR, 8 KPIs con semáforo, Gantt
-// de fases/entregables y tabla de causas de atraso.
+// horizontal (297×210 mm). SIMPLIFICADO el 2026-12-29 (pedido del usuario): header con el logo, el código y nombre del
+// proyecto y el stepper VALOR; debajo SOLO la línea de tiempo. Se quitaron los 8 KPIs, PM/Sponsor/CKU/Estrategia, el
+// Alcance y la tabla de Causas de atraso. En pantalla, Launch (Fase 3) es un acordeón: cerrado muestra solo la fase;
+// abierto, sus entregables (y cada entregable, sus actividades). Al imprimir / en la imagen va abierto.
 //
 // Se usa en DOS lugares y en ambos se ve idéntico:
 //  · impresión / "Guardar como PDF" → una copia 1:1 montada fuera de pantalla
 //    (.status-print-sheet); al imprimir, globals.css la deja como única
 //    visible con @page A4 horizontal sin margen (una sola hoja, diseño intacto)
 //  · la ventana del Status Card (StatusCardVentana) → escalada al ancho del panel
-//    (transform:scale, ver ProjectDetailView) con Responsable/Motivo editables
+//    (transform:scale, ver StatusReportPantalla), con los acordeones de la línea de tiempo
 //
 // El CONTENIDO viene del adaptador puro lib/statusReportData.ts (esquema
 // data.json de la skill). Este archivo SOLO dibuja. La paleta sale de
@@ -20,12 +22,12 @@
 
 import { forwardRef, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  BLUE, BLUE_BG, BOLT_PATH, CARD_BG, CRITICAL, CRITICAL_BG, GOOD, GOOD_BG, GRID, INK, INK_MUTED,
-  INK_SEC, NAVY, NEUTRAL, NEUTRAL_BG, NEUTRAL_LINE, SURFACE, TONE, VIOLET, WARNING,
-  WARNING_BG, WARNING_FILL, spiTone,
+  BLUE, BLUE_BG, CARD_BG, CRITICAL, CRITICAL_BG, GOOD, GOOD_BG, GRID, INK, INK_MUTED,
+  INK_SEC, NAVY, NEUTRAL, NEUTRAL_BG, NEUTRAL_LINE, SURFACE, VIOLET, WARNING,
+  WARNING_BG, WARNING_FILL,
 } from "@/lib/reportTheme";
 import { tieneAcordeon } from "@/lib/statusActividades";
-import type { StatusAtraso, StatusBand, StatusPhase, StatusPhaseStatus, StatusReportData } from "@/lib/statusReportData";
+import type { StatusBand, StatusPhase, StatusPhaseStatus, StatusReportData } from "@/lib/statusReportData";
 
 // Dimensiones de la hoja (A4 landscape @ 96dpi) — las usa el escalado en pantalla.
 export const SHEET_W = (297 * 96) / 25.4; // 1122.52
@@ -265,53 +267,13 @@ function ValorSteps({ data }: { data: StatusReportData }) {
   );
 }
 
-function Kpis({ data }: { data: StatusReportData }) {
-  const spi = data.spi;
-  const cards = [
-    { label: "AVANCE vs PLAN", value: `${data.avance_real} / ${data.avance_plan}`, sub: spi != null ? `SPI ${spi.toFixed(2)}` : "", tone: spiTone(spi) },
-    { label: "SALUD (EVM)", value: data.salud_pct, sub: data.salud_estado, tone: data.salud_tone, solid: true },
-    { label: "ATRASO ACTUAL", value: data.atraso_valor, sub: "", tone: data.atraso_tone },
-    { label: "FECHA CIERRE PLAN", value: data.fecha_cierre_plan, sub: "", tone: "neutral" as const },
-    { label: "CIERRE ESTIMADO", value: data.cierre_estimado, sub: data.cierre_estimado_sub, tone: data.cierre_estimado_tone },
-    { label: "VALOR GENERADO", value: data.valor_generado, sub: "", tone: "good" as const },
-    { label: "ROI", value: data.roi, sub: data.roi_sub, tone: "good" as const },
-    { label: "PAYBACK", value: data.payback, sub: "", tone: "neutral" as const },
-  ];
-  return (
-    <div className="kpi-grid">
-      {cards.map((k, i) => {
-        const t = TONE[k.tone];
-        if ("solid" in k && k.solid) {
-          return (
-            <div key={i} className="kpi kpi-solid" style={{ background: t.fg }}>
-              <div className="kpi-body">
-                <div className="kpi-label" style={{ color: "#ffffffcc" }}>{k.label}</div>
-                <div className="kpi-value" style={{ color: "#ffffff" }}>{k.value}</div>
-                {k.sub && <div className="kpi-sub" style={{ color: "#ffffffe0" }}>{k.sub}</div>}
-              </div>
-            </div>
-          );
-        }
-        return (
-          <div key={i} className="kpi" style={{ background: t.bg, borderColor: `${t.fg}55` }}>
-            <div className="kpi-bar" style={{ background: t.fg }} />
-            <div className="kpi-body">
-              <div className="kpi-label">{k.label}</div>
-              <div className="kpi-value" style={{ color: k.tone !== "neutral" ? t.fg : INK }}>{k.value}</div>
-              {k.sub && <div className="kpi-sub">{k.sub}</div>}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function GanttRow({ r, pct, today, expandible, abierto, onToggle }: {
   r: StatusPhase; pct: (t: number) => number; today: number;
-  /** Solo en pantalla: el entregable lleva una flecha para abrir sus actividades (una a la vez, ver StatusReport). */
+  /** Solo en pantalla: Launch lleva una flecha para abrir sus entregables, y cada entregable para abrir sus actividades
+   *  (uno a la vez, ver StatusReport). */
   expandible?: boolean; abierto?: boolean; onToggle?: () => void;
 }) {
+  const queAbre = r.indent === 0 ? "entregables" : "actividades";
   // Sangría reducida a propósito: el color/peso de fuente (nameStyle) ya
   // distingue entregable de fase, así que el "tab" solo necesita un guiño,
   // no 22px — se recupera ese ancho para el nombre.
@@ -363,7 +325,7 @@ function GanttRow({ r, pct, today, expandible, abierto, onToggle }: {
       <div className="g-label" style={{ paddingLeft: 10 + indentPx }}>
         {expandible && (
           <button
-            type="button" aria-expanded={abierto} aria-label={abierto ? "Ocultar actividades" : "Ver actividades"}
+            type="button" aria-expanded={abierto} aria-label={abierto ? `Ocultar ${queAbre}` : `Ver ${queAbre}`}
             onClick={onToggle}
             style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontSize: "7pt", color: INK_SEC, width: 10 }}
           >{abierto ? "▾" : "▸"}</button>
@@ -377,73 +339,23 @@ function GanttRow({ r, pct, today, expandible, abierto, onToggle }: {
   );
 }
 
-/** Celda "Responsable" estática (PDF / impresión): una pill por tramo del
- *  reparto, `N d · Rol`, apiladas. Sin tramos → "Sin asignar" en gris. */
-function RepartoPills({ reparto }: { reparto: StatusAtraso["reparto"] }) {
-  if (reparto.length === 0) {
-    return <span className="pill-resp" style={{ background: `${NEUTRAL}15`, color: NEUTRAL, border: `1px solid ${NEUTRAL}55` }}>Sin asignar</span>;
-  }
-  return (
-    <div className="resp-stack">
-      {reparto.map((r, i) => {
-        const c = RESP_TONE_COLOR[r.tone] ?? r.tone;
-        return (
-          <span key={i} className="pill-resp" style={{ background: `${c}15`, color: c, border: `1px solid ${c}55` }}>
-            {r.dias > 0 ? `${r.dias} d · ${r.resp}` : r.resp}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
-function AtrasoRows({ data, renderResp, renderMotivo }: {
-  data: StatusReportData;
-  renderResp?: (a: StatusAtraso, i: number) => ReactNode;
-  renderMotivo?: (a: StatusAtraso, i: number) => ReactNode;
-}) {
-  if (data.atrasos.length === 0) {
-    return <tr><td colSpan={6} style={{ color: GOOD, fontWeight: 600 }}>Sin atrasos 🎉</td></tr>;
-  }
-  return (
-    <>
-      {data.atrasos.map((a, i) => (
-        <tr key={a.id}>
-          <td>
-            <div className="hito-name">{a.hito}</div>
-            <div className="hito-meta">{a.actividades} · comprometido {a.fecha}</div>
-          </td>
-          <td className="c-fase">{a.fase}</td>
-          <td className="c-acargo">{a.acargo}</td>
-          <td className="c-dias"><span className="pill-dias">{a.dias}</span></td>
-          <td>{renderResp ? renderResp(a, i) : <RepartoPills reparto={a.reparto} />}</td>
-          <td className="c-motivo">{renderMotivo ? renderMotivo(a, i) : a.motivo}</td>
-        </tr>
-      ))}
-    </>
-  );
-}
-
 // ── componente ────────────────────────────────────────────────────────
 export interface StatusReportProps {
   data: StatusReportData;
-  /** vista en pantalla: control editable en la celda "Responsable" de un atraso. */
-  renderResp?: (atraso: StatusAtraso, index: number) => ReactNode;
-  /** vista en pantalla: control editable en la celda "Motivo". */
-  renderMotivo?: (atraso: StatusAtraso, index: number) => ReactNode;
-  /** vista en pantalla: control editable de la línea "Alcance" del header. */
-  renderAlcance?: (data: StatusReportData) => ReactNode;
   /** vista en pantalla: las actividades de un entregable de la Fase 3, como filas del Gantt (indent 2); con esto cada
    *  entregable lleva su flecha para expandirlo. Solo uno queda abierto a la vez. */
   actividadesDe?: (itemId: string) => StatusPhase[];
-  /** true (impresión / PDF): una sola hoja A4 — si el contenido no cabe, se reduce para que todo quede en ella.
-   *  false (pantalla): la hoja crece a lo alto, el contenido se mantiene legible. */
+  /** true (impresión / PDF / imagen): una sola hoja A4 — si el contenido no cabe, se reduce para que todo quede en ella —
+   *  y Launch va abierto con sus entregables. false (pantalla): la hoja crece a lo alto y Launch es un acordeón (cerrado). */
   ajustar?: boolean;
 }
 
 const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function StatusReport(
-  { data, renderResp, renderMotivo, renderAlcance, actividadesDe, ajustar = true }, ref,
+  { data, actividadesDe, ajustar = true }, ref,
 ) {
+  // Launch (Fase 3): en pantalla arranca cerrado; en la hoja ajustada (impresión, imagen) siempre abierto.
+  const [launchAbierto, setLaunchAbierto] = useState(false);
+  const verEntregables = ajustar || launchAbierto;
   // Entregable abierto: solo uno a la vez (abrir otro cierra el anterior) para que la línea de tiempo siga legible.
   const [abiertoId, setAbiertoId] = useState<string | null>(null);
   // Al imprimir se cierran todos los acordeones (la hoja que sale es la copia ajustada, sin ellos).
@@ -452,9 +364,9 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
     window.addEventListener("beforeprint", cerrar);
     return () => window.removeEventListener("beforeprint", cerrar);
   }, []);
-  // Auto-ajuste vertical: si el contenido (fases + causas de atraso) no cabe en
+  // Auto-ajuste vertical: si el contenido (fases y entregables) no cabe en
   // la hoja, se reduce con un scale uniforme para que TODO se vea y no pise el
-  // footer. Se re-mide si el contenido cambia de alto (p. ej. al editar Motivo).
+  // footer. Se re-mide si el contenido cambia de alto (p. ej. al abrir un acordeón).
   const bodyRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(1);
   useLayoutEffect(() => {
@@ -509,38 +421,13 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
             <img className="logo-pmo" src="/pmo-logo.png" alt="PMO" crossOrigin="anonymous" />
             <div className="header-left">
               <div className="title-row">
-                <span className="report-kicker-inline">Status Card</span>
-                <span className="title-sep" />
                 <span className="proj-id">{data.project.id}</span>
                 <span className="proj-name">{data.project.name}</span>
-                <span className="bolt">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill={WARNING_FILL} xmlns="http://www.w3.org/2000/svg"><path d={BOLT_PATH} /></svg>
-                </span>
-                <span className="gen-date-inline">Generado el {fmtEs(today)}</span>
               </div>
-              <div className="meta-row">
-                <span>PM: <b>{data.project.pm}</b></span>
-                <span>Sponsor: <b>{data.project.sponsor}</b></span>
-                <span>CKU: <b>{data.project.cku}</b></span>
-                <span>Estrategia: <b>{data.project.estrategia}</b></span>
-              </div>
-              {renderAlcance ? (
-                <div className="alcance-row">
-                  <b>Alcance:</b>
-                  {renderAlcance(data)}
-                </div>
-              ) : data.project.alcance && (
-                <div className="alcance-row">
-                  <b>Alcance:</b>
-                  <span className="alcance-text">{data.project.alcance}</span>
-                </div>
-              )}
             </div>
           </div>
           <div className="header-right"><ValorSteps data={data} /></div>
         </div>
-
-        <Kpis data={data} />
 
         <div className="section-title"><h2>Línea de tiempo del proyecto</h2><span className="hint">{data.timeline_hint}</span></div>
         <div className="gantt" style={{ "--lw": `${labelPx}px` } as React.CSSProperties}>
@@ -554,6 +441,15 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
               <div className="g-planline" style={{ left: `${f3(pct(planDate))}%` }} />
             </div>
             {data.phases.map((r, i) => {
+              // Launch: la fila de fase que trae debajo sus entregables (indent 1; solo la Fase 3 los tiene).
+              if (r.indent === 0) {
+                const esLaunch = data.phases[i + 1]?.indent === 1;
+                return (
+                  <GanttRow key={i} r={r} pct={pct} today={today} expandible={esLaunch && !ajustar} abierto={verEntregables}
+                    onToggle={() => { setLaunchAbierto((v) => !v); setAbiertoId(null); }} />
+                );
+              }
+              if (r.indent === 1 && !verEntregables) return null;
               const expandible = !!(r.itemId && actividadesDe && tieneAcordeon(r.name));
               const abierto = expandible && abiertoId === r.itemId;
               return (
@@ -576,42 +472,6 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
           </div>
         </div>
 
-        <div className="section-title"><h2>Causas de atraso</h2></div>
-        <div className="bottom-grid">
-          <table className="atrasos">
-            <thead>
-              <tr>
-                <th style={{ width: "18%" }}>Entregable</th>
-                <th style={{ width: "11%" }}>Fase</th>
-                <th style={{ width: "11%" }}>A cargo</th>
-                <th style={{ width: "9%" }}>Atraso</th>
-                <th style={{ width: "21%" }}>Responsable</th>
-                <th>Plan de Acción</th>
-              </tr>
-            </thead>
-            <tbody><AtrasoRows data={data} renderResp={renderResp} renderMotivo={renderMotivo} /></tbody>
-          </table>
-          <div className="side-stack">
-            <div className="side-card">
-              <h3>Distribución de responsabilidad</h3>
-              <div className="dist-legend">
-                {data.resp_dist.map((d, i) => (
-                  <span key={i} className="dist-legend-item"><span>{d.label}</span><b>{d.value}%</b></span>
-                ))}
-              </div>
-            </div>
-            {data.cku_dist.length > 0 && (
-              <div className="side-card">
-                <h3>CKU por responsable</h3>
-                <div className="dist-legend">
-                  {data.cku_dist.map((d, i) => (
-                    <span key={i} className="dist-legend-item"><span>{d.label}</span><b>{d.value}%</b></span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
       </div>
 
       <div className="pmo-footer"><span>{data.footer_left}</span><span>{data.footer_right}</span></div>

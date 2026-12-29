@@ -6,15 +6,16 @@
 //    Clase y ponderada con los pesos del EVM; sin Iniciativas, porque esas son por PM). Sin clase no cuenta.
 //  · Hitos: los items y subitems de sus proyectos con Type «Hito» y Limit Date en las próximas `dias` semanas, los
 //    atrasados (regla de la app: Limit Date vencida sin Done) y lo cerrado en los últimos 7 días.
-//  · Metas (año, trimestre, semana): actividades (items y subitems) con Limit Date del periodo que ya debían cerrarse vs
-//    las cerradas.
+//  · Avance vs Plan: el «Avance vs Plan» del Status Card (avance real / avance planificado y su SPI), promediado entre proyectos.
+//  · Metas (año, trimestre, semana): KPIs de negocio de cada prioridad (2026-12-29). Su fuente aún no existe: por ahora son
+//    datos FIJOS de METAS_KPI_PROVISIONALES (solo Aduana 2027); las demás quedan «por definir» y la semanal, pendiente.
 //  · Resumen de la semana: las actividades (items y subitems) cerradas en esos 7 días y el «Avance real» del Status Card de sus proyectos.
 // Módulo PURO. Recibe el `data` SIN lo que está en On Hold (ver aplicarOnHold).
 
 import { classifyDev } from "@/lib/devTimeline";
 import { sinLetraDeFase } from "@/lib/dashboard";
 import { weightedEvm } from "@/lib/health";
-import { buildProjectSummary, calcProgress } from "@/lib/projSummary";
+import { buildProjectSummary, calcPlannedProgress, calcProgress } from "@/lib/projSummary";
 import { partesEvmPortafolio, type ElementoPortafolio, type TipoPortafolio } from "@/lib/portafolio";
 import type { ProjItem } from "@/types";
 
@@ -152,54 +153,69 @@ export function conteoHitos(hitos: HitoPrioridad[]): Record<EstadoHito, number> 
   return c;
 }
 
-// ── Metas: lo planeado vs lo completado ─────────────────────────────────
+// ── Avance vs Plan (el del Status Card) ─────────────────────────────────
 
-export interface MetaPeriodo {
-  /** Actividades (items y subitems) con Limit Date dentro del periodo. */
-  planeados: number;
-  /** De esas, las que ya debían estar cerradas hoy (Limit Date antes de hoy): la meta a la fecha. */
-  meta: number;
-  /** De la meta a la fecha, las cerradas (Done). */
+export interface AvanceVsPlan {
+  /** Avance real (calcProgress) y planificado a hoy (calcPlannedProgress), en % enteros: promedio de los proyectos ligados. */
   real: number;
-  /** real ÷ meta (0–1); null si a la fecha todavía no tocaba cerrar nada. */
-  pct: number | null;
+  plan: number;
+  /** real ÷ plan (con los promedios sin redondear); null si a la fecha no tocaba avanzar nada. Con un proyecto es el SPI de su Status Card. */
+  spi: number | null;
 }
 
-/** Meta de un periodo (el año, el trimestre, la semana): de TODAS las actividades de sus proyectos —cada item y cada
- *  subitem, sin importar su Type (Hito / Entregable / Actividad), con su propia fecha y status— con Limit Date en
- *  [desde, hasta], cuántas ya debían estar cerradas hoy y cuántas lo están. La Limit Date es la ORIGINAL (no la New Limit
- *  Date), como en «Atrasado»; en los tableros de la app es el fin de su CPM (projProcess). Si todo lo planeado a la fecha
- *  está cerrado, la meta va al 100 %. Corte `< hoy` como calcPlannedProgress: lo que vence hoy todavía no cuenta. Lo
- *  cerrado tarde cuenta como cerrado. `desde` null = sin límite (todo lo planeado hasta `hasta`). Los PML no entran. */
-export function metaPeriodo(elementos: ElementoPortafolio[], proj: ProjItem[], desde: Date | null, hasta: Date, hoy: Date): MetaPeriodo {
-  const ids = new Set(elementos.filter((e) => e.tipo === "proyecto").map((e) => e.id));
-  const ini = desde ? inicioDelDia(desde) : null;
-  const fin = finDelDia(hasta);
-  const corte = inicioDelDia(hoy);
-  let planeados = 0, meta = 0, real = 0;
-  const contar = (deadline: Date | null, status: string) => {
-    if (!deadline || (ini && deadline < ini) || deadline > fin) return;
-    planeados++;
-    if (deadline >= corte) return;
-    meta++;
-    if (status === "Done") real++;
-  };
-  for (const it of proj) {
-    if (!ids.has(it.boardId)) continue;
-    contar(it.deadline, it.status);
-    for (const sub of it.subitems) contar(sub.deadline, sub.status);
+/** Avance vs Plan de la prioridad: el de cada proyecto ligado (los que tienen actividades) como en su Status Card, promediado.
+ *  null si ningún proyecto tiene actividades. Los PML no entran. */
+export function avanceVsPlanPrioridad(elementos: ElementoPortafolio[], proj: ProjItem[]): AvanceVsPlan | null {
+  const reales: number[] = [];
+  const planes: number[] = [];
+  for (const e of elementos) {
+    if (e.tipo !== "proyecto") continue;
+    const { units, phases, progress } = buildProjectSummary(proj.filter((it) => it.boardId === e.id));
+    if (!progress.total) continue;
+    reales.push(progress.pct);
+    planes.push(calcPlannedProgress(units, phases));
   }
-  return { planeados, meta, real, pct: meta ? real / meta : null };
+  if (!reales.length) return null;
+  const prom = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
+  const real = prom(reales), plan = prom(planes);
+  return { real: Math.round(real), plan: Math.round(plan), spi: plan > 0 ? real / plan : null };
 }
 
-/** Meta anual: todo lo planeado hasta el 31-dic del año del tablero, incluido lo que arrancó antes (un proyecto de 2027 que
- *  empezó en diciembre de 2026 ya cuenta lo que debía cerrar entonces). */
-export const metaAnual = (elementos: ElementoPortafolio[], proj: ProjItem[], anio: number, hoy: Date) =>
-  metaPeriodo(elementos, proj, null, new Date(anio, 11, 31), hoy);
+// ── Metas: KPIs de la prioridad ─────────────────────────────────────────
 
-/** Meta del trimestre `q` (1–4) del año del tablero: sus tres meses; Q1 suma además lo de antes del año (el arranque). */
-export const metaTrimestre = (elementos: ElementoPortafolio[], proj: ProjItem[], anio: number, q: number, hoy: Date) =>
-  metaPeriodo(elementos, proj, q === 1 ? null : new Date(anio, (q - 1) * 3, 1), new Date(anio, q * 3, 0), hoy);
+export interface MetaKpi {
+  /** Qué se mide («% DUCAs sin intervención humana»). */
+  indicador: string;
+  /** Meta (0–1) y cómo se escribe («≥ 50 %»). */
+  meta: number;
+  metaTexto: string;
+  /** Valor actual (0–1); null = sin dato todavía. */
+  actual: number | null;
+}
+
+export interface MetasKpi {
+  anual: MetaKpi | null;
+  /** Por trimestre (1–4). */
+  trimestres: Partial<Record<number, MetaKpi>>;
+}
+
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/** PROVISIONAL (2026-12-29, pedido del usuario): las metas se calcularán como KPIs cuando exista su fuente de datos. Mientras,
+ *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Solo Aduana 2027. */
+export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> = {
+  aduana: {
+    2027: {
+      anual: { indicador: "% DUCAs sin intervención humana", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 },
+      trimestres: { 1: { indicador: "% DUCAs sin intervención humana", meta: 0.02, metaTexto: "2 %", actual: 0 } },
+    },
+  },
+};
+
+/** Las metas KPI de una prioridad (por su nombre corto) en el año del tablero; null = todavía no tiene. */
+export function metasKpiDe(corto: string, anio: number): MetasKpi | null {
+  return METAS_KPI_PROVISIONALES[sinTildes(corto)]?.[anio] ?? null;
+}
 
 /** Actividades (items y subitems, sin importar su Type) cerradas en los últimos DIAS_COMPLETADOS días: Done con su fecha
  *  de cierre (End Date del item, Actual End del subitem) en ese rango. */
@@ -216,11 +232,6 @@ export function completadasSemana(elementos: ElementoPortafolio[], proj: ProjIte
   }
   return n;
 }
-
-/** Meta de la semana: los últimos DIAS_COMPLETADOS días (lo mismo que mira el resumen de la semana), para que el lunes de la
- *  reunión muestre completa la semana que acaba de pasar. */
-export const metaSemana = (elementos: ElementoPortafolio[], proj: ProjItem[], hoy: Date) =>
-  metaPeriodo(elementos, proj, masDias(hoy, -DIAS_COMPLETADOS), hoy, hoy);
 
 // ── Resumen de la semana ────────────────────────────────────────────────
 

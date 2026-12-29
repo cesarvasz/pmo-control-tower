@@ -23,6 +23,10 @@ describe("valorStageOf", () => {
     expect(valorStageOf("R | Resultado | Beneficio (Clase C)")).toBe(4);
   });
 
+  it("plantillas de la app: «Lanzamiento» es la Fase 3 (Launch)", () => {
+    expect(valorStageOf("Lanzamiento")).toBe(2);
+  });
+
   it("devuelve -1 para un grupo que no matchea ninguna etapa", () => {
     expect(valorStageOf("Backlog")).toBe(-1);
     expect(valorStageOf("")).toBe(-1);
