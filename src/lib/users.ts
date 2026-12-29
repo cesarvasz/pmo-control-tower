@@ -69,7 +69,29 @@ export async function ensureUser(v: VerifiedUser): Promise<Tables<"app_users">> 
   ));
   const creada = unwrap(await db.from("app_users").select("*").eq("id", v.uid).maybeSingle());
   if (!creada) throw new Error("user-not-found");
+  await ligarPersonaPorCorreo(creada.id, creada.email);
   return creada;
+}
+
+/**
+ * Al nacer la cuenta, la liga a la persona del directorio con su mismo correo, si esa persona aún no tiene cuenta (2026-12-29).
+ * Sin esto, quien ya estaba en el directorio antes de entrar por primera vez quedaba sin persona y su vista «solo lo mío»
+ * (Prioridades del Sponsor, tableros del PM, entregables del CKU) salía vacía. El caso al revés (la cuenta ya existe y luego se
+ * da de alta o se corrige el correo de la persona) ya lo cubre features/tableros/datos/personas.ts. Los correos de ambos lados
+ * se guardan en minúsculas, así que basta con comparar igual. Si falla, no bloquea el ingreso: un Admin puede ligarla a mano.
+ */
+export async function ligarPersonaPorCorreo(uid: string, email: string): Promise<void> {
+  const correo = email.trim().toLowerCase();
+  if (!correo) return;
+  const db = getSupabaseAdmin();
+  try {
+    const yaLigada = unwrap(await db.from("personas").select("id").eq("app_user_id", uid).maybeSingle());
+    if (yaLigada) return;
+    unwrap(await db.from("personas").update({ app_user_id: uid, actualizado_at: new Date().toISOString() })
+      .eq("email", correo).is("app_user_id", null));
+  } catch (err) {
+    console.error("No se pudo ligar la cuenta nueva a su persona del directorio:", err);
+  }
 }
 
 /** Perfil del usuario actual con permisos efectivos resueltos desde su rol. */
