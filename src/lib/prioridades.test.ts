@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { ElementoPortafolio } from "@/lib/portafolio";
 import type { ProjItem, ProjSubitem } from "@/types";
 import {
-  avancePrioridad, avanceVsPlanPrioridad, completadasSemana, conteoHitos, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad,
-  resumenSemana, saludPrioridad,
+  avanceDeMeta, avancePrioridad, avanceVsPlanPrioridad, completadasSemana, conteoHitos, elementosDePrioridad, hitosPrioridad, metasKpiDe,
+  pctDeMeta, pmsDePrioridad, resumenSemana, saludPrioridad, type MetaKpi,
 } from "./prioridades";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
@@ -162,11 +162,22 @@ describe("avanceVsPlanPrioridad (el Avance vs Plan del Status Card)", () => {
 });
 
 describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
-  it("Aduana 2027: % DUCAs sin intervención humana, meta anual ≥ 50 % y Q1 2 %, actual 0 %", () => {
+  it("Aduana 2027: anual % DUCAs sin intervención humana ≥ 50 %; Q1 100 DUCAs; actual 0", () => {
     const m = metasKpiDe(" ADUANA ", 2027);
-    expect(m?.anual).toEqual({ indicador: "% DUCAs sin intervención humana", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 });
-    expect(m?.trimestres[1]).toMatchObject({ meta: 0.02, metaTexto: "2 %", actual: 0 });
+    expect(m?.anual).toEqual({ indicador: "% DUCAs sin intervención humana", medida: "porcentaje", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 });
+    expect(m?.trimestres[1]).toMatchObject({ medida: "cantidad", unidad: "DUCAs", meta: 100, metaTexto: "100 DUCAs", actual: 0 });
     expect(m?.trimestres[2]).toBeUndefined();
+    expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
+  });
+  it("el % de la tarjeta: el valor si la meta es un %, el avance (actual ÷ meta) si es una cantidad", () => {
+    const pct: MetaKpi = { indicador: "x", medida: "porcentaje", meta: 0.5, metaTexto: "≥ 50 %", actual: 0.2 };
+    const cant: MetaKpi = { indicador: "x", medida: "cantidad", unidad: "DUCAs", meta: 100, metaTexto: "100 DUCAs", actual: 35 };
+    expect(pctDeMeta(pct)).toBe(0.2);
+    expect(avanceDeMeta(pct)).toBeCloseTo(0.4);
+    expect(pctDeMeta(cant)).toBeCloseTo(0.35);
+    expect(avanceDeMeta(cant)).toBeCloseTo(0.35);
+    expect(avanceDeMeta({ ...cant, actual: 140 })).toBe(1); // la barra topa en 100 %
+    expect(pctDeMeta({ ...cant, actual: null })).toBeNull();
   });
   it("otra prioridad u otro año → sin metas", () => {
     expect(metasKpiDe("Road", 2027)).toBeNull();

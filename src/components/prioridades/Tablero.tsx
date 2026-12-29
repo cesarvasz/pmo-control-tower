@@ -2,15 +2,20 @@
 
 // Piezas visuales del Tablero de Prioridades GG (/prioridades): réplica del HTML que la PMO usa en la reunión de los lunes
 // (Tablero_Prioridades_GG_2027), con sus estilos en tablero.module.css. Aquí no se calcula nada: la página arma los datos
-// (salud, hitos, CPM, lo ligado) y estas piezas solo los pintan, para que el mismo diseño sirva después para el PDF.
+// (salud, hitos, CPM, lo ligado) y estas piezas solo los pintan, para que el mismo diseño sirva después para el PDF. Los
+// acuerdos se registran y cierran desde aquí, pero quien los guarda es la página (onAgregar / onCerrar).
 
-import type { ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
-import type { AvanceVsPlan, EstadoHito, HitoPrioridad, MetaKpi, MetasKpi } from "@/lib/prioridades";
+import { avanceDeMeta, pctDeMeta, type AvanceVsPlan, type EstadoHito, type HitoPrioridad, type MetaKpi, type MetasKpi } from "@/lib/prioridades";
 import { spiTone } from "@/lib/reportTheme";
 import {
   codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, TOPE_RIESGOS_PRIORIDAD, type NivelCriticidad, type RiesgoPrioridad,
 } from "@/features/tableros/dominio/riesgos";
+import {
+  acuerdoCerrado, CIERRES_ACUERDO, contarAcuerdos, estadoAcuerdo, GERENCIA_GENERAL, LIMITE_ACUERDO, RESPONSABLE_GG,
+  type Acuerdo, type CierreAcuerdo, type DatosAcuerdo, type EstadoAcuerdo, type ResponsableAcuerdo,
+} from "@/features/tableros/dominio/acuerdos";
 import s from "./tablero.module.css";
 
 // ── Semáforo ────────────────────────────────────────────────────────────
@@ -103,7 +108,7 @@ export const SinPrioridades = ({ anio }: { anio: number }) => (
 
 // ── Vista de una prioridad ──────────────────────────────────────────────
 
-export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, cpm }: {
+export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, acuerdos, cpm }: {
   sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null;
   /** El «Avance vs Plan» del Status Card de los proyectos ligados (null = ninguno tiene actividades). */
   avance: AvanceVsPlan | null;
@@ -114,6 +119,8 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
   hitos: HitoPrioridad[];
   /** Los riesgos abiertos de los proyectos ligados (null mientras cargan); `hoyIso` (AAAA-MM-DD) para marcar los vencidos. */
   riesgos: RiesgoPrioridad[] | null; hoyIso: string;
+  /** El bloque «Acuerdos» (<Acuerdos />, con lo que la página cargó). */
+  acuerdos: ReactNode;
   cpm: ReactNode;
 }) {
   return (
@@ -159,7 +166,7 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
       </section>
 
       <section className={`${s.grid} ${s.g2} ${s.mt}`}>
-        <Acuerdos />
+        {acuerdos}
         <div className={s.card}>
           <h2>Línea de tiempo (CPM)</h2>
           <div className={s.lbl} style={{ margin: "-6px 0 8px" }}>Fases VALOR y entregables</div>
@@ -171,22 +178,27 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
   );
 }
 
-/** Tarjeta de meta: un KPI de la prioridad, su valor actual y su meta (la barra = actual ÷ meta, tope 100 %). Sin KPI:
- *  «KPI por definir» (o el texto de `pendiente`). */
+/** Tarjeta de meta: un KPI de la prioridad, su % y su meta (la barra = actual ÷ meta, tope 100 %). Meta en %: el % es el valor
+ *  actual. Meta en cantidad (100 DUCAs): el % es cuánto se lleva y abajo «N de 100 DUCAs». Sin KPI: «KPI por definir» (o el
+ *  texto de `pendiente`). */
 function MetaCard({ nivel, m, pendiente = "KPI por definir" }: { nivel: string; m: MetaKpi | null; pendiente?: string }) {
-  const actual = m?.actual ?? null;
-  const avance = m && actual !== null && m.meta > 0 ? Math.min(1, actual / m.meta) : 0;
+  const pct = m ? pctDeMeta(m) : null;
+  const avance = m ? avanceDeMeta(m) : 0;
+  const cuenta = m?.medida === "cantidad" && m.actual !== null
+    ? `${m.actual.toLocaleString("es")} de ${m.meta.toLocaleString("es")}${m.unidad ? ` ${m.unidad}` : ""}` : null;
+  const lectura = m ? (cuenta ? `${porcentaje(pct)}: ${cuenta}` : `actual ${porcentaje(pct)} · meta ${m.metaTexto}`) : "";
   return (
-    <div className={s.meta} title={m ? `${m.indicador}: actual ${porcentaje(actual)} · meta ${m.metaTexto}` : undefined}>
+    <div className={s.meta} title={m ? `${m.indicador}: ${lectura}` : undefined}>
       <div className={s.lbl}>{nivel}</div>
       <div className={s.val} style={{ fontSize: 14 }}>{m ? m.indicador : <span className={s.vacio}>{pendiente}</span>}</div>
       <div className={s.nums}>
-        <span className={s.pct}>{m ? porcentaje(actual) : "—"}</span>
+        <span className={s.pct}>{m ? porcentaje(pct) : "—"}</span>
         {m && <span>Meta {m.metaTexto}</span>}
       </div>
-      <div className={s.bar} role="img" aria-label={m ? `${porcentaje(actual)} de una meta de ${m.metaTexto}` : "Sin meta"}>
+      <div className={s.bar} role="img" aria-label={m ? `${lectura} (meta ${m.metaTexto})` : "Sin meta"}>
         <span style={{ width: `${Math.round(avance * 100)}%` }} />
       </div>
+      {cuenta && <div className={s.nota} style={{ marginTop: 6 }}>{cuenta}</div>}
     </div>
   );
 }
@@ -263,23 +275,135 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
   );
 }
 
-/** Acuerdos con el diseño del HTML. El formulario queda deshabilitado hasta el paso 3 (guardarlos en la app). */
-function Acuerdos() {
+// ── Acuerdos ────────────────────────────────────────────────────────────
+
+const ICON_EST: Record<EstadoAcuerdo, string> = { "en curso": "→", "en riesgo": "⚠", vencido: "!", cumplido: "✓", desestimado: "⊘" };
+const CLASE_EST: Record<EstadoAcuerdo, string> = {
+  "en curso": s.estEncurso, "en riesgo": s.estEnriesgo, vencido: s.estVencido, cumplido: s.estCumplido, desestimado: s.estDesestimado,
+};
+const ETQ_CIERRE: Record<CierreAcuerdo, string> = { cumplido: "Cumplido", desestimado: "Desestimado" };
+const mensajeError = (e: unknown) => (e instanceof Error ? e.message : "No se pudo guardar");
+
+/** Acuerdos de la prioridad, con el diseño y las reglas del HTML: estado automático por fecha (en curso, en riesgo a 2 días o
+ *  menos, vencido) y cierre a mano (Cumplido / Desestimado, sin vuelta atrás). Registra y cierra quien tiene edit_acuerdos_gg. */
+export function Acuerdos({ acuerdos, error, responsables, puedeEditar, hoyIso, onAgregar, onCerrar }: {
+  /** null mientras cargan. */
+  acuerdos: Acuerdo[] | null; error: string | null;
+  responsables: ResponsableAcuerdo[]; puedeEditar: boolean; hoyIso: string;
+  onAgregar: (d: DatosAcuerdo) => Promise<void>;
+  onCerrar: (id: string, estado: CierreAcuerdo) => Promise<void>;
+}) {
+  const [verCerrados, setVerCerrados] = useState(false);
+  const [cerrando, setCerrando] = useState<string | null>(null);
+  const [errorCierre, setErrorCierre] = useState<string | null>(null);
+  const lista = acuerdos ?? [];
+  const { abiertos, cerrados } = contarAcuerdos(lista);
+  const visibles = lista.filter((a) => verCerrados || !acuerdoCerrado(a.estado));
+
+  const cerrar = async (a: Acuerdo, estado: CierreAcuerdo) => {
+    if (!window.confirm(`¿Marcar como ${estado}?\n\n"${a.acuerdo}"\n\nEsta acción no se puede revertir.`)) return;
+    setCerrando(a.id);
+    setErrorCierre(null);
+    try { await onCerrar(a.id, estado); } catch (e) { setErrorCierre(mensajeError(e)); } finally { setCerrando(null); }
+  };
+
   return (
     <div className={s.card}>
       <h2>Acuerdos</h2>
-      <p className={s.vacio}>Sin acuerdos registrados esta semana.</p>
-      <fieldset className={s.nuevo} disabled>
-        <label className={s.full}>Acuerdo<textarea placeholder="Ej. Revisar tarifas MX con Pricing" /></label>
-        <label>Responsable<select defaultValue=""><option value="" disabled>Selecciona…</option></select></label>
-        <label>Fecha<input type="date" /></label>
-        <div className={`${s.acciones} ${s.full}`}><button className={s.btn} type="button">+ Agregar acuerdo</button></div>
-        <div className={`${s.acciones} ${s.full}`}>
-          <button className={`${s.btn} ${s.sec}`} type="button">Descargar tablero actualizado</button>
-          <span className={s.nota}>Se activan en los siguientes pasos: guardar acuerdos en la app y descargar el tablero.</span>
+      {lista.length > 0 && (
+        <div className={`${s.filtro} ${s.noPrint}`}>
+          <span>{abiertos} en proceso{cerrados ? ` · ${cerrados} cerrados` : ""}</span>
+          {cerrados > 0 && (
+            <label><input type="checkbox" checked={verCerrados} onChange={(e) => setVerCerrados(e.target.checked)} /> Ver cumplidos y desestimados</label>
+          )}
         </div>
-      </fieldset>
+      )}
+      {acuerdos === null
+        ? <p className={s.vacio}>{error ?? "Cargando acuerdos…"}</p>
+        : !visibles.length
+          ? <p className={s.vacio}>{lista.length ? "Sin acuerdos en proceso." : "Sin acuerdos registrados."}</p>
+          : visibles.map((a) => {
+            const e = estadoAcuerdo(a, hoyIso);
+            const cerrado = acuerdoCerrado(a.estado);
+            const quien = [`Registrado por ${a.creadoNombre || "—"}`, a.cerradoNombre ? `marcado ${a.estado} por ${a.cerradoNombre}` : null]
+              .filter(Boolean).join(" · ");
+            return (
+              <div key={a.id} className={`${s.acuerdo} ${a.estado === "desestimado" ? s.tachado : ""}`} title={quien}>
+                <div className={s.cuerpo}>
+                  <div className={s.linea}>
+                    {a.acuerdo}<span className={s.sep}>·</span><span className={s.resp}>{a.responsable}</span>
+                    <span className={s.sep}>·</span><span className={s.fecha}>{ddmmIso(a.fecha)}</span>
+                  </div>
+                  <div className={s.pie}>
+                    <span className={`${s.est} ${CLASE_EST[e]}`}>{ICON_EST[e]} {e}</span>
+                    {puedeEditar && !cerrado && (
+                      <span className={`${s.flags} ${s.noPrint}`}>
+                        {CIERRES_ACUERDO.map((m) => (
+                          <button key={m} type="button" className={s.flag} disabled={cerrando !== null}
+                            title={`Marcar como ${m} (no se puede revertir)`} onClick={() => cerrar(a, m)}>
+                            {ICON_EST[m]} {ETQ_CIERRE[m]}
+                          </button>
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+      {errorCierre && <p className={s.errorForm} role="alert">{errorCierre}</p>}
+      {puedeEditar && acuerdos !== null && <NuevoAcuerdo responsables={responsables} onAgregar={onAgregar} />}
     </div>
+  );
+}
+
+/** Formulario del HTML: acuerdo, responsable (Gerencia General primero, luego el directorio) y fecha. */
+function NuevoAcuerdo({ responsables, onAgregar }: { responsables: ResponsableAcuerdo[]; onAgregar: (d: DatosAcuerdo) => Promise<void> }) {
+  const [acuerdo, setAcuerdo] = useState("");
+  const [responsable, setResponsable] = useState("");
+  const [fecha, setFecha] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const opciones = [...responsables].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+  const enviar = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (guardando) return;
+    setGuardando(true);
+    setError(null);
+    try {
+      await onAgregar({ acuerdo, responsable, fecha });
+      setAcuerdo(""); setResponsable(""); setFecha("");
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <form className={s.nuevo} autoComplete="off" onSubmit={enviar}>
+      <label className={s.full}>Acuerdo
+        <textarea required maxLength={LIMITE_ACUERDO} value={acuerdo} onChange={(e) => setAcuerdo(e.target.value)}
+          placeholder="Ej. Revisar tarifas MX con Pricing" />
+      </label>
+      <label>Responsable
+        <select required value={responsable} onChange={(e) => setResponsable(e.target.value)}>
+          <option value="" disabled>Selecciona…</option>
+          <option value={RESPONSABLE_GG}>{GERENCIA_GENERAL}</option>
+          {opciones.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+        </select>
+      </label>
+      <label>Fecha<input type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+      <div className={`${s.acciones} ${s.full}`}>
+        <button className={s.btn} type="submit" disabled={guardando}>{guardando ? "Guardando…" : "+ Agregar acuerdo"}</button>
+        {error && <span className={s.errorForm} role="alert">{error}</span>}
+      </div>
+      <div className={`${s.acciones} ${s.full}`}>
+        <button className={`${s.btn} ${s.sec}`} type="button" disabled>Descargar tablero actualizado</button>
+        <span className={s.nota}>Se activa en el paso de la foto semanal del tablero.</span>
+      </div>
+    </form>
   );
 }
 

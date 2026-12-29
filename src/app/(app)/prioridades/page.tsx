@@ -8,8 +8,8 @@
 // no cuenta (`data` ya viene sin eso). El resumen de la semana (actividades cerradas y avance real) y el Avance vs Plan (el del
 // Status Card) se calculan. Las metas (año, trimestre y semana) son KPIs de negocio: por ahora datos fijos (solo Aduana 2027, ver
 // METAS_KPI_PROVISIONALES), la semanal pendiente. Los riesgos salen de la pestaña «Riesgos» de los tableros de
-// los proyectos ligados (2026-12-29, /api/prioridades/riesgos). Los acuerdos todavía no tienen dónde guardarse: se muestran vacíos
-// en su lugar del diseño hasta su paso.
+// los proyectos ligados (2026-12-29, /api/prioridades/riesgos). Los acuerdos se registran en la reunión y se guardan en la app
+// (2026-12-29, /api/prioridades/acuerdos; reglas en features/tableros/dominio/acuerdos.ts).
 
 import { useMemo, useState } from "react";
 import { useDashboardEnVivo, useData } from "@/context/DataContext";
@@ -21,13 +21,15 @@ import {
   resumenSemana, saludPrioridad,
 } from "@/lib/prioridades";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
-import { useCarga } from "@/features/tableros/ui/comun";
+import { conActividad } from "@/lib/actividad";
+import { enviar, useCarga } from "@/features/tableros/ui/comun";
+import type { AcuerdosPrioridad, CierreAcuerdo, DatosAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import type { Prioridad, PrioridadesAnio } from "@/features/tableros/dominio/prioridades";
 import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import { hoyLocal } from "@/features/tableros/dominio/formulas";
 import CpmGantt from "@/components/prioridades/CpmGantt";
 import {
-  ChipsProyectos, Marco, SinCronograma, SinPrioridades, trimestreDeMeta, VistaTablero,
+  Acuerdos, ChipsProyectos, Marco, SinCronograma, SinPrioridades, trimestreDeMeta, VistaTablero,
 } from "@/components/prioridades/Tablero";
 import { ErrorBox, Loader } from "@/components/ui";
 import type { DashboardData } from "@/types";
@@ -84,6 +86,16 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
   const cargaRiesgos = useCarga<{ riesgos: RiesgoPrioridad[] }>(urlRiesgos);
   const riesgos = !urlRiesgos ? [] : cargaRiesgos.data?.riesgos ?? (cargaRiesgos.error ? [] : null);
   const [hoyIso] = useState(hoyLocal);
+  const cargaAcuerdos = useCarga<AcuerdosPrioridad>(`/api/prioridades/acuerdos?prioridad=${encodeURIComponent(p.id)}`);
+  // Guardar y volver a leer cuentan como UN guardado en el aviso de actividad.
+  const agregarAcuerdo = (d: DatosAcuerdo) => conActividad("guardado", async () => {
+    await enviar("/api/prioridades/acuerdos", "POST", { prioridadId: p.id, ...d }, { actividad: "silenciosa" });
+    await cargaAcuerdos.recargar();
+  });
+  const cerrarAcuerdo = (id: string, estado: CierreAcuerdo) => conActividad("guardado", async () => {
+    await enviar("/api/prioridades/acuerdos", "PATCH", { id, estado }, { actividad: "silenciosa" });
+    await cargaAcuerdos.recargar();
+  });
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados.elementos);
   const hitos = hitosPrioridad(ligados.elementos, data.proj, hoy);
   const resumen = resumenSemana(completadasSemana(ligados.elementos, data.proj, hoy), avancePrioridad(ligados.elementos, data.proj, hoy));
@@ -102,6 +114,17 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
       hitos={hitos}
       riesgos={riesgos}
       hoyIso={hoyIso}
+      acuerdos={
+        <Acuerdos
+          acuerdos={cargaAcuerdos.data?.acuerdos ?? null}
+          error={cargaAcuerdos.error}
+          responsables={cargaAcuerdos.data?.responsables ?? []}
+          puedeEditar={!!cargaAcuerdos.data?.puedeEditar}
+          hoyIso={hoyIso}
+          onAgregar={agregarAcuerdo}
+          onCerrar={cerrarAcuerdo}
+        />
+      }
       cpm={<Cpm proyectos={ligados.elementos.filter((e) => e.tipo === "proyecto")} data={data} />}
     />
   );

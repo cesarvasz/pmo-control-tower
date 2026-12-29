@@ -186,11 +186,27 @@ export function avanceVsPlanPrioridad(elementos: ElementoPortafolio[], proj: Pro
 export interface MetaKpi {
   /** Qué se mide («% DUCAs sin intervención humana»). */
   indicador: string;
-  /** Meta (0–1) y cómo se escribe («≥ 50 %»). */
+  /** «porcentaje»: la meta y el actual son 0–1 y el % que se muestra es el actual. «cantidad»: son cantidades de `unidad`
+   *  (100 DUCAs) y el % que se muestra es el avance, actual ÷ meta. */
+  medida: "porcentaje" | "cantidad";
+  unidad?: string;
+  /** La meta y cómo se escribe («≥ 50 %», «100 DUCAs»). */
   meta: number;
   metaTexto: string;
-  /** Valor actual (0–1); null = sin dato todavía. */
+  /** Valor actual; null = sin dato todavía. */
   actual: number | null;
+}
+
+/** El % de la tarjeta: el valor actual si la meta es un porcentaje; el avance (actual ÷ meta) si es una cantidad. */
+export function pctDeMeta(m: MetaKpi): number | null {
+  if (m.actual === null) return null;
+  if (m.medida === "porcentaje") return m.actual;
+  return m.meta > 0 ? m.actual / m.meta : null;
+}
+
+/** Cuánto de la meta se lleva (0–1, tope 1): la barra de la tarjeta. */
+export function avanceDeMeta(m: MetaKpi): number {
+  return m.actual === null || m.meta <= 0 ? 0 : Math.min(1, Math.max(0, m.actual / m.meta));
 }
 
 export interface MetasKpi {
@@ -206,8 +222,11 @@ const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, 
 export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> = {
   aduana: {
     2027: {
-      anual: { indicador: "% DUCAs sin intervención humana", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 },
-      trimestres: { 1: { indicador: "% DUCAs sin intervención humana", meta: 0.02, metaTexto: "2 %", actual: 0 } },
+      anual: { indicador: "% DUCAs sin intervención humana", medida: "porcentaje", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 },
+      // 2026-12-29 (usuario): la meta del Q1 es una CANTIDAD, 100 DUCAs; el % es cuánto se lleva de esas 100.
+      trimestres: {
+        1: { indicador: "DUCAs sin intervención humana", medida: "cantidad", unidad: "DUCAs", meta: 100, metaTexto: "100 DUCAs", actual: 0 },
+      },
     },
   },
 };

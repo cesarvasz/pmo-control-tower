@@ -1,0 +1,70 @@
+// SOLO SERVIDOR. Acuerdos de Prioridades GG (2026-12-29): leer, registrar y cerrar los acuerdos de una prioridad. Las reglas
+// (validación, estado calculado, orden) viven en dominio/acuerdos.ts; la tabla, en
+// supabase/migrations/20261229180000_prioridad_acuerdos.sql. La pantalla se entera de los cambios de otros por los avisos en vivo.
+
+import { getSupabaseAdmin, leerFilas, unwrap, unwrapOne } from "@/lib/supabase-admin";
+import type { AppUser } from "@/lib/permissions";
+import type { Tables } from "@/types/supabase";
+import {
+  GERENCIA_GENERAL, ordenarAcuerdos, RESPONSABLE_GG, validarAcuerdo, type Acuerdo, type CierreAcuerdo, type EstadoGuardado,
+  type ResponsableAcuerdo,
+} from "../dominio/acuerdos";
+import { ErrorTablero } from "./errores";
+import { esPrioridad } from "./prioridades";
+
+const db = () => getSupabaseAdmin();
+const nombreDe = (me: Pick<AppUser, "displayName" | "email">) => (me.displayName || me.email || "").slice(0, 120);
+
+type FilaAcuerdo = Tables<"prioridad_acuerdos"> & { personas: { nombre: string } | null };
+
+function aAcuerdo(f: FilaAcuerdo): Acuerdo {
+  return {
+    id: f.id, acuerdo: f.acuerdo, responsable: f.personas?.nombre || f.responsable_nombre,
+    responsablePersonaId: f.responsable_persona_id, fecha: f.fecha, estado: f.estado as EstadoGuardado,
+    creadoNombre: f.creado_nombre, creadoAt: f.creado_at, cerradoNombre: f.cerrado_nombre, cerradoAt: f.cerrado_at,
+  };
+}
+
+/** Los acuerdos de la prioridad y los responsables para el formulario, en una sola vuelta a la base. */
+export async function listarAcuerdos(estrategiaId: string): Promise<{ acuerdos: Acuerdo[]; responsables: ResponsableAcuerdo[] }> {
+  const [filas, personas] = await Promise.all([
+    leerFilas(db().from("prioridad_acuerdos").select("*, personas(nombre)").eq("estrategia_id", estrategiaId).limit(500)),
+    leerFilas(db().from("personas").select("id, nombre").eq("activo", true).order("nombre").limit(2000)),
+  ]);
+  return {
+    acuerdos: ordenarAcuerdos((filas as FilaAcuerdo[]).map(aAcuerdo)),
+    responsables: personas.map((p) => ({ id: p.id, nombre: p.nombre })),
+  };
+}
+
+export async function exigirPrioridad(estrategiaId: string) {
+  if (!(await esPrioridad(estrategiaId))) throw new ErrorTablero(404, "Esa prioridad ya no está en el tablero Estrategia");
+}
+
+/** Registra un acuerdo «en curso». El responsable: Gerencia General o una persona ACTIVA del directorio. */
+export async function crearAcuerdo(estrategiaId: string, me: AppUser, d: Record<string, unknown>): Promise<string> {
+  const v = validarAcuerdo(d);
+  if (!v.ok) throw new ErrorTablero(400, v.error);
+  await exigirPrioridad(estrategiaId);
+  let persona: { id: string; nombre: string } | null = null;
+  if (v.datos.responsable !== RESPONSABLE_GG) {
+    persona = unwrap(await db().from("personas").select("id, nombre").eq("id", v.datos.responsable).eq("activo", true).maybeSingle());
+    if (!persona) throw new ErrorTablero(400, "Ese responsable ya no está en el directorio");
+  }
+  const f = unwrapOne(await db().from("prioridad_acuerdos").insert({
+    estrategia_id: estrategiaId, acuerdo: v.datos.acuerdo, fecha: v.datos.fecha,
+    responsable_persona_id: persona?.id ?? null, responsable_nombre: (persona?.nombre ?? GERENCIA_GENERAL).slice(0, 120),
+    creado_por: me.uid, creado_nombre: nombreDe(me),
+  }).select("id").single());
+  return f.id;
+}
+
+/** Marca el acuerdo cumplido o desestimado. Solo si sigue «en curso»: un cierre no se revierte ni se cambia. */
+export async function cerrarAcuerdo(id: string, estado: CierreAcuerdo, me: AppUser): Promise<void> {
+  const f = unwrap(await db().from("prioridad_acuerdos")
+    .update({ estado, cerrado_nombre: nombreDe(me), cerrado_at: new Date().toISOString() })
+    .eq("id", id).eq("estado", "en curso").select("id").maybeSingle());
+  if (f) return;
+  const existe = unwrap(await db().from("prioridad_acuerdos").select("id").eq("id", id).maybeSingle());
+  throw existe ? new ErrorTablero(409, "Ese acuerdo ya estaba cerrado") : new ErrorTablero(404, "El acuerdo ya no existe");
+}

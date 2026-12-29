@@ -23,6 +23,8 @@ export const TABLAS_GLOBALES = [
   "board_alcance", "on_hold", "clasificacion", "surveys", "survey_responses", "cku_surveys", "cku_survey_responses",
   "reuniones", "reunion_diaria", "reunion_items", "reunion_planes_atasco", "buenas_noticias_suplentes", "vpa_califs",
   "implementacion_metas_cliente", "implementacion_objetivos", "preprod_restore_dates", "weekly_snapshots",
+  // Acuerdos de Prioridades GG (2026-12-29, 20261229180000_prioridad_acuerdos.sql).
+  "prioridad_acuerdos",
 ] as const;
 
 export type TablaViva = (typeof TABLAS_DE_TABLERO)[number] | (typeof TABLAS_GLOBALES)[number];
@@ -112,6 +114,8 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   { patron: /^\/api\/prioridades$/, tablas: T("tableros", "tablero_grupos", "tablero_columnas", "elementos", "personas") },
   // Prioridades GG · «Riesgos principales y mitigación»: los riesgos abiertos de los proyectos ligados.
   { patron: /^\/api\/prioridades\/riesgos$/, tablas: T("riesgos", "personas", "tableros") },
+  // Prioridades GG · «Acuerdos» de una prioridad (y los responsables del formulario).
+  { patron: /^\/api\/prioridades\/acuerdos$/, tablas: T("prioridad_acuerdos", "personas") },
   { patron: /^\/api\/reuniones$/, tablas: T("reuniones") },
   { patron: /^\/api\/surveys(\/.*)?$/, tablas: T("surveys", "survey_responses") },
   { patron: /^\/api\/surveys-cku(\/.*)?$/, tablas: T("cku_surveys", "cku_survey_responses") },

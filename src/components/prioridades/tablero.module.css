@@ -77,9 +77,21 @@
 .acuerdo .resp { font-weight: 700; }
 .acuerdo .fecha { color: var(--suave); }
 .acuerdo .pie { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-.desestimado .linea { text-decoration: line-through; color: var(--nodata); }
+.tachado .linea { text-decoration: line-through; color: var(--nodata); }
 .est { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
 .estEncurso { background: #EEE8FB; color: #5B3FA8; }
+.estEnriesgo { background: #F5A800; color: #1F1F1F; }
+.estVencido { background: var(--critico); color: #fff; }
+.estCumplido { background: var(--verde); color: #fff; }
+.estDesestimado { background: #111; color: #fff; }
+.flags { display: flex; gap: 6px; margin-left: auto; }
+.flag { font: inherit; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 10px; cursor: pointer; background: #fff; border: 1.5px solid var(--borde); color: var(--suave); }
+.flag:hover:not(:disabled) { border-color: var(--oscuro); color: var(--oscuro); }
+.flag:disabled { opacity: .5; cursor: wait; }
+.filtro { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 6px; font-size: 13px; color: var(--suave); }
+.filtro label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 700; color: var(--oscuro); }
+.filtro input { accent-color: var(--verde); width: 16px; height: 16px; }
+.errorForm { color: var(--critico); font-size: 13px; font-weight: 700; margin: 6px 0 0; }
 .estEnriesgo { background: #F5A800; color: #1F1F1F; }
 .estDesestimado { background: #111; color: #fff; }
 .estCumplido { background: var(--verde); color: #fff; }

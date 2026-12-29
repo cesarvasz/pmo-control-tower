@@ -1728,6 +1728,66 @@ export type Database = {
           },
         ]
       }
+      prioridad_acuerdos: {
+        Row: {
+          acuerdo: string
+          cerrado_at: string | null
+          cerrado_nombre: string | null
+          creado_at: string
+          creado_nombre: string
+          creado_por: string | null
+          estado: string
+          estrategia_id: string
+          fecha: string
+          id: string
+          responsable_nombre: string
+          responsable_persona_id: string | null
+        }
+        Insert: {
+          acuerdo: string
+          cerrado_at?: string | null
+          cerrado_nombre?: string | null
+          creado_at?: string
+          creado_nombre?: string
+          creado_por?: string | null
+          estado?: string
+          estrategia_id: string
+          fecha: string
+          id?: string
+          responsable_nombre: string
+          responsable_persona_id?: string | null
+        }
+        Update: {
+          acuerdo?: string
+          cerrado_at?: string | null
+          cerrado_nombre?: string | null
+          creado_at?: string
+          creado_nombre?: string
+          creado_por?: string | null
+          estado?: string
+          estrategia_id?: string
+          fecha?: string
+          id?: string
+          responsable_nombre?: string
+          responsable_persona_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prioridad_acuerdos_estrategia_id_fkey"
+            columns: ["estrategia_id"]
+            isOneToOne: false
+            referencedRelation: "elementos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prioridad_acuerdos_responsable_persona_id_fkey"
+            columns: ["responsable_persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       riesgos: {
         Row: {
           creado_at: string
