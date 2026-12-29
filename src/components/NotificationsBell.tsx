@@ -8,6 +8,8 @@
 // 2026-12-29: 4.ª pestaña «Riesgos», solo cuando hay alguno: los riesgos con la mitigación vencida (pasó la fecha planificada y no
 // hay fecha real) de los que eres responsable o de los proyectos donde eres el PM (regla del PMIS; /api/tableros/riesgos/alertas).
 // Suman al número rojo.
+// 2026-12-29: pestaña «Acuerdos», solo cuando hay alguno: los acuerdos de Prioridades GG vencidos (en curso con la fecha ya pasada)
+// de los que eres el responsable (/api/prioridades/acuerdos/alertas). También suman al número rojo.
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,10 +19,11 @@ import { fmtDate } from "@/lib/business";
 import { buildTodoNotifications, type TodoNotification } from "@/lib/notifications";
 import { hoyLocal } from "@/features/tableros/dominio/formulas";
 import { EVENTO_RIESGOS_CAMBIARON, type AlertaRiesgo, type NivelCriticidad } from "@/features/tableros/dominio/riesgos";
+import { enlacePrioridad, EVENTO_ACUERDOS_CAMBIARON, type AlertaAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import { useCarga } from "@/features/tableros/ui/comun";
 
-type TabKey = "atras" | "hoy" | "adelante" | "riesgos";
-const TABS: { key: Exclude<TabKey, "riesgos">; label: string }[] = [
+type TabKey = "atras" | "hoy" | "adelante" | "riesgos" | "acuerdos";
+const TABS: { key: Exclude<TabKey, "riesgos" | "acuerdos">; label: string }[] = [
   { key: "atras", label: "Hace 3 días" },
   { key: "hoy", label: "Hoy" },
   { key: "adelante", label: "Próximos 3 días" },
@@ -57,6 +60,30 @@ function FilaRiesgo({ a, onClick }: { a: AlertaRiesgo; onClick: () => void }) {
         </span>
         <span className="text-[var(--text-muted)]">· {COMO[a.como.join(",")] ?? ""}</span>
       </div>
+    </Link>
+  );
+}
+
+/** Un acuerdo vencido: abre Prioridades GG en su prioridad. Si ya estás en /prioridades, la página no vuelve a leer la URL al
+ *  navegar dentro de ella: ahí se carga de nuevo. */
+function FilaAcuerdo({ a, onClick }: { a: AlertaAcuerdo; onClick: () => void }) {
+  const href = enlacePrioridad(a.prioridadId);
+  return (
+    <Link
+      href={href}
+      onClick={(e) => {
+        onClick();
+        if (window.location.pathname === "/prioridades") { e.preventDefault(); window.location.assign(href); }
+      }}
+      className="flex flex-col gap-1 border-b px-3.5 py-2.5 text-left transition-colors last:border-b-0 hover:bg-[var(--bg-hover)]"
+      style={{ borderColor: "var(--border)" }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-[0.6rem] font-bold uppercase tracking-wide" style={{ color: "var(--bad)" }}>⚠ Acuerdo vencido</span>
+        <span className="ml-auto text-[0.66rem] text-[var(--text-muted)]">Fecha: {fmtDate(fechaDe(a.fecha))}</span>
+      </div>
+      <div className="text-[0.82rem] font-medium leading-snug text-[var(--text-primary)]">{a.acuerdo}</div>
+      <div className="truncate text-[0.72rem] text-[var(--text-muted)]">Prioridades GG · {a.prioridad} · Eres el responsable</div>
     </Link>
   );
 }
@@ -128,9 +155,24 @@ export default function NotificationsBell() {
     return () => window.removeEventListener(EVENTO_RIESGOS_CAMBIARON, alCambiar);
   }, [me, recargarRiesgos]);
 
-  const badgeCount = buckets.hoy.length + alertas.length;
-  const tabActual: TabKey = tab === "riesgos" && !alertas.length ? "hoy" : tab;
-  const rows = tabActual === "riesgos" ? [] : buckets[tabActual];
+  // Acuerdos vencidos de Prioridades GG: igual que los riesgos (aparte, en vivo, y de nuevo al abrir o al guardar uno aquí).
+  const acuerdos = useCarga<{ alertas: AlertaAcuerdo[] }>(me ? `/api/prioridades/acuerdos/alertas?hoy=${hoy}` : "", { actividad: "silenciosa" });
+  const vencidos = acuerdos.data?.alertas ?? [];
+  const recargarAcuerdos = acuerdos.recargar;
+  useEffect(() => {
+    if (!me) return;
+    const alCambiar = () => { void recargarAcuerdos().catch(() => {}); };
+    window.addEventListener(EVENTO_ACUERDOS_CAMBIARON, alCambiar);
+    return () => window.removeEventListener(EVENTO_ACUERDOS_CAMBIARON, alCambiar);
+  }, [me, recargarAcuerdos]);
+
+  const badgeCount = buckets.hoy.length + alertas.length + vencidos.length;
+  const tabActual: TabKey = (tab === "riesgos" && !alertas.length) || (tab === "acuerdos" && !vencidos.length) ? "hoy" : tab;
+  const rows = tabActual === "riesgos" || tabActual === "acuerdos" ? [] : buckets[tabActual];
+  const titulo = ["Qué hay que hacer hoy",
+    alertas.length ? `${alertas.length} ${alertas.length === 1 ? "riesgo vencido" : "riesgos vencidos"}` : null,
+    vencidos.length ? `${vencidos.length} ${vencidos.length === 1 ? "acuerdo vencido" : "acuerdos vencidos"}` : null,
+  ].filter(Boolean).join(" · ");
 
   return (
     <div ref={wrapRef} className="relative">
@@ -138,10 +180,10 @@ export default function NotificationsBell() {
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          if (!open && me) void recargarRiesgos();
+          if (!open && me) { void recargarRiesgos(); void recargarAcuerdos(); }
           setOpen(!open);
         }}
-        title={alertas.length ? `Qué hay que hacer hoy · ${alertas.length} ${alertas.length === 1 ? "riesgo vencido" : "riesgos vencidos"}` : "Qué hay que hacer hoy"}
+        title={titulo}
         className="relative flex h-8 w-8 items-center justify-center rounded-lg border bg-[var(--bg-hover)] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
         style={{ borderColor: "var(--border)" }}
       >
@@ -191,10 +233,26 @@ export default function NotificationsBell() {
                 ⚠ Riesgos <span className="opacity-70">({alertas.length})</span>
               </button>
             )}
+            {vencidos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setTab("acuerdos")}
+                title="Acuerdos de Prioridades GG vencidos de los que eres el responsable"
+                className="flex-1 px-2 py-2.5 text-center text-[0.72rem] font-semibold transition-colors"
+                style={{
+                  color: tabActual === "acuerdos" ? "var(--bad)" : "var(--text-muted)",
+                  borderBottom: tabActual === "acuerdos" ? "2px solid var(--bad)" : "2px solid transparent",
+                }}
+              >
+                ⚠ Acuerdos <span className="opacity-70">({vencidos.length})</span>
+              </button>
+            )}
           </div>
           <div className="overflow-y-auto">
             {tabActual === "riesgos" ? (
               alertas.map((a) => <FilaRiesgo key={a.id} a={a} onClick={() => setOpen(false)} />)
+            ) : tabActual === "acuerdos" ? (
+              vencidos.map((a) => <FilaAcuerdo key={a.id} a={a} onClick={() => setOpen(false)} />)
             ) : rows.length === 0 ? (
               <p className="px-3.5 py-6 text-center text-[0.8rem] text-[var(--text-muted)]">
                 Nada por aquí.

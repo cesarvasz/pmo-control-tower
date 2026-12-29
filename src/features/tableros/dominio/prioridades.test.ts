@@ -112,6 +112,13 @@ describe("armarPrioridades", () => {
     expect(armarPrioridades(e, null, 2026)).toEqual({ anio: null, anios: [], prioridades: [] });
   });
 
+  it("con una prioridad pedida (enlace de la campanita) y sin año: el año de esa prioridad", () => {
+    expect(armarPrioridades(entrada(), null, 2026, VIEJA).anio).toBe(2026);
+    expect(armarPrioridades(entrada(), null, 2026, ADUANA).anio).toBe(2027);
+    expect(armarPrioridades(entrada(), null, 2026, "no-existe").anio).toBe(2027); // el año por defecto
+    expect(armarPrioridades(entrada(), 2027, 2026, VIEJA).anio).toBe(2027); // el año elegido manda
+  });
+
   it("sin tableros de Iniciativas ni PML solo trae lo del tablero Estrategia", () => {
     const e = { ...entrada(), iniciativas: null, pml: null };
     const road = armarPrioridades(e, 2027, 2026).prioridades[1];

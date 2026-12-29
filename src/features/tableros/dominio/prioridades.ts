@@ -124,11 +124,13 @@ export function anioPorDefecto(anios: number[], anioActual: number): number | nu
 
 // ── Armado ──────────────────────────────────────────────────────────────
 
-/** Las prioridades de `anio` (o del año por defecto) con lo que cada una tiene ligado. */
-export function armarPrioridades(e: EntradaPrioridades, anio: number | null, anioActual: number): PrioridadesAnio {
+/** Las prioridades de `anio` (o del año por defecto) con lo que cada una tiene ligado. Sin `anio` pero con `prioridadId` (un
+ *  enlace a una prioridad, p. ej. desde la campanita), el año de esa prioridad. */
+export function armarPrioridades(e: EntradaPrioridades, anio: number | null, anioActual: number, prioridadId: string | null = null): PrioridadesAnio {
   const todas = todasLasPrioridades(e);
   const anios = [...new Set(todas.map((p) => p.anio))].sort((a, b) => b - a);
-  const elegido = anio !== null && anios.includes(anio) ? anio : anioPorDefecto(anios, anioActual);
+  const pedida = anio === null && prioridadId ? todas.find((p) => p.id === prioridadId)?.anio ?? null : null;
+  const elegido = anio !== null && anios.includes(anio) ? anio : pedida ?? anioPorDefecto(anios, anioActual);
   if (elegido === null) return { anio: null, anios, prioridades: [] };
   return { anio: elegido, anios, prioridades: todas.filter((p) => p.anio === elegido) };
 }

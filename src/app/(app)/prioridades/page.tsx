@@ -23,7 +23,7 @@ import {
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { conActividad } from "@/lib/actividad";
 import { enviar, useCarga } from "@/features/tableros/ui/comun";
-import type { AcuerdosPrioridad, CierreAcuerdo, DatosAcuerdo } from "@/features/tableros/dominio/acuerdos";
+import { EVENTO_ACUERDOS_CAMBIARON, type AcuerdosPrioridad, type CierreAcuerdo, type DatosAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import type { Prioridad, PrioridadesAnio } from "@/features/tableros/dominio/prioridades";
 import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import { hoyLocal } from "@/features/tableros/dominio/formulas";
@@ -43,10 +43,16 @@ export default function PrioridadesPage() {
   return <Prioridades data={data} />;
 }
 
+/** ?prioridad=<id>: el enlace de la campanita (un acuerdo vencido) abre esa prioridad, en su año. Se lee una vez al abrir (sin
+ *  useSearchParams, que obligaría a envolver la página en Suspense). Esta parte solo se monta en el navegador. */
+const prioridadDeUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("prioridad"));
+
 function Prioridades({ data }: { data: DashboardData }) {
+  const [desdeUrl] = useState(prioridadDeUrl);
   const [anio, setAnio] = useState<number | null>(null);
-  const { data: api, error } = useCarga<PrioridadesAnio>(`/api/prioridades${anio ? `?anio=${anio}` : ""}`);
-  const [elegida, setElegida] = useState<string | null>(null);
+  const consulta = anio ? `?anio=${anio}` : desdeUrl ? `?prioridad=${encodeURIComponent(desdeUrl)}` : "";
+  const { data: api, error } = useCarga<PrioridadesAnio>(`/api/prioridades${consulta}`);
+  const [elegida, setElegida] = useState<string | null>(desdeUrl);
   const [hoy] = useState(today);
 
   // Salud y fase de cada Proyecto/PML: lo mismo que el Control Tower.
@@ -87,13 +93,16 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
   const riesgos = !urlRiesgos ? [] : cargaRiesgos.data?.riesgos ?? (cargaRiesgos.error ? [] : null);
   const [hoyIso] = useState(hoyLocal);
   const cargaAcuerdos = useCarga<AcuerdosPrioridad>(`/api/prioridades/acuerdos?prioridad=${encodeURIComponent(p.id)}`);
-  // Guardar y volver a leer cuentan como UN guardado en el aviso de actividad.
+  // Guardar y volver a leer cuentan como UN guardado en el aviso de actividad. La campanita de esta ventana se entera por el
+  // evento (los avisos en vivo no recargan la pestaña que hizo el cambio).
   const agregarAcuerdo = (d: DatosAcuerdo) => conActividad("guardado", async () => {
     await enviar("/api/prioridades/acuerdos", "POST", { prioridadId: p.id, ...d }, { actividad: "silenciosa" });
+    window.dispatchEvent(new Event(EVENTO_ACUERDOS_CAMBIARON));
     await cargaAcuerdos.recargar();
   });
   const cerrarAcuerdo = (id: string, estado: CierreAcuerdo) => conActividad("guardado", async () => {
     await enviar("/api/prioridades/acuerdos", "PATCH", { id, estado }, { actividad: "silenciosa" });
+    window.dispatchEvent(new Event(EVENTO_ACUERDOS_CAMBIARON));
     await cargaAcuerdos.recargar();
   });
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados.elementos);

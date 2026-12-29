@@ -7,7 +7,7 @@ import type { AppUser } from "@/lib/permissions";
 import type { Tables } from "@/types/supabase";
 import {
   GERENCIA_GENERAL, ordenarAcuerdos, RESPONSABLE_GG, validarAcuerdo, type Acuerdo, type CierreAcuerdo, type EstadoGuardado,
-  type ResponsableAcuerdo,
+  type AlertaAcuerdo, type ResponsableAcuerdo,
 } from "../dominio/acuerdos";
 import { ErrorTablero } from "./errores";
 import { esPrioridad } from "./prioridades";
@@ -57,6 +57,17 @@ export async function crearAcuerdo(estrategiaId: string, me: AppUser, d: Record<
     creado_por: me.uid, creado_nombre: nombreDe(me),
   }).select("id").single());
   return f.id;
+}
+
+/** La campanita: los acuerdos «en curso» con la fecha ya pasada (`hoy` en AAAA-MM-DD) de los que la persona es responsable, de
+ *  prioridades vigentes, el más viejo primero. Sin persona en el directorio, nada. */
+export async function alertasAcuerdos(personaId: string | null, hoy: string): Promise<AlertaAcuerdo[]> {
+  if (!personaId) return [];
+  const filas = unwrap(await db().from("prioridad_acuerdos")
+    .select("id, acuerdo, fecha, estrategia_id, elementos!inner(nombre, archivado_at)")
+    .eq("responsable_persona_id", personaId).eq("estado", "en curso").lt("fecha", hoy).is("elementos.archivado_at", null)
+    .order("fecha").limit(200)) ?? [];
+  return filas.map((f) => ({ id: f.id, prioridadId: f.estrategia_id, prioridad: f.elementos.nombre, acuerdo: f.acuerdo, fecha: f.fecha }));
 }
 
 /** Marca el acuerdo cumplido o desestimado. Solo si sigue «en curso»: un cierre no se revierte ni se cambia. */

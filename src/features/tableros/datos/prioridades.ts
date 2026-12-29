@@ -40,9 +40,9 @@ async function leerEntrada(): Promise<EntradaPrioridades | null> {
   };
 }
 
-export async function leerPrioridades(anio: number | null): Promise<PrioridadesAnio> {
+export async function leerPrioridades(anio: number | null, prioridadId: string | null = null): Promise<PrioridadesAnio> {
   const e = await leerEntrada();
-  return e ? armarPrioridades(e, anio, anioGuatemala()) : { anio: null, anios: [], prioridades: [] };
+  return e ? armarPrioridades(e, anio, anioGuatemala(), prioridadId) : { anio: null, anios: [], prioridades: [] };
 }
 
 /** La «Prioridad GG» de un tablero de proyecto: a cuáles llega por su iniciativa, la puesta a mano y las opciones para elegir.

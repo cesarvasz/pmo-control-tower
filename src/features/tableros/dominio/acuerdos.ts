@@ -3,6 +3,7 @@
 //  · Se registra con el acuerdo, su responsable (una persona del directorio o «Gerencia General») y su fecha.
 //  · Estado automático con la fecha: «en curso»; «en riesgo» si faltan 2 días o menos; «vencido» si ya pasó.
 //  · Manual: «cumplido» o «desestimado». Detienen el cálculo y ya no se revierten.
+//  · Vencido → aviso en la campanita a su responsable (2026-12-29). Gerencia General no es una persona: sus acuerdos no avisan.
 // La tabla, en supabase/migrations/20261229180000_prioridad_acuerdos.sql; leer y guardar, en datos/acuerdos.ts.
 
 import { esUuid, textoLargo } from "./minutas";
@@ -92,5 +93,23 @@ export function validarAcuerdo(d: Record<string, unknown>): { ok: true; datos: D
   if (!fecha) return { ok: false, error: "Pon la fecha del acuerdo." };
   return { ok: true, datos: { acuerdo, responsable, fecha } };
 }
+
+/** Un acuerdo vencido de la persona, para la campanita (GET /api/prioridades/acuerdos/alertas). */
+export interface AlertaAcuerdo {
+  id: string;
+  /** La prioridad (elemento del tablero Estrategia) y su nombre, para abrirla en /prioridades. */
+  prioridadId: string;
+  prioridad: string;
+  acuerdo: string;
+  /** AAAA-MM-DD */
+  fecha: string;
+}
+
+/** Lo avisa la pantalla que guardó un acuerdo, para que la campanita de la MISMA ventana se actualice (los avisos en vivo de la
+ *  base no recargan la pestaña que hizo el cambio). */
+export const EVENTO_ACUERDOS_CAMBIARON = "pmo:acuerdos-cambiaron";
+
+/** /prioridades abierta en una prioridad (la pestaña y su año). */
+export const enlacePrioridad = (prioridadId: string) => `/prioridades?prioridad=${encodeURIComponent(prioridadId)}`;
 
 export const esCierreAcuerdo = (v: unknown): v is CierreAcuerdo => (CIERRES_ACUERDO as readonly unknown[]).includes(v);

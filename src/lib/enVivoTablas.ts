@@ -116,6 +116,8 @@ const RUTAS: { patron: RegExp; tablas: ReadonlySet<TablaViva>; porTablero?: bool
   { patron: /^\/api\/prioridades\/riesgos$/, tablas: T("riesgos", "personas", "tableros") },
   // Prioridades GG · «Acuerdos» de una prioridad (y los responsables del formulario).
   { patron: /^\/api\/prioridades\/acuerdos$/, tablas: T("prioridad_acuerdos", "personas") },
+  // Campanita: los acuerdos vencidos de los que el usuario es responsable.
+  { patron: /^\/api\/prioridades\/acuerdos\/alertas$/i, tablas: T("prioridad_acuerdos", "elementos") },
   { patron: /^\/api\/reuniones$/, tablas: T("reuniones") },
   { patron: /^\/api\/surveys(\/.*)?$/, tablas: T("surveys", "survey_responses") },
   { patron: /^\/api\/surveys-cku(\/.*)?$/, tablas: T("cku_surveys", "cku_survey_responses") },
