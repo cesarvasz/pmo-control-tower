@@ -23,7 +23,7 @@ export async function revisionDeProyecto(tableroId: string): Promise<{ proyecto:
   const { allBoardsMeta, projRaw, iniItems, hrItems } = contexto;
   // Lo que ven las métricas: los items del proyecto procesados y el proyecto enlazado con su iniciativa (PM, CKU, Estrategia, Sponsor…).
   const items = projRaw ? projProcess(projRaw.name, projRaw.id, projRaw.items_page.items) : [];
-  const board = projEnrichBoards(allBoardsMeta, items, buildIniLookup(iniItems, hrItems)).find((b) => b.id === proyecto.id) ?? null;
+  const board = projEnrichBoards(allBoardsMeta, items, buildIniLookup(iniItems, hrItems), clases).find((b) => b.id === proyecto.id) ?? null;
 
   const revision = revisarProyecto({
     clase: clases[proyecto.id]?.clase ?? null, board, items, grupos: t.grupos.map((g) => g.titulo),
