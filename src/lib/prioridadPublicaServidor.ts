@@ -1,7 +1,8 @@
 // SOLO SERVIDOR. Datos de la vista PÚBLICA de una prioridad (/prioridad/<nombre>, 2026-12-29, decisión del usuario: otra plataforma
 // la enlaza por el nombre y se abre sin sesión). Son los MISMOS cálculos que /prioridades (lib/prioridades.ts y el cronograma del
 // Status Card), hechos aquí con el dashboard que arma el servidor, para que el navegador reciba solo esa prioridad (unos KB) en
-// vez del portafolio completo (~4 MB). Se ven TODAS las prioridades (no hay usuario): el enlace es la llave. Solo lee.
+// vez del portafolio completo (~4 MB). Se ven TODAS las prioridades (no hay usuario): el enlace es la llave. Aquí solo se lee; los
+// acuerdos se registran y cierran por /api/prioridad-publica/acuerdos.
 //
 // El dashboard se arma como /api/dashboard (la copia del Single Fetch + lo guardado en Supabase + On Hold fuera), sin sincronizar
 // bases (eso lo sigue haciendo /api/dashboard cuando alguien abre la app) y sin lo que esta vista no usa (NPS, atribuciones,
@@ -48,7 +49,7 @@ const prioridadesDe = (anio: number | null) =>
 
 /** Lo que pinta la vista, con las mismas cuentas que VistaPrioridad de /prioridades. */
 async function armarVista(p: Prioridad): Promise<VistaPublica> {
-  const [data, riesgos, { acuerdos }] = await Promise.all([dashboard(), riesgosDeProyectos(p.proyectos), listarAcuerdos(p.id)]);
+  const [data, riesgos] = await Promise.all([dashboard(), riesgosDeProyectos(p.proyectos)]);
   const ahora = ahoraGuatemalaLocal();
   const hoy = new Date(ahora);
   hoy.setHours(0, 0, 0, 0);
@@ -82,7 +83,6 @@ async function armarVista(p: Prioridad): Promise<VistaPublica> {
     metas: metasKpiDe(p.corto, p.anio),
     hitos: hitosPrioridad(ligados, data.proj, hoy),
     riesgos,
-    acuerdos,
     hoyIso: isoLocal(hoy),
     cpm,
     generadoAt: new Date().toISOString(),
@@ -111,5 +111,10 @@ export async function vistaPublicaDePrioridad(texto: string, anio: number | null
     };
   }
   const p = busqueda.prioridad;
-  return { tipo: "ok", vista: await conCache({ clave: `prioridad-publica:vista:${p.id}`, ...COPIA, traer: () => armarVista(p) }) };
+  // Los acuerdos se editan desde la vista: siempre de la base (una consulta), nunca de la copia de la vista.
+  const [vista, acuerdos] = await Promise.all([
+    conCache({ clave: `prioridad-publica:vista:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
+    listarAcuerdos(p.id),
+  ]);
+  return { tipo: "ok", vista, acuerdos };
 }

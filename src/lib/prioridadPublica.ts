@@ -1,11 +1,12 @@
 // Vista PÚBLICA de una prioridad de Gerencia General (/prioridad/<nombre>, 2026-12-29, decisión del usuario): otra plataforma
-// enlaza cada prioridad por su NOMBRE y la vista se abre SIN sesión (cualquiera con el enlace la ve, solo lectura). Aquí va lo
+// enlaza cada prioridad por su NOMBRE y la vista se abre SIN sesión (cualquiera con el enlace la ve; solo los acuerdos se editan,
+// también sin sesión, ver /api/prioridad-publica/acuerdos). Aquí va lo
 // puro: buscar la prioridad por el texto del enlace, la forma de los datos que viajan al navegador y el paso de las fechas que
 // se calculan en el servidor (UTC en Vercel) a la hora de Guatemala. El armado vive en prioridadPublicaServidor.ts.
 
 import type { AvanceVsPlan, HitoPrioridad, MetasKpi } from "@/lib/prioridades";
 import type { StatusPhase } from "@/lib/statusReportData";
-import type { Acuerdo } from "@/features/tableros/dominio/acuerdos";
+import type { Acuerdo, ResponsableAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 
 // ── Búsqueda por nombre ─────────────────────────────────────────────────
@@ -107,7 +108,8 @@ export function fechasAGuatemala<T>(valor: T): T {
 /** El CPM de un proyecto ligado: sus fases y entregables (las filas de nivel 0 y 1 del Status Card). */
 export interface CpmPublico { id: string; codigo: string; nombre: string; phases: StatusPhase[]; hoy: string }
 
-/** Todo lo que pinta la vista pública, ya calculado (los mismos números que /prioridades). Las fechas ya van en hora de Guatemala. */
+/** Lo que pinta la vista pública, ya calculado (los mismos números que /prioridades). Las fechas ya van en hora de Guatemala. Los
+ *  acuerdos van aparte (AcuerdosPublicos): se editan desde la vista y se leen siempre al día, sin la copia de 1 min. */
 export interface VistaPublica {
   prioridad: { id: string; nombre: string; corto: string; anio: number };
   sponsor: string[];
@@ -119,7 +121,6 @@ export interface VistaPublica {
   metas: MetasKpi | null;
   hitos: HitoPrioridad[];
   riesgos: RiesgoPrioridad[];
-  acuerdos: Acuerdo[];
   /** Hoy en Guatemala (AAAA-MM-DD): marca los vencidos y el trimestre de la meta. */
   hoyIso: string;
   cpm: CpmPublico[];
@@ -127,9 +128,12 @@ export interface VistaPublica {
   generadoAt: string;
 }
 
+/** Los acuerdos de la prioridad (al día) y las personas que se pueden elegir de responsable al registrar uno. */
+export interface AcuerdosPublicos { acuerdos: Acuerdo[]; responsables: ResponsableAcuerdo[] }
+
 /** Una prioridad para listarla como opción cuando el enlace no encuentra una sola. */
 export interface OpcionPrioridad { nombre: string; corto: string; slug: string }
 
 export type ResultadoVistaPublica =
-  | { tipo: "ok"; vista: VistaPublica }
+  | { tipo: "ok"; vista: VistaPublica; acuerdos: AcuerdosPublicos }
   | { tipo: "no-encontrada"; texto: string; motivo: "vacia" | "no-existe" | "varias"; anio: number | null; opciones: OpcionPrioridad[] };

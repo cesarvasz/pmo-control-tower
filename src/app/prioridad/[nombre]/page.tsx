@@ -1,5 +1,6 @@
 // /prioridad/<nombre> — Vista PÚBLICA de una prioridad de Gerencia General (2026-12-29, decisión del usuario): otra plataforma
-// enlaza cada prioridad por su nombre y se abre SIN sesión, solo lectura. El nombre puede ser el corto o el completo, como venga
+// enlaza cada prioridad por su nombre y se abre SIN sesión; solo los acuerdos se editan (registrar y cerrar, quedan como «Vista
+// pública», ver /api/prioridad-publica/acuerdos). El nombre puede ser el corto o el completo, como venga
 // escrito («Aduana», «air-sea», «Air & Sea», «Cuentas» → «Cuentas regionales»; reglas en lib/prioridadPublica.ts). ?anio=2027
 // fija el año; sin él, el año en curso. Los datos los arma el servidor (lib/prioridadPublicaServidor.ts): los mismos números que
 // /prioridades. Cualquiera con el enlace la ve: no se indexa en buscadores.
@@ -43,7 +44,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 
 export default async function Page(props: Props) {
   const r = await leer(props);
-  if (r.tipo === "ok") return <VistaPublicaPrioridad vista={r.vista} />;
+  if (r.tipo === "ok") return <VistaPublicaPrioridad vista={r.vista} acuerdos={r.acuerdos} />;
   return <NoEncontrada r={r} />;
 }
 

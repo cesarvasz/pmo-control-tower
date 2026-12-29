@@ -3,7 +3,6 @@
 // supabase/migrations/20261229180000_prioridad_acuerdos.sql. La pantalla se entera de los cambios de otros por los avisos en vivo.
 
 import { getSupabaseAdmin, leerFilas, unwrap, unwrapOne } from "@/lib/supabase-admin";
-import type { AppUser } from "@/lib/permissions";
 import type { Tables } from "@/types/supabase";
 import {
   GERENCIA_GENERAL, ordenarAcuerdos, RESPONSABLE_GG, validarAcuerdo, type Acuerdo, type CierreAcuerdo, type EstadoGuardado,
@@ -13,7 +12,29 @@ import { ErrorTablero } from "./errores";
 import { esPrioridad } from "./prioridades";
 
 const db = () => getSupabaseAdmin();
-const nombreDe = (me: Pick<AppUser, "displayName" | "email">) => (me.displayName || me.email || "").slice(0, 120);
+
+/** Quién registra o cierra un acuerdo: un usuario de la app (AppUser cabe tal cual) o la vista pública (sin usuario: uid null). */
+export interface AutorAcuerdo { uid: string | null; displayName?: string | null; email?: string | null }
+
+/** La vista pública de la prioridad (/prioridad/<nombre>, 2026-12-29, decisión del usuario): ahí se registran y cierran acuerdos sin
+ *  sesión, así que no se sabe quién fue; queda «Vista pública» en «Registrado por» / «marcado … por». */
+export const AUTOR_VISTA_PUBLICA: AutorAcuerdo = { uid: null, displayName: "Vista pública" };
+
+const nombreDe = (me: AutorAcuerdo) => (me.displayName || me.email || "").slice(0, 120);
+
+/** Tope de acuerdos que la vista pública registra por prioridad en una hora. En una reunión no se acercan; frena a quien quiera
+ *  llenar la prioridad de basura desde el enlace público. */
+export const TOPE_PUBLICOS_POR_HORA = 20;
+
+/** 429 si la vista pública ya registró el tope de acuerdos de esa prioridad en la última hora. */
+export async function exigirCupoPublico(estrategiaId: string): Promise<void> {
+  const { count, error } = await db().from("prioridad_acuerdos").select("id", { count: "exact", head: true })
+    .eq("estrategia_id", estrategiaId).is("creado_por", null).gte("creado_at", new Date(Date.now() - 60 * 60_000).toISOString());
+  if (error) throw new Error(error.message);
+  if ((count ?? 0) >= TOPE_PUBLICOS_POR_HORA) {
+    throw new ErrorTablero(429, "Se registraron muchos acuerdos en esta prioridad en la última hora. Intenta más tarde o pídele a la PMO que lo registre.");
+  }
+}
 
 type FilaAcuerdo = Tables<"prioridad_acuerdos"> & { personas: { nombre: string } | null };
 
@@ -42,7 +63,7 @@ export async function exigirPrioridad(estrategiaId: string) {
 }
 
 /** Registra un acuerdo «en curso». El responsable: Gerencia General o una persona ACTIVA del directorio. */
-export async function crearAcuerdo(estrategiaId: string, me: AppUser, d: Record<string, unknown>): Promise<string> {
+export async function crearAcuerdo(estrategiaId: string, me: AutorAcuerdo, d: Record<string, unknown>): Promise<string> {
   const v = validarAcuerdo(d);
   if (!v.ok) throw new ErrorTablero(400, v.error);
   await exigirPrioridad(estrategiaId);
@@ -76,7 +97,7 @@ export async function prioridadDelAcuerdo(id: string): Promise<string | null> {
 }
 
 /** Marca el acuerdo cumplido o desestimado. Solo si sigue «en curso»: un cierre no se revierte ni se cambia. */
-export async function cerrarAcuerdo(id: string, estado: CierreAcuerdo, me: AppUser): Promise<void> {
+export async function cerrarAcuerdo(id: string, estado: CierreAcuerdo, me: AutorAcuerdo): Promise<void> {
   const f = unwrap(await db().from("prioridad_acuerdos")
     .update({ estado, cerrado_nombre: nombreDe(me), cerrado_at: new Date().toISOString() })
     .eq("id", id).eq("estado", "en curso").select("id").maybeSingle());

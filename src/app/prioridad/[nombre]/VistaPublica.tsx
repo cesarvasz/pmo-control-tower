@@ -1,21 +1,37 @@
 "use client";
 
 // Vista pública de una prioridad (/prioridad/<nombre>): el MISMO tablero de /prioridades (components/prioridades/Tablero.tsx) con
-// los datos que ya armó el servidor (lib/prioridadPublicaServidor.ts), solo esa prioridad y solo lectura. Se mantiene al día sola
+// los datos que ya armó el servidor (lib/prioridadPublicaServidor.ts), solo esa prioridad. Todo es de lectura salvo los acuerdos:
+// se registran y cierran sin sesión (/api/prioridad-publica/acuerdos, quedan como «Vista pública»). Se mantiene al día sola
 // (vuelve a pedir la página al servidor) y «← Volver» regresa a la plataforma que la abrió.
 
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import CpmGantt from "@/components/prioridades/CpmGantt";
 import { Acuerdos, ChipsProyectos, Marco, SinCronograma, trimestreDeMeta, VistaTablero } from "@/components/prioridades/Tablero";
-import { horaGuatemala, type CpmPublico, type VistaPublica } from "@/lib/prioridadPublica";
+import { horaGuatemala, type AcuerdosPublicos, type CpmPublico, type VistaPublica } from "@/lib/prioridadPublica";
+import type { Acuerdo, CierreAcuerdo, DatosAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import s from "./vistaPublica.module.css";
+
+const API_ACUERDOS = "/api/prioridad-publica/acuerdos";
+
+/** Guarda en la ruta pública (sin sesión: fetch directo, no authedFetch) y devuelve la lista al día de la prioridad. */
+async function guardarAcuerdo(metodo: "POST" | "PATCH", cuerpo: Record<string, unknown>): Promise<Acuerdo[]> {
+  let res: Response;
+  try {
+    res = await fetch(API_ACUERDOS, { method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+  } catch {
+    throw new Error("Sin conexión: no se guardó. Intenta de nuevo.");
+  }
+  const datos = (await res.json().catch(() => ({}))) as { acuerdos?: Acuerdo[]; error?: string };
+  if (!res.ok || !datos.acuerdos) throw new Error(datos.error || "No se pudo guardar. Intenta de nuevo.");
+  return datos.acuerdos;
+}
 
 /** Cada cuánto se vuelve a pedir con la pestaña a la vista, y cuánto tiene que haber pasado para pedirla al volver a ella. */
 const CADA_MS = 3 * 60_000;
 const AL_VOLVER_MS = 60_000;
 
-const nada = async () => {};
 const sinSuscripcion = () => () => {};
 
 /** AAAA-MM-DD → fecha local. */
@@ -24,8 +40,19 @@ const aFecha = (iso: string) => {
   return new Date(y, m - 1, d);
 };
 
-export default function VistaPublicaPrioridad({ vista }: { vista: VistaPublica }) {
+export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: { vista: VistaPublica; acuerdos: AcuerdosPublicos }) {
   const router = useRouter();
+
+  // Acuerdos: lo que devuelve cada guardado se pinta al momento; cuando la página se vuelve a pedir (Actualizar, cada 3 min) manda
+  // lo de la base. (Ajuste de estado al cambiar la prop, como recomienda React: sin efecto.)
+  const [base, setBase] = useState(delServidor.acuerdos);
+  const [acuerdos, setAcuerdos] = useState(delServidor.acuerdos);
+  if (delServidor.acuerdos !== base) {
+    setBase(delServidor.acuerdos);
+    setAcuerdos(delServidor.acuerdos);
+  }
+  const agregarAcuerdo = async (d: DatosAcuerdo) => setAcuerdos(await guardarAcuerdo("POST", { prioridadId: vista.prioridad.id, ...d }));
+  const cerrarAcuerdo = async (id: string, estado: CierreAcuerdo) => setAcuerdos(await guardarAcuerdo("PATCH", { id, estado }));
   const [actualizando, iniciar] = useTransition();
   const ultima = useRef(0);
   const actualizar = () => {
@@ -85,7 +112,10 @@ export default function VistaPublicaPrioridad({ vista }: { vista: VistaPublica }
           riesgos={vista.riesgos}
           hoyIso={vista.hoyIso}
           acuerdos={
-            <Acuerdos acuerdos={vista.acuerdos} error={null} responsables={[]} puedeEditar={false} hoyIso={vista.hoyIso} onAgregar={nada} onCerrar={nada} />
+            <Acuerdos
+              acuerdos={acuerdos} error={null} responsables={delServidor.responsables} puedeEditar hoyIso={vista.hoyIso}
+              onAgregar={agregarAcuerdo} onCerrar={cerrarAcuerdo}
+            />
           }
           cpm={<Cpm proyectos={vista.cpm} />}
         />
