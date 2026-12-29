@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  aInstanteGuatemala, ahoraGuatemalaLocal, buscarPrioridadPorNombre, compactoNombre, fechasAGuatemala, horaGuatemala, isoLocal,
-  slugPrioridad,
+  aInstanteGuatemala, ahoraGuatemalaLocal, anioDe, buscarPrioridadPorNombre, compactoNombre, datosNoEncontrada, datosPublicos,
+  evmPublico, fechasAGuatemala, horaGuatemala, isoLocal, slugPrioridad, textoDe, type VistaPublica,
 } from "./prioridadPublica";
+import type { Acuerdo } from "@/features/tableros/dominio/acuerdos";
 
 // Las prioridades 2027 del tablero Estrategia (nombre corto y nombre), tal como están en la base.
 const P = [
@@ -113,5 +114,89 @@ describe("fechas del servidor a Guatemala", () => {
     expect(r.c).toBeNull();
     expect(r.d[0].f.toISOString()).toBe("2027-01-25T15:15:00.000Z");
     expect(r.e.g.toISOString()).toBe("2027-02-01T06:00:00.000Z");
+  });
+});
+
+describe("el enlace", () => {
+  it("textoDe decodifica y aguanta un % suelto", () => {
+    expect(textoDe("Air%20%26%20Sea")).toBe("Air & Sea");
+    expect(textoDe("100%")).toBe("100%");
+  });
+  it("anioDe: solo cuatro dígitos", () => {
+    expect(anioDe("2027")).toBe(2027);
+    expect(anioDe("27")).toBeNull();
+    expect(anioDe(null)).toBeNull();
+    expect(anioDe(["2027"])).toBeNull();
+  });
+});
+
+describe("enlace de datos (JSON)", () => {
+  const ORIGEN = "https://pmo.example";
+  const vista = {
+    prioridad: { id: "p1", nombre: "Modelo operativo: Air & Sea", corto: "Air & Sea", anio: 2027 },
+    sponsor: ["Ana Sponsor"],
+    pms: ["Beto PM"],
+    pmDeLoLigado: false,
+    salud: 0.934,
+    ligados: [
+      { tipo: "proyecto", codigo: "PM-030", nombre: "Tarifario", pm: "Beto PM", clase: "A", evm: 0.996, fase: "Launch", completo: false },
+      { tipo: "pml", codigo: "PML-7", nombre: "Reporte", pm: "Beto PM", clase: "C", evm: null, fase: "Desarrollo", completo: false },
+    ],
+    avance: { real: 40, plan: 47, spi: 0.85106 },
+    resumen: null, metas: null, hitos: [], riesgos: [], hoyIso: "2027-01-25", cpm: [],
+    generadoAt: "2027-01-25T15:00:00.000Z",
+  } satisfies VistaPublica;
+  const acuerdo = (id: string, fecha: string, estado: Acuerdo["estado"] = "en curso"): Acuerdo => ({
+    id, acuerdo: `Acuerdo ${id}`, responsable: "Gerencia General", responsablePersonaId: null, fecha, estado,
+    creadoNombre: "Vista pública", creadoAt: "2027-01-20T15:00:00Z", cerradoNombre: estado === "en curso" ? null : "Ana", cerradoAt: null,
+  });
+  const acuerdos = [
+    acuerdo("a", "2027-01-20"), // ya pasó → vencido
+    acuerdo("b", "2027-01-27"), // faltan 2 días → en riesgo
+    acuerdo("c", "2027-02-15"), // en curso
+    acuerdo("d", "2027-01-10", "cumplido"),
+    acuerdo("e", "2027-01-11", "desestimado"),
+  ];
+  const d = datosPublicos(vista, acuerdos, "2027-01-25", ORIGEN);
+
+  it("EVM con los umbrales de la app (95 / 90) y el texto de la vista", () => {
+    expect(evmPublico(0.95)).toEqual({ porcentaje: 95, semaforo: "verde", estado: "En curso" });
+    expect(evmPublico(0.896)).toEqual({ porcentaje: 90, semaforo: "amarillo", estado: "En riesgo" }); // se mira el % que se ve
+    expect(evmPublico(0.5)).toEqual({ porcentaje: 50, semaforo: "rojo", estado: "Atrasado" });
+    expect(evmPublico(null)).toEqual({ porcentaje: null, semaforo: "sin-dato", estado: "Sin dato" });
+    expect(d.evm).toEqual({ porcentaje: 93, semaforo: "amarillo", estado: "En riesgo" });
+  });
+
+  it("cada Proyecto/PML con su EVM", () => {
+    expect(d.proyectos.map((p) => [p.codigo, p.evm.porcentaje, p.evm.semaforo])).toEqual([["PM-030", 100, "verde"], ["PML-7", null, "sin-dato"]]);
+  });
+
+  it("avance con el SPI a dos decimales y el semáforo del Status Card", () => {
+    expect(d.avance).toEqual({ real: 40, plan: 47, spi: 0.85, semaforo: "amarillo" });
+    expect(datosPublicos({ ...vista, avance: null }, [], "2027-01-25", ORIGEN).avance).toBeNull();
+  });
+
+  it("acuerdos con el estado del día y su resumen", () => {
+    expect(d.acuerdos.lista.map((a) => [a.id, a.estado])).toEqual([
+      ["a", "vencido"], ["b", "en riesgo"], ["c", "en curso"], ["d", "cumplido"], ["e", "desestimado"],
+    ]);
+    expect(d.acuerdos.resumen).toEqual({ total: 5, abiertos: 3, enRiesgo: 1, vencidos: 1, cumplidos: 1, desestimados: 1 });
+    expect(d.acuerdos.lista[0]).not.toHaveProperty("responsablePersonaId");
+  });
+
+  it("prioridad, enlaces y fechas", () => {
+    expect(d.prioridad).toEqual({ id: "p1", nombre: "Modelo operativo: Air & Sea", corto: "Air & Sea", anio: 2027, sponsor: ["Ana Sponsor"], pm: ["Beto PM"] });
+    expect(d.enlaces).toEqual({ vista: `${ORIGEN}/prioridad/air-sea`, datos: `${ORIGEN}/prioridad/air-sea/datos` });
+    expect([d.hoy, d.calculadoAt]).toEqual(["2027-01-25", "2027-01-25T15:00:00.000Z"]);
+  });
+
+  it("sin una sola prioridad: el motivo y las posibles con sus enlaces", () => {
+    const r = datosNoEncontrada({
+      tipo: "no-encontrada", texto: "Soporte", motivo: "varias", anio: 2027,
+      opciones: [{ nombre: "Soporte GT", corto: "Soporte GT", slug: "soporte-gt" }, { nombre: "Soporte HN", corto: "Soporte HN", slug: "soporte-hn" }],
+    }, ORIGEN);
+    expect(r.motivo).toBe("varias");
+    expect(r.error).toBe("«Soporte» coincide con varias prioridades");
+    expect(r.opciones[1]).toEqual({ nombre: "Soporte HN", corto: "Soporte HN", vista: `${ORIGEN}/prioridad/soporte-hn`, datos: `${ORIGEN}/prioridad/soporte-hn/datos` });
   });
 });

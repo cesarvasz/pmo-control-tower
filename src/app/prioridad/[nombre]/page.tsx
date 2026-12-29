@@ -8,23 +8,13 @@
 import type { Metadata } from "next";
 import { cache } from "react";
 import { vistaPublicaDePrioridad } from "@/lib/prioridadPublicaServidor";
-import type { ResultadoVistaPublica } from "@/lib/prioridadPublica";
+import { anioDe, textoDe, type ResultadoVistaPublica } from "@/lib/prioridadPublica";
 import VistaPublicaPrioridad from "./VistaPublica";
 import s from "./vistaPublica.module.css";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ nombre: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
-
-/** El texto del enlace, decodificado (Next puede entregarlo aún con %20, %26…). */
-function textoDe(crudo: string): string {
-  try { return decodeURIComponent(crudo); } catch { return crudo; }
-}
-
-/** ?anio=2027 (cuatro dígitos); cualquier otra cosa = el año por defecto. */
-function anioDe(valor: string | string[] | undefined): number | null {
-  return typeof valor === "string" && /^\d{4}$/.test(valor) ? Number(valor) : null;
-}
 
 /** Una sola búsqueda por petición, aunque la pidan el título de la pestaña y la página. */
 const resolver = cache((texto: string, anio: number | null) => vistaPublicaDePrioridad(texto, anio));

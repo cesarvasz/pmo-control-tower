@@ -78,6 +78,9 @@ async function armarVista(p: Prioridad): Promise<VistaPublica> {
     pms,
     pmDeLoLigado: deLoLigado,
     salud: saludPrioridad(ligados),
+    ligados: ligados.map((e) => ({
+      tipo: e.tipo, codigo: e.codigo, nombre: e.nombre, pm: e.pm, clase: e.clase, evm: e.healthIndex, fase: e.fase, completo: e.completo,
+    })),
     avance: avanceVsPlanPrioridad(ligados, data.proj),
     resumen: resumenSemana(completadasSemana(ligados, data.proj, hoy), avancePrioridad(ligados, data.proj, hoy)),
     metas: metasKpiDe(p.corto, p.anio),

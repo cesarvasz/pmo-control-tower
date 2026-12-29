@@ -6,8 +6,24 @@
 
 import type { AvanceVsPlan, HitoPrioridad, MetasKpi } from "@/lib/prioridades";
 import type { StatusPhase } from "@/lib/statusReportData";
-import type { Acuerdo, ResponsableAcuerdo } from "@/features/tableros/dominio/acuerdos";
+import type { Clase } from "@/lib/claseProyecto";
+import type { TipoPortafolio } from "@/lib/portafolio";
+import { healthStatusFromIndex } from "@/lib/health";
+import { spiTone } from "@/lib/reportTheme";
+import { estadoAcuerdo, type Acuerdo, type EstadoAcuerdo, type ResponsableAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
+
+// ── El enlace ───────────────────────────────────────────────────────────
+
+/** El texto del enlace, decodificado (Next puede entregarlo aún con %20, %26…). */
+export function textoDe(crudo: string): string {
+  try { return decodeURIComponent(crudo); } catch { return crudo; }
+}
+
+/** ?anio=2027 (cuatro dígitos); cualquier otra cosa = el año por defecto. */
+export function anioDe(valor: string | string[] | null | undefined): number | null {
+  return typeof valor === "string" && /^\d{4}$/.test(valor) ? Number(valor) : null;
+}
 
 // ── Búsqueda por nombre ─────────────────────────────────────────────────
 
@@ -108,6 +124,11 @@ export function fechasAGuatemala<T>(valor: T): T {
 /** El CPM de un proyecto ligado: sus fases y entregables (las filas de nivel 0 y 1 del Status Card). */
 export interface CpmPublico { id: string; codigo: string; nombre: string; phases: StatusPhase[]; hoy: string }
 
+/** Un Proyecto o PML ligado a la prioridad, con su nota EVM (0–1; null sin dato), la misma que entra en la salud de la prioridad. */
+export interface LigadoPublico {
+  tipo: TipoPortafolio; codigo: string; nombre: string; pm: string; clase: Clase; evm: number | null; fase: string; completo: boolean;
+}
+
 /** Lo que pinta la vista pública, ya calculado (los mismos números que /prioridades). Las fechas ya van en hora de Guatemala. Los
  *  acuerdos van aparte (AcuerdosPublicos): se editan desde la vista y se leen siempre al día, sin la copia de 1 min. */
 export interface VistaPublica {
@@ -116,6 +137,8 @@ export interface VistaPublica {
   pms: string[];
   pmDeLoLigado: boolean;
   salud: number | null;
+  /** Lo que da esa salud: cada Proyecto/PML ligado con su EVM (lo usa el enlace de datos). */
+  ligados: LigadoPublico[];
   avance: AvanceVsPlan | null;
   resumen: string | null;
   metas: MetasKpi | null;
@@ -137,3 +160,140 @@ export interface OpcionPrioridad { nombre: string; corto: string; slug: string }
 export type ResultadoVistaPublica =
   | { tipo: "ok"; vista: VistaPublica; acuerdos: AcuerdosPublicos }
   | { tipo: "no-encontrada"; texto: string; motivo: "vacia" | "no-existe" | "varias"; anio: number | null; opciones: OpcionPrioridad[] };
+
+// ── El enlace de datos (/prioridad/<nombre>/datos) ──────────────────────
+// Lo mismo que muestra la vista, en JSON, para que otra página lo lea y lo pinte a su manera (2026-12-29, pedido del usuario):
+// el EVM (de la prioridad y de cada Proyecto/PML), el Avance vs Plan y los acuerdos con su estado del día. Solo lectura.
+
+/** El color del semáforo, con los umbrales de la vista (EVM: 95 / 90 de toda la app; SPI: 0.9 / 0.8 del Status Card). */
+export type SemaforoPublico = "verde" | "amarillo" | "rojo" | "sin-dato";
+/** El texto que pone la vista en cada color del EVM. */
+const TEXTO_SEMAFORO: Record<SemaforoPublico, string> = { verde: "En curso", amarillo: "En riesgo", rojo: "Atrasado", "sin-dato": "Sin dato" };
+
+export interface EvmPublico {
+  /** % entero (el que se ve); null si no hay con qué calcularlo. */
+  porcentaje: number | null;
+  semaforo: SemaforoPublico;
+  /** «En curso», «En riesgo», «Atrasado» o «Sin dato», como en la vista. */
+  estado: string;
+}
+
+export interface AvancePublico {
+  /** Avance real y avance planificado a hoy, en % enteros (promedio de los proyectos ligados, como en el Status Card). */
+  real: number;
+  plan: number;
+  /** real ÷ plan con dos decimales; null si a la fecha no tocaba avanzar nada. */
+  spi: number | null;
+  semaforo: SemaforoPublico;
+}
+
+export interface ProyectoPublico {
+  tipo: "proyecto" | "pml";
+  codigo: string;
+  nombre: string;
+  pm: string;
+  clase: Clase;
+  /** Fase en la que va. */
+  fase: string;
+  completo: boolean;
+  evm: EvmPublico;
+}
+
+export interface AcuerdoPublico {
+  id: string;
+  acuerdo: string;
+  responsable: string;
+  /** Fecha de cumplimiento, AAAA-MM-DD. */
+  fecha: string;
+  /** El del día: «en curso», «en riesgo» (faltan 2 días o menos), «vencido», «cumplido» o «desestimado». */
+  estado: EstadoAcuerdo;
+  registradoPor: string;
+  registradoAt: string;
+  cerradoPor: string | null;
+  cerradoAt: string | null;
+}
+
+export interface DatosPublicos {
+  prioridad: { id: string; nombre: string; corto: string; anio: number; sponsor: string[]; pm: string[] };
+  enlaces: { vista: string; datos: string };
+  evm: EvmPublico;
+  avance: AvancePublico | null;
+  proyectos: ProyectoPublico[];
+  acuerdos: {
+    resumen: Record<"total" | "abiertos" | "enRiesgo" | "vencidos" | "cumplidos" | "desestimados", number>;
+    /** Los abiertos primero (los que vencen antes arriba), después los cerrados. */
+    lista: AcuerdoPublico[];
+  };
+  /** Hoy en Guatemala (AAAA-MM-DD): con él se calcula el estado de los acuerdos. */
+  hoy: string;
+  /** Cuándo se calcularon el EVM y el avance (ISO; se recalculan a lo más cada minuto). Los acuerdos se leen al momento. */
+  calculadoAt: string;
+}
+
+/** Cuando el enlace no nombra una sola prioridad. */
+export interface DatosNoEncontrada {
+  error: string;
+  motivo: "vacia" | "no-existe" | "varias";
+  opciones: { nombre: string; corto: string; vista: string; datos: string }[];
+}
+
+const SEMAFORO_SALUD = { "on-track": "verde", "in-risk": "amarillo", "off-track": "rojo" } as const;
+const SEMAFORO_SPI = { good: "verde", warn: "amarillo", crit: "rojo", neutral: "sin-dato" } as const;
+
+/** Una nota EVM (0–1) como la pinta la vista. */
+export function evmPublico(indice: number | null): EvmPublico {
+  const salud = healthStatusFromIndex(indice);
+  const semaforo: SemaforoPublico = salud ? SEMAFORO_SALUD[salud] : "sin-dato";
+  return { porcentaje: indice === null ? null : Math.round(indice * 100), semaforo, estado: TEXTO_SEMAFORO[semaforo] };
+}
+
+/** Los enlaces de una prioridad (vista y datos), con el mismo texto que usa la lista de opciones. */
+function enlacesDe(p: { nombre: string; corto: string }, origen: string): { vista: string; datos: string } {
+  const vista = `${origen}/prioridad/${slugPrioridad(p.corto || p.nombre)}`;
+  return { vista, datos: `${vista}/datos` };
+}
+
+/** El JSON del enlace de datos. `hoy` en AAAA-MM-DD (Guatemala); `origen` = https://… de la app. */
+export function datosPublicos(vista: VistaPublica, acuerdos: Acuerdo[], hoy: string, origen: string): DatosPublicos {
+  const p = vista.prioridad;
+  const lista: AcuerdoPublico[] = acuerdos.map((a) => ({
+    id: a.id, acuerdo: a.acuerdo, responsable: a.responsable, fecha: a.fecha, estado: estadoAcuerdo(a, hoy),
+    registradoPor: a.creadoNombre, registradoAt: a.creadoAt, cerradoPor: a.cerradoNombre, cerradoAt: a.cerradoAt,
+  }));
+  const cuantos = (e: EstadoAcuerdo) => lista.filter((a) => a.estado === e).length;
+  const av = vista.avance;
+  return {
+    prioridad: { id: p.id, nombre: p.nombre, corto: p.corto, anio: p.anio, sponsor: vista.sponsor, pm: vista.pms },
+    enlaces: enlacesDe(p, origen),
+    evm: evmPublico(vista.salud),
+    avance: av && {
+      real: av.real, plan: av.plan, spi: av.spi === null ? null : Math.round(av.spi * 100) / 100, semaforo: SEMAFORO_SPI[spiTone(av.spi)],
+    },
+    proyectos: vista.ligados.map((e) => ({
+      tipo: e.tipo, codigo: e.codigo, nombre: e.nombre, pm: e.pm, clase: e.clase, fase: e.fase, completo: e.completo, evm: evmPublico(e.evm),
+    })),
+    acuerdos: {
+      resumen: {
+        total: lista.length,
+        abiertos: lista.filter((a) => a.estado !== "cumplido" && a.estado !== "desestimado").length,
+        enRiesgo: cuantos("en riesgo"),
+        vencidos: cuantos("vencido"),
+        cumplidos: cuantos("cumplido"),
+        desestimados: cuantos("desestimado"),
+      },
+      lista,
+    },
+    hoy,
+    calculadoAt: vista.generadoAt,
+  };
+}
+
+/** El JSON del enlace de datos cuando no hay una sola prioridad con ese nombre: por qué, y las posibles con sus enlaces. */
+export function datosNoEncontrada(r: Extract<ResultadoVistaPublica, { tipo: "no-encontrada" }>, origen: string): DatosNoEncontrada {
+  return {
+    error: r.motivo === "varias" ? `«${r.texto}» coincide con varias prioridades`
+      : r.motivo === "vacia" ? "Falta el nombre de la prioridad" : `No existe la prioridad «${r.texto}»`,
+    motivo: r.motivo,
+    opciones: r.opciones.map((o) => ({ nombre: o.nombre, corto: o.corto, ...enlacesDe(o, origen) })),
+  };
+}
