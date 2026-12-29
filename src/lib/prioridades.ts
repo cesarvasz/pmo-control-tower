@@ -231,6 +231,8 @@ export function avanceDeMeta(m: MetaKpi): number {
 
 export interface MetasKpi {
   anual: MetaKpi | null;
+  /** Segunda meta anual (2026-12-29, Air & Sea): ocupa el lugar de la tarjeta «Meta de la semana», que entonces no se muestra. */
+  anual2?: MetaKpi | null;
   /** Por trimestre (1–4). */
   trimestres: Partial<Record<number, MetaKpi>>;
 }
@@ -238,7 +240,7 @@ export interface MetasKpi {
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 /** PROVISIONAL (2026-12-29, pedido del usuario): las metas se calcularán como KPIs cuando exista su fuente de datos. Mientras,
- *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Aduana y FI BackOffice 2027. */
+ *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Aduana, FI BackOffice y Air & Sea 2027. */
 export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> = {
   aduana: {
     2027: {
@@ -255,6 +257,17 @@ export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> =
       anual: { indicador: "% de reducción de horas extras", medida: "porcentaje", meta: null, metaTexto: "por definir", actual: 0 },
       trimestres: {
         1: { indicador: "Clientes utilizando FactFast", medida: "cantidad", unidad: "clientes", meta: 40, metaTexto: "40 clientes", actual: 0 },
+      },
+    },
+  },
+  // 2026-12-29 (usuario): DOS metas anuales (sin la de la semana): liberación naviera a tiempo (sin número todavía) y recompra en
+  // el 10 % de los Files; Q1 33 % de satisfacción del cliente. Todas con actual 0 %.
+  "air & sea": {
+    2027: {
+      anual: { indicador: "% de liberación naviera a tiempo", medida: "porcentaje", meta: null, metaTexto: "por definir", actual: 0 },
+      anual2: { indicador: "% de Files con recompra", medida: "porcentaje", meta: 0.1, metaTexto: "10 %", actual: 0 },
+      trimestres: {
+        1: { indicador: "% de satisfacción del cliente", medida: "porcentaje", meta: 0.33, metaTexto: "33 %", actual: 0 },
       },
     },
   },

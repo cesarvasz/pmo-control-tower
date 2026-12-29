@@ -159,11 +159,13 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
       </section>
 
       <section className={`${s.card} ${s.mt}`}>
-        <h2>Metas: año, trimestre y semana</h2>
+        <h2>{metas?.anual2 ? "Metas: año y trimestre" : "Metas: año, trimestre y semana"}</h2>
+        {/* Con una segunda meta anual (Air & Sea), esa ocupa el lugar de la de la semana. */}
         <div className={`${s.grid} ${s.g3}`}>
           <MetaCard nivel={`Meta anual ${anio}`} m={metas?.anual ?? null} />
+          {metas?.anual2 && <MetaCard nivel={`Meta anual ${anio}`} m={metas.anual2} />}
           <MetaCard nivel={`Meta Q${trimestre}`} m={metas?.trimestres[trimestre] ?? null} />
-          <MetaCard nivel="Meta de la semana" m={null} pendiente="Pendiente" />
+          {!metas?.anual2 && <MetaCard nivel="Meta de la semana" m={null} pendiente="Pendiente" />}
         </div>
       </section>
 

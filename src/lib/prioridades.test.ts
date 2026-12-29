@@ -217,6 +217,15 @@ describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
     expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
     expect(avanceDeMeta({ ...m!.trimestres[1]!, actual: 10 })).toBeCloseTo(0.25);
   });
+  it("Air & Sea 2027: dos metas anuales (liberación naviera sin meta, recompra 10 % de Files); Q1 33 % de satisfacción; actual 0", () => {
+    const m = metasKpiDe("Air & Sea", 2027);
+    expect(m?.anual).toMatchObject({ indicador: "% de liberación naviera a tiempo", medida: "porcentaje", meta: null, actual: 0 });
+    expect(m?.anual2).toEqual({ indicador: "% de Files con recompra", medida: "porcentaje", meta: 0.1, metaTexto: "10 %", actual: 0 });
+    expect(m?.trimestres[1]).toEqual({ indicador: "% de satisfacción del cliente", medida: "porcentaje", meta: 0.33, metaTexto: "33 %", actual: 0 });
+    expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
+    expect(avanceDeMeta({ ...m!.anual2!, actual: 0.05 })).toBeCloseTo(0.5);
+    expect(metasKpiDe("Aduana", 2027)?.anual2).toBeUndefined(); // las demás siguen con la tarjeta de la semana
+  });
   it("una cantidad sin meta: sin % de avance", () => {
     const sinMeta: MetaKpi = { indicador: "x", medida: "cantidad", unidad: "clientes", meta: null, metaTexto: "por definir", actual: 5 };
     expect(pctDeMeta(sinMeta)).toBeNull();
