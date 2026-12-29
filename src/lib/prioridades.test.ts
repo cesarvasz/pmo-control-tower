@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ElementoPortafolio } from "@/lib/portafolio";
+import type { BoardHealthData } from "@/lib/proj";
 import type { ProjItem, ProjSubitem } from "@/types";
 import {
   avanceDeMeta, avancePrioridad, avanceVsPlanPrioridad, completadasSemana, conteoHitos, elementosDePrioridad, hitosPrioridad, metasKpiDe,
-  pctDeMeta, pmsDePrioridad, resumenSemana, saludPrioridad, type MetaKpi,
+  pctDeMeta, pmsDePrioridad, resumenSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
 } from "./prioridades";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
@@ -32,6 +33,23 @@ describe("elementosDePrioridad", () => {
     const r = elementosDePrioridad({ proyectos: ["pm-011", "PM-099"], pml: ["r1", "r9"] }, ELEMENTOS);
     expect(r.elementos.map((e) => e.id)).toEqual(["b1", "r1"]);
     expect(r.faltantes).toEqual([{ tipo: "proyecto", id: "PM-099" }, { tipo: "pml", id: "r9" }]);
+  });
+});
+
+describe("sinAtrasosComoCien (solo Prioridades)", () => {
+  const base = { tipo: "proyecto", id: "b1", codigo: "PM-1", nombre: "", pm: "", clase: "A", uNeg: "", pais: "", healthIndex: null, salud: null, fase: "—", completo: false } as unknown as ElementoPortafolio;
+  const h = (o: Partial<BoardHealthData>): Map<string, BoardHealthData> =>
+    new Map([["b1", { ev: 0, pv: 0, ac: 0, scope: 100, spi: null, cpi: null, healthIndex: null, healthStatus: null, ...o }]]);
+  it("sin EVM y sin atrasos → 100 %", () => {
+    expect(sinAtrasosComoCien([base], h({}))[0].healthIndex).toBe(1);
+  });
+  it("con atraso (Scope 0) o SPI bajo, o con EVM propio → no se toca", () => {
+    expect(sinAtrasosComoCien([base], h({ scope: 0 }))[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([base], h({ spi: 0.5 }))[0].healthIndex).toBeNull();
+    expect(sinAtrasosComoCien([{ ...base, healthIndex: 0.8 }], h({}))[0].healthIndex).toBe(0.8);
+  });
+  it("sin dato de salud del board → no se toca", () => {
+    expect(sinAtrasosComoCien([base], new Map())[0].healthIndex).toBeNull();
   });
 });
 

@@ -14,7 +14,8 @@
 
 import { classifyDev } from "@/lib/devTimeline";
 import { sinLetraDeFase } from "@/lib/dashboard";
-import { weightedEvm } from "@/lib/health";
+import { healthStatusFromIndex, weightedEvm } from "@/lib/health";
+import type { BoardHealthData } from "@/lib/proj";
 import { buildProjectSummary, calcPlannedProgress, calcProgress } from "@/lib/projSummary";
 import { partesEvmPortafolio, type ElementoPortafolio, type TipoPortafolio } from "@/lib/portafolio";
 import type { ProjItem } from "@/types";
@@ -41,6 +42,18 @@ export function elementosDePrioridad(
       ...p.pml.filter((id) => !vistos.has(id)).map((id) => ({ tipo: "pml" as const, id })),
     ],
   };
+}
+
+/** Solo para Prioridades C807 (2026-12-29, pedido del usuario): un Proyecto sin EVM todavía (aún no vence ni se entrega nada, así que
+ *  no hay SPI/CPI) pero SIN nada atrasado (Scope 100 %, SPI no menor a 100 %) cuenta como 100 %, no como «Sin dato». En el resto de la
+ *  app el EVM sigue sin dato en ese caso. Los PML no se tocan. */
+export function sinAtrasosComoCien(elementos: ElementoPortafolio[], salud: Map<string, BoardHealthData>): ElementoPortafolio[] {
+  return elementos.map((e) => {
+    if (e.tipo !== "proyecto" || e.healthIndex !== null) return e;
+    const h = salud.get(e.id);
+    if (!h || h.scope !== 100 || (h.spi !== null && h.spi < 1)) return e;
+    return { ...e, healthIndex: 1, salud: healthStatusFromIndex(1) };
+  });
 }
 
 /** Nota de salud (0–1) de la prioridad: el EVM por Clase de sus elementos (proyectos completos incluidos, como en el

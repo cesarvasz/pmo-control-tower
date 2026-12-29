@@ -17,6 +17,7 @@ import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { today } from "@/lib/business";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio, type ElementoPortafolio } from "@/lib/portafolio";
+import { sinAtrasosComoCien } from "@/lib/prioridades";
 import {
   avancePrioridad, avanceVsPlanPrioridad, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad,
   resumenSemana, saludPrioridad,
@@ -59,7 +60,7 @@ function Prioridades({ data }: { data: DashboardData }) {
   // Salud y fase de cada Proyecto/PML: lo mismo que el Control Tower.
   const elementos = useMemo(() => {
     const { boardHealthMap } = buildBoardMaps(data.proj, data.projBoards, data.projItemBaselines);
-    return elementosPortafolio(data, boardHealthMap);
+    return sinAtrasosComoCien(elementosPortafolio(data, boardHealthMap), boardHealthMap);
   }, [data]);
 
   if (error) return <ErrorBox msg={error} />;
