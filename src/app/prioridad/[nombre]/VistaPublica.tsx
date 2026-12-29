@@ -11,6 +11,7 @@ import CpmGantt from "@/components/prioridades/CpmGantt";
 import { Acuerdos, ChipsProyectos, Marco, SinCronograma, trimestreDeMeta, VistaTablero } from "@/components/prioridades/Tablero";
 import { horaGuatemala, type AcuerdosPublicos, type CpmPublico, type VistaPublica } from "@/lib/prioridadPublica";
 import type { Acuerdo, CierreAcuerdo, DatosAcuerdo } from "@/features/tableros/dominio/acuerdos";
+import Esqueleto from "./Esqueleto";
 import s from "./vistaPublica.module.css";
 
 const API_ACUERDOS = "/api/prioridad-publica/acuerdos";
@@ -78,7 +79,14 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
     else window.close();
   };
 
+  // El tablero se dibuja SOLO en el navegador; el servidor manda el esqueleto. Así no hay HTML del servidor que React tenga que
+  // casar con el suyo, y nada que toque la página antes de que React termine de cargar la rompe: el ajuste de tablas para
+  // teléfono de toda la app (TablasMoviles), extensiones del navegador que marcan el formulario de acuerdos (correctores,
+  // gestores de contraseñas, traductores). Los datos ya vienen con la página: se dibuja al instante al cargar.
+  const enNavegador = useSyncExternalStore(sinSuscripcion, () => true, () => false);
+
   const { prioridad: p } = vista;
+  if (!enNavegador) return <Esqueleto titulo={p.nombre} anio={p.anio} />;
   return (
     <main className={s.pagina}>
       <div className={s.barra}>
