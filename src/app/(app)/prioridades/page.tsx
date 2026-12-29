@@ -5,15 +5,19 @@
 // Las prioridades son los objetivos del tablero Estrategia con ese «Año»; lo que tiene ligado cada una (proyectos, PML e
 // iniciativas) lo arma el servidor (features/tableros/dominio/prioridades.ts). Lo calculado sale de los mismos datos que el
 // Control Tower y el Status Card (lib/prioridades.ts), así que los números coinciden con esas pantallas. Lo que está en On Hold
-// no cuenta (`data` ya viene sin eso). Resumen, metas, riesgos y acuerdos todavía no tienen dónde guardarse: se muestran
-// vacíos en su lugar del diseño hasta los pasos 3 y 4.
+// no cuenta (`data` ya viene sin eso). El resumen de la semana (actividades cerradas y avance real) y las metas (año, trimestre y
+// semana: actividades planeadas a la fecha vs cerradas) se calculan; riesgos y acuerdos todavía no tienen dónde guardarse:
+// se muestran vacíos en su lugar del diseño hasta los pasos 3 y 4.
 
 import { useMemo, useState } from "react";
 import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { today } from "@/lib/business";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio, type ElementoPortafolio } from "@/lib/portafolio";
-import { elementosDePrioridad, hitosPrioridad, pmsDePrioridad, saludPrioridad } from "@/lib/prioridades";
+import {
+  avancePrioridad, completadasSemana, elementosDePrioridad, hitosPrioridad, metaAnual, metaSemana, metaTrimestre, pmsDePrioridad,
+  resumenSemana, saludPrioridad,
+} from "@/lib/prioridades";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { splitBoardName } from "@/lib/proj";
 import { useCarga } from "@/features/tableros/ui/comun";
@@ -80,15 +84,25 @@ function VistaPrioridad({ p, anio, data, elementos, enOnHold, hoy }: {
 }) {
   const ligados = elementosDePrioridad(p, elementos);
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados.elementos);
+  const hitos = hitosPrioridad(ligados.elementos, data.proj, hoy);
+  const resumen = resumenSemana(completadasSemana(ligados.elementos, data.proj, hoy), avancePrioridad(ligados.elementos, data.proj, hoy));
+  const trimestre = trimestreDeMeta(anio, hoy);
+  const metas = {
+    anual: metaAnual(ligados.elementos, data.proj, anio, hoy),
+    trimestre: metaTrimestre(ligados.elementos, data.proj, anio, trimestre, hoy),
+    semana: metaSemana(ligados.elementos, data.proj, hoy),
+  };
   return (
     <VistaTablero
       sponsor={p.sponsor}
       pms={pms}
       pmDeLoLigado={deLoLigado}
       salud={saludPrioridad(ligados.elementos)}
+      resumen={resumen}
+      metas={metas}
       anio={anio}
-      trimestre={trimestreDeMeta(anio, hoy)}
-      hitos={hitosPrioridad(ligados.elementos, data.proj, data.req, hoy)}
+      trimestre={trimestre}
+      hitos={hitos}
       cpm={<Cpm proyectos={ligados.elementos.filter((e) => e.tipo === "proyecto")} data={data} />}
       detalle={(
         <Detalle

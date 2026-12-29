@@ -9,7 +9,7 @@ import Link from "next/link";
 import { EnlaceStatusCard } from "@/components/StatusCardDesdeUrl";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import type { ElementoPortafolio, TipoPortafolio } from "@/lib/portafolio";
-import type { EstadoHito, HitoPrioridad } from "@/lib/prioridades";
+import type { EstadoHito, HitoPrioridad, MetaPeriodo } from "@/lib/prioridades";
 import type { IniciativaSinProyecto } from "@/features/tableros/dominio/prioridades";
 import s from "./tablero.module.css";
 
@@ -104,8 +104,10 @@ export const SinPrioridades = ({ anio }: { anio: number }) => (
 
 // ── Vista de una prioridad ──────────────────────────────────────────────
 
-export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, anio, trimestre, hitos, cpm, detalle }: {
-  sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null; anio: number; trimestre: number;
+export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, resumen, metas, anio, trimestre, hitos, cpm, detalle }: {
+  sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null; resumen: string | null;
+  metas: { anual: MetaPeriodo; trimestre: MetaPeriodo; semana: MetaPeriodo };
+  anio: number; trimestre: number;
   hitos: HitoPrioridad[]; cpm: ReactNode; detalle?: ReactNode;
 }) {
   return (
@@ -121,16 +123,18 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, anio, trimestr
           <div className={s.lbl}>Salud (EVM)</div>
           <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} /></div>
         </div>
-        <div className={s.card}>
+        <div className={s.card} title="Actividades (items y subitems) cerradas en los últimos 7 días y «Avance real» (el del Status Card) promedio de los proyectos ligados">
           <div className={s.lbl}>Resumen de la semana</div>
-          <div className={`${s.val} ${s.valTexto}`}><span className={s.vacio}>Sin resumen esta semana.</span></div>
+          <div className={`${s.val} ${s.valTexto}`}>{resumen ?? <span className={s.vacio}>Sin resumen esta semana.</span>}</div>
         </div>
       </section>
 
       <section className={`${s.card} ${s.mt}`}>
         <h2>Metas: año, trimestre y semana</h2>
         <div className={`${s.grid} ${s.g3}`}>
-          {[`Meta anual ${anio}`, `Meta Q${trimestre}`, "Meta de la semana"].map((nivel) => <MetaCard key={nivel} nivel={nivel} />)}
+          <MetaCard nivel={`Meta anual ${anio}`} m={metas.anual} periodo={`en ${anio}`} />
+          <MetaCard nivel={`Meta Q${trimestre}`} m={metas.trimestre} periodo={`en Q${trimestre}`} />
+          <MetaCard nivel="Meta de la semana" m={metas.semana} periodo="esta semana" />
         </div>
       </section>
 
@@ -153,14 +157,24 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, anio, trimestr
   );
 }
 
-/** Tarjeta de meta. Todavía sin dato (las metas se guardan en el paso 4): se ve vacía, como la plantilla del HTML. */
-function MetaCard({ nivel }: { nivel: string }) {
+/** Tarjeta de meta: lo planeado a la fecha vs lo cerrado, con items y subitems (lib/prioridades.ts, metaPeriodo). `periodo`
+ *  completa «Arranca …» cuando a la fecha todavía no tocaba cerrar nada. */
+function MetaCard({ nivel, m, periodo }: { nivel: string; m: MetaPeriodo; periodo: string }) {
+  const pct = m.pct === null ? null : Math.round(m.pct * 100);
+  const indicador = !m.planeados ? "Sin actividades planeadas"
+    : m.meta ? "Actividades cerradas vs plan a la fecha"
+    : `Arranca ${periodo} · ${cuantos(m.planeados, "actividad planeada", "actividades planeadas")}`;
   return (
-    <div className={s.meta}>
+    <div
+      className={s.meta}
+      title={`${m.real} de ${m.meta} actividades (items y subitems) que debían estar cerradas a hoy lo están (Limit Date original) · ${cuantos(m.planeados, "planeada", "planeadas")} en total`}
+    >
       <div className={s.lbl}>{nivel}</div>
-      <div className={s.val} style={{ fontSize: 14 }}>Por definir</div>
-      <div className={s.nums}><span className={s.pct}>—</span><span>Real — · Meta —</span></div>
-      <div className={s.bar} role="img" aria-label="Avance sin dato"><span style={{ width: "0%" }} /></div>
+      <div className={s.val} style={{ fontSize: 14 }}>{indicador}</div>
+      <div className={s.nums}><span className={s.pct}>{pct === null ? "—" : `${pct}%`}</span><span>Real {m.real} · Meta {m.meta}</span></div>
+      <div className={s.bar} role="img" aria-label={pct === null ? "Avance sin dato" : `Avance ${pct} por ciento`}>
+        <span style={{ width: `${Math.min(100, pct ?? 0)}%` }} />
+      </div>
     </div>
   );
 }
@@ -176,10 +190,10 @@ function TablaHitos({ hitos }: { hitos: HitoPrioridad[] }) {
           const fecha = cerrado ? h.fin : h.nuevaFecha ?? h.fecha;
           const titulo = cerrado ? "Fecha de cierre" : h.nuevaFecha ? `Limit Date ${ddmm(h.fecha)}, movida al ${ddmm(h.nuevaFecha)}` : "Limit Date";
           return (
-            <tr key={`${h.tipo}:${h.codigo}:${h.id}`}>
+            <tr key={`${h.codigo}:${h.id}`}>
               <td>
                 {h.nombre}
-                <div className={s.nota}>{h.tipo === "proyecto" ? `${h.codigo} · ${h.fase}` : `PML · ${h.elemento}`}</div>
+                <div className={s.nota}>{h.codigo} · {h.entregable ?? h.fase}</div>
               </td>
               <td title={titulo} style={{ whiteSpace: "nowrap" }}>{ddmm(fecha)}</td>
               <td>{h.responsable || "—"}</td>

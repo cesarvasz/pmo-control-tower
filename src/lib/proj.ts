@@ -33,6 +33,7 @@ export const PROJ_COL = {
   actualEnd: "Actual End", // fecha real de cierre del subitem (hito)
   newLimitDate: "New Limit Date", // nueva fecha límite (subitem, y item en los boards nuevos), si se reprogramó (vacía si no)
   medicion: "Medición", // solo los proyectos de la app con plantilla nueva: JSON {d: dueño, a: rol del atraso, k: CKUs} (ver lib/medicionItem.ts)
+  tipo: "Type", // Hito / Entregable / Actividad (rol tipo_elemento de los tableros de la app); Monday no la tiene
 };
 
 /** Lee la columna «Medición» (la escribe el adaptador de tableros): su sola presencia marca al item como medido por item. */
@@ -188,6 +189,7 @@ export function projProcess(boardName: string, boardId: string, items: BoardItem
     const { colId: statusColId, options: statusOptions } = statusMeta(cv);
     // Solo si el tablero lo tiene (Monday no): así no aparece como diferencia en la paridad con Monday.
     const codigo = colByTitle(cv, PROJ_COL.codigo);
+    const tipo = colByTitle(cv, PROJ_COL.tipo).trim();
     const medicion = leerMedicion(cv);
 
     const subitems = (item.subitems || [])
@@ -200,12 +202,14 @@ export function projProcess(boardName: string, boardId: string, items: BoardItem
       const sStatus = colByTitle(scv, PROJ_COL.status);
       const { colId: sStatusColId, options: sStatusOptions } = statusMeta(scv);
       const sCodigo = colByTitle(scv, PROJ_COL.codigo);
+      const sTipo = colByTitle(scv, PROJ_COL.tipo).trim();
       const sMedicion = leerMedicion(scv);
       return {
         id: sub.id, name: sub.name,
         ...(sMedicion ? { medicion: sMedicion } : {}),
         pmsId: colByTitle(scv, PROJ_COL.pmsId),
         ...(sCodigo ? { codigo: sCodigo } : {}),
+        ...(sTipo ? { tipo: sTipo } : {}),
         status: sStatus,
         person: "",
         responsible: colByTitleAny(scv, PROJ_COL.responsible).trim(),
@@ -228,6 +232,7 @@ export function projProcess(boardName: string, boardId: string, items: BoardItem
     return {
       boardId, boardName, id: item.id, name: item.name,
       ...(codigo ? { codigo } : {}),
+      ...(tipo ? { tipo } : {}),
       ...(medicion ? { medicion } : {}),
       grupo: item.group?.title || "",
       pm, resp, responsible, status, deadline, startDate, cpmStart, endDate, newLimitDate, cost, benefit,

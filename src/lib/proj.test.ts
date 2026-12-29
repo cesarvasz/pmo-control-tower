@@ -167,6 +167,18 @@ describe("projProcess", () => {
     expect(c.newLimitDate).toBeNull();
   });
 
+  it("lee la columna «Type» del item y del subitem; sin ella, el campo no aparece", () => {
+    const [a, b] = projProcess("Board X", "b1", [
+      mkProj("A", [pcol("Status", "Working on it"), pcol("Type", "Entregable")], [
+        { id: "s1", name: "Hito 1", column_values: [pcol("Status", "Done"), pcol("Type", "Hito")] } as BoardSubitem,
+      ]),
+      mkProj("B", [pcol("Status", "Done")]),
+    ]);
+    expect(a.tipo).toBe("Entregable");
+    expect(a.subitems[0].tipo).toBe("Hito");
+    expect("tipo" in b).toBe(false);
+  });
+
   it("excluye por completo los items con Status 'Out Of Scope' (no cuentan en nada, como si no existieran)", () => {
     const rows = projProcess("Board X", "b1", [
       mkProj("Descartado", [pcol("Status", "Out Of Scope"), pcol("Cost $", "500")]),
