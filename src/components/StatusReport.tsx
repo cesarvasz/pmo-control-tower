@@ -7,6 +7,8 @@
 // proyecto y el stepper VALOR; debajo SOLO la línea de tiempo. Se quitaron los 8 KPIs, PM/Sponsor/CKU/Estrategia, el
 // Alcance y la tabla de Causas de atraso. En pantalla, Launch (Fase 3) es un acordeón: cerrado muestra solo la fase;
 // abierto, sus entregables (y cada entregable, sus actividades). Al imprimir / en la imagen va abierto.
+// Desde el 2026-12-30 se llama «CPM» en la app (pedido del usuario) y cada fila lleva la columna «Responsible» junto a su estado,
+// con los CKU resaltados (lib/responsablesCku.ts).
 //
 // Se usa en DOS lugares y en ambos se ve idéntico:
 //  · impresión / "Guardar como PDF" → una copia 1:1 montada fuera de pantalla
@@ -38,6 +40,9 @@ export const SHEET_H = (210 * 96) / 25.4; //  793.70
 // muchas causas de atraso), <StatusReport> lo reduce con un scale uniforme para
 // que TODO quepa en la hoja sin pisar el footer.
 const BODY_MAX_PX = (192 * 96) / 25.4; // ≈ 725.7
+
+// Ancho de la columna «Responsible» del CPM (2026-12-30), a la derecha del estado de cada fila.
+const RESP_PX = 112;
 
 const RESP_TONE_COLOR: Record<string, string> = { violet: VIOLET, blue: BLUE, neutral: NEUTRAL };
 const VALOR_NAMES: Record<StatusBand, string> = { V: "Valuación", A: "Aprobación", L: "Launch", O: "Operación", R: "Revisión" };
@@ -140,7 +145,11 @@ const CSS = `
 
 .pmo-report .gantt{ margin-bottom:11px; border:1px solid var(--grid); border-radius:8px;
   padding:5px 12px 4px 12px; background:#fdfdfc; }
-.pmo-report .g-months{ position:relative; height:11px; margin-left:var(--lw,280px); margin-bottom:1px; }
+.pmo-report .g-head{ display:flex; align-items:flex-end; margin-bottom:1px; }
+.pmo-report .g-head-label{ width:var(--lw,280px); flex-shrink:0; display:flex; justify-content:flex-end; padding-right:6px; }
+.pmo-report .g-head-resp{ width:var(--rw,112px); flex-shrink:0; font-size:5pt; font-weight:700; letter-spacing:.3px;
+  color:var(--ink-muted); text-transform:uppercase; line-height:11px; }
+.pmo-report .g-months{ position:relative; height:11px; flex:1; }
 .pmo-report .g-month{ position:absolute; top:0; font-size:4.6pt; color:var(--ink-muted); font-weight:600;
   transform:translateX(1px); border-left:1px solid var(--grid); padding-left:2px; white-space:nowrap; }
 .pmo-report .g-rows{ position:relative; }
@@ -161,6 +170,11 @@ const CSS = `
 .pmo-report .state-late{ background:var(--critical-bg); color:var(--critical); }
 .pmo-report .state-pending{ background:var(--neutral-bg); color:var(--ink-muted); }
 .pmo-report .state-future{ background:var(--future-bg); color:var(--future); }
+.pmo-report .g-resp{ width:var(--rw,112px); flex-shrink:0; display:flex; flex-wrap:wrap; align-items:center; gap:1px 2px; min-width:0; }
+.pmo-report .g-resp span{ font-size:5.8pt; line-height:1.3; padding:0 4px; border-radius:4px; max-width:100%;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pmo-report .resp-otro{ color:var(--ink-sec); background:var(--neutral-bg); }
+.pmo-report .resp-cku{ color:#ffffff; background:${VIOLET}; font-weight:700; }
 .pmo-report .g-chart{ position:relative; flex:1; height:12px; }
 .pmo-report .g-track{ position:absolute; left:0; right:0; top:50%; height:1px; background:var(--grid); }
 .pmo-report .g-bar{ position:absolute; top:1px; height:10px; border-radius:5px; overflow:hidden; }
@@ -333,6 +347,12 @@ function GanttRow({ r, pct, today, expandible, abierto, onToggle }: {
         {r.indent === 0 && r.band && <span className="band-chip" style={{ background: BAND_COLOR[r.band] }} />}
         <span className="g-name" style={nameStyle}>{r.name}</span>
         <span className={`g-state ${stateCls}`}>{r.state}</span>
+        {/* «Responsible» (2026-12-30): los CKU resaltados. Las fases no llevan, pero la celda guarda el ancho de la columna. */}
+        <span className="g-resp">
+          {(r.responsables ?? []).map((p) => (
+            <span key={p.nombre} className={p.cku ? "resp-cku" : "resp-otro"} title={p.cku ? `${p.nombre} · CKU` : p.nombre}>{p.nombre}</span>
+          ))}
+        </span>
       </div>
       <div className="g-chart">{chart}</div>
     </div>
@@ -393,7 +413,9 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
     ...(r.itemId && actividadesDe ? actividadesDe(r.itemId).map((a) => a.name) : []),
   ]);
   const masLargo = Math.min(100, Math.max(0, ...nombresLargos.map((n) => n.length)));
-  const labelPx = Math.round(Math.min(600, Math.max(280, masLargo * 5.2 + 110)));
+  // + la columna «Responsible» (RESP_PX), que va dentro de la etiqueta, junto al estado. El nombre ocupa a lo más 520 px para que
+  // la línea de tiempo no quede angosta.
+  const labelPx = Math.round(Math.min(520, Math.max(280, masLargo * 5.2 + 110))) + RESP_PX;
 
   const tlStart = parseDate(data.timeline_start);
   const tlEnd = parseDate(data.timeline_end);
@@ -430,9 +452,12 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
         </div>
 
         <div className="section-title"><h2>Línea de tiempo del proyecto</h2><span className="hint">{data.timeline_hint}</span></div>
-        <div className="gantt" style={{ "--lw": `${labelPx}px` } as React.CSSProperties}>
-          <div className="g-months">
-            {months.map((mm, i) => <div key={i} className="g-month" style={{ left: `${f3(mm.x)}%` }}><span>{mm.label}</span></div>)}
+        <div className="gantt" style={{ "--lw": `${labelPx}px`, "--rw": `${RESP_PX}px` } as React.CSSProperties}>
+          <div className="g-head">
+            <div className="g-head-label"><span className="g-head-resp">Responsible</span></div>
+            <div className="g-months">
+              {months.map((mm, i) => <div key={i} className="g-month" style={{ left: `${f3(mm.x)}%` }}><span>{mm.label}</span></div>)}
+            </div>
           </div>
           <div className="g-rows">
             <div className="g-lines-overlay">
@@ -469,6 +494,7 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
             <span className="legend-item"><span className="legend-diamond" />Hito</span>
             <span className="legend-item"><span className="legend-line" />Hoy · {fmtEs(today)}</span>
             <span className="legend-item"><span className="legend-line-dashed" />Fecha planificada · {fmtEs(planDate)}</span>
+            <span className="legend-item"><span className="legend-swatch" style={{ background: VIOLET }} />Responsible CKU</span>
           </div>
         </div>
 

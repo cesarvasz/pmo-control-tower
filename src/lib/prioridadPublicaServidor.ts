@@ -16,8 +16,8 @@ import { aplicarOnHold } from "@/lib/onHold";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio } from "@/lib/portafolio";
 import {
-  avancePrioridad, avanceVsPlanPrioridad, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad,
-  resumenSemana, saludPrioridad, sinAtrasosComoCien,
+  avancePrioridad, avanceVsPlanPrioridad, cerradosEnTiempoSemana, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe,
+  pmsDePrioridad, resumenSemana, riesgosSemana, saludPrioridad, sinAtrasosComoCien,
 } from "@/lib/prioridades";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { leerPrioridades } from "@/features/tableros/datos/prioridades";
@@ -84,6 +84,7 @@ async function armarVista(p: Prioridad): Promise<VistaPublica> {
     avance: avanceVsPlanPrioridad(ligados, data.proj),
     resumen: resumenSemana(completadasSemana(ligados, data.proj, hoy), avancePrioridad(ligados, data.proj, hoy)),
     metas: metasKpiDe(p.corto, p.anio),
+    metaSemana: { cerradosEnTiempo: cerradosEnTiempoSemana(ligados, data.proj, hoy), riesgos: riesgosSemana(riesgos, isoLocal(hoy)) },
     hitos: hitosPrioridad(ligados, data.proj, hoy),
     riesgos,
     hoyIso: isoLocal(hoy),
@@ -114,9 +115,10 @@ export async function vistaPublicaDePrioridad(texto: string, anio: number | null
     };
   }
   const p = busqueda.prioridad;
-  // Los acuerdos se editan desde la vista: siempre de la base (una consulta), nunca de la copia de la vista.
+  // Los acuerdos se editan desde la vista: siempre de la base (una consulta), nunca de la copia de la vista. La clave lleva la
+  // versión de la forma de VistaPublica (2 = con metaSemana, 2026-12-30): una copia vieja en memoria no llega a la página nueva.
   const [vista, acuerdos] = await Promise.all([
-    conCache({ clave: `prioridad-publica:vista:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
+    conCache({ clave: `prioridad-publica:vista:v2:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
     listarAcuerdos(p.id),
   ]);
   return { tipo: "ok", vista, acuerdos };

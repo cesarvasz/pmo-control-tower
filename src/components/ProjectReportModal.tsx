@@ -256,7 +256,7 @@ export default function ProjectReportModal({ board, items, ev, pv, ac, scope, sp
           {([
             ["informe", "Informe"], ["evm", "EVM"],
             ["calidad", "Calidad y Cumplimiento"], ["dev", "Desarrollo Timeliness"],
-            ["nps", "NPS"], ["statuscard", "Status Card"],
+            ["nps", "NPS"], ["statuscard", "CPM"],
           ] as const).map(([k, label]) => (
             <button
               key={k}

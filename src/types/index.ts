@@ -633,6 +633,8 @@ export interface NpsData {
 export interface DirectorioEntry {
   name: string;
   email: string;
+  /** Rol del Directorio RH (CKU, PM, DEV, SPONSOR, VPA…); vacío si no tiene. Con él el CPM resalta lo que es de un CKU. */
+  rol?: string;
 }
 
 /** Unidad de Negocio, País y Sponsor de una Estrategia (board "Estrategia 🔝"). */

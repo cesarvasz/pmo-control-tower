@@ -1736,6 +1736,7 @@ export type Database = {
           creado_at: string
           creado_nombre: string
           creado_por: string | null
+          elemento_id: string | null
           estado: string
           estrategia_id: string
           fecha: string
@@ -1750,6 +1751,7 @@ export type Database = {
           creado_at?: string
           creado_nombre?: string
           creado_por?: string | null
+          elemento_id?: string | null
           estado?: string
           estrategia_id: string
           fecha: string
@@ -1764,6 +1766,7 @@ export type Database = {
           creado_at?: string
           creado_nombre?: string
           creado_por?: string | null
+          elemento_id?: string | null
           estado?: string
           estrategia_id?: string
           fecha?: string

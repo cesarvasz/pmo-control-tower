@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { ElementoPortafolio } from "@/lib/portafolio";
 import type { BoardHealthData } from "@/lib/proj";
 import type { ProjItem, ProjSubitem } from "@/types";
+import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import {
-  avanceDeMeta, avancePrioridad, avanceVsPlanPrioridad, completadasSemana, conteoHitos, elementosDePrioridad, hitosPrioridad, metasKpiDe,
-  pctDeMeta, pmsDePrioridad, resumenSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
+  avanceDeMeta, avancePrioridad, avanceVsPlanPrioridad, cerradosEnTiempoSemana, completadasSemana, conteoHitos, elementosDePrioridad,
+  hitosPrioridad, metasKpiDe, pctDeMeta, pmsDePrioridad, resumenSemana, riesgosSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
 } from "./prioridades";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
@@ -92,8 +93,8 @@ describe("hitosPrioridad", () => {
   const proj = [
     item("b1", "atrasado", { tipo: "Hito", deadline: d("2026-11-30"), estado: "ATRASADO", status: "Working on it" }),
     item("b1", "movido", { tipo: "hito", deadline: d("2026-12-01"), newLimitDate: d("2026-12-20"), estado: "ATRASADO", status: "Working on it" }),
-    item("b1", "pendiente", { tipo: "Hito", deadline: d("2027-01-06"), status: "Future Steps" }),
-    item("b1", "lejos", { tipo: "Hito", deadline: d("2027-01-07"), status: "Future Steps" }), // día 29: fuera de la ventana
+    item("b1", "pendiente", { tipo: "Hito", deadline: d("2026-12-16"), status: "Future Steps" }), // día 7: última de la ventana
+    item("b1", "lejos", { tipo: "Hito", deadline: d("2026-12-17"), status: "Future Steps" }), // día 8: fuera (solo la próxima semana)
     item("b1", "sin-fecha", { tipo: "Hito", deadline: null, estado: "ATRASADO" }),            // sin Limit Date no es atraso
     item("b1", "cerrado-viejo", { tipo: "Hito", status: "Done", endDate: d("2026-11-25") }),
     item("b1", "actividad", { tipo: "Actividad", deadline: d("2026-12-15"), status: "Working on it" }), // no es hito
@@ -110,7 +111,7 @@ describe("hitosPrioridad", () => {
   ];
   const hitos = hitosPrioridad(ELEMENTOS, proj, HOY);
 
-  it("solo Type «Hito» (items y subitems); atrasados primero, luego por fecha; 4 semanas y 7 días de cerrados", () => {
+  it("solo Type «Hito» (items y subitems); atrasados primero, luego por fecha; la próxima semana y 7 días de cerrados", () => {
     expect(hitos.map((h) => [h.id, h.estado])).toEqual([
       ["atrasado", "Atrasado"],
       ["movido", "Atrasado"],
@@ -265,5 +266,59 @@ describe("actividades cerradas en la semana (items y subitems, sin importar el T
   it("actividades cerradas en la semana: items por End Date y subitems por Actual End", () => {
     // 3 (04-dic), 4a (03-dic), 5 (08-dic); no 1 (marzo), ni 6/7 (sin cierre), ni 8 (otro proyecto)
     expect(completadasSemana(DOS, proj, HOY)).toBe(3);
+  });
+});
+
+describe("meta de la semana: actividades e hitos cerrados a tiempo", () => {
+  const sub = (id: string, o: Partial<ProjSubitem> = {}) => ({
+    id, name: `Sub ${id}`, pmsId: "", status: "Future Steps", person: "", responsible: "", developer: "", tld: "",
+    deadline: null, estado: "EN TIEMPO", startDate: null, actualEnd: null, newLimitDate: null, entrega: null, cost: 0, benefit: 0, ...o,
+  }) as ProjSubitem;
+  const proj = [
+    item("b1", "a-tiempo", { tipo: "Hito", status: "Done", endDate: d("2026-12-04"), entrega: "on-time" }),
+    item("b1", "tarde", { status: "Done", endDate: d("2026-12-08"), entrega: "late" }),
+    item("b1", "viejo", { status: "Done", endDate: d("2026-12-01"), entrega: "on-time" }), // hace 8 días: fuera
+    item("b1", "limite", { status: "Done", endDate: d("2026-12-02"), entrega: "on-time" }), // hace 7 días: entra
+    item("b1", "sin-limit", { status: "Done", endDate: d("2026-12-08"), entrega: null }), // sin Limit Date no se sabe
+    item("b2", "E1", {
+      subitems: [
+        sub("s-ok", { status: "Done", actualEnd: d("2026-12-09"), entrega: "on-time" }),
+        sub("s-tarde", { status: "Done", actualEnd: d("2026-12-09"), entrega: "late" }),
+      ],
+    }),
+    item("b9", "ajeno", { status: "Done", endDate: d("2026-12-08"), entrega: "on-time" }), // de otro proyecto
+  ];
+
+  it("items por End Date y subitems por Actual End, solo los Done a más tardar en su Limit Date, en los últimos 7 días", () => {
+    // a-tiempo, limite y s-ok
+    expect(cerradosEnTiempoSemana(ELEMENTOS, proj, HOY)).toBe(3);
+    expect(cerradosEnTiempoSemana([], proj, HOY)).toBe(0);
+  });
+});
+
+describe("meta de la semana: riesgos vencidos y cerrados a tiempo", () => {
+  const r = (estado: RiesgoPrioridad["estado"], fechaPlan: string | null, fechaReal: string | null) => ({ estado, fechaPlan, fechaReal });
+
+  it("vencidos: abiertos con la fecha planificada pasada y sin fecha real, aunque hayan vencido hace semanas", () => {
+    const rs = [r("Identificado", "2026-11-01", null), r("En mitigación", "2026-12-08", null), r("En mitigación", "2026-12-09", null),
+      r("Identificado", null, null), r("Mitigado", "2026-12-01", null), r("Materializado", "2026-12-01", null)];
+    expect(riesgosSemana(rs, "2026-12-09")).toEqual({ vencidos: 2, cerradosEnTiempo: 0 });
+  });
+
+  it("cerrados a tiempo: Mitigado o Cerrado con fecha real en los últimos 7 días y no después de la planificada", () => {
+    const rs = [
+      r("Mitigado", "2026-12-10", "2026-12-05"), // a tiempo
+      r("Cerrado", "2026-12-04", "2026-12-04"), // el mismo día: a tiempo
+      r("Cerrado", null, "2026-12-02"), // sin fecha planificada, hace 7 días: a tiempo
+      r("Mitigado", "2026-12-03", "2026-12-06"), // tarde
+      r("Cerrado", "2026-12-10", "2026-12-01"), // hace 8 días: fuera de la semana
+      r("Materializado", "2026-12-10", "2026-12-05"), // el riesgo pasó: no es un cierre a tiempo
+      r("Cerrado", "2026-12-10", null), // sin fecha real no se sabe cuándo se cerró
+    ];
+    expect(riesgosSemana(rs, "2026-12-09")).toEqual({ vencidos: 0, cerradosEnTiempo: 3 });
+  });
+
+  it("la semana cruza el cambio de año sin problema", () => {
+    expect(riesgosSemana([r("Cerrado", "2027-01-05", "2026-12-28")], "2027-01-03")).toEqual({ vencidos: 0, cerradosEnTiempo: 1 });
   });
 });

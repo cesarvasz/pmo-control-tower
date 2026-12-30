@@ -19,6 +19,7 @@ import { atrasoReparto } from "@/lib/delay";
 import { atrasoRespSlot, type Tone } from "@/lib/reportTheme";
 import { calcBoardMetrics, splitBoardName, type BoardHealthData } from "@/lib/proj";
 import { buildProjectMetrics, boardHealthFromMetrics } from "@/lib/projectMetrics";
+import { responsablesDe, type ResponsableFila } from "@/lib/responsablesCku";
 import type { AtrasoDetalle, ProjBoard, ProjItem, ProjItemBaseline } from "@/types";
 
 export type StatusBand = "V" | "A" | "L" | "O" | "R";
@@ -36,6 +37,9 @@ export interface StatusPhase {
   due?: string;                  // YYYY-MM-DD
   milestone?: string;            // YYYY-MM-DD (rombo, en vez de start/due)
   itemId?: string;               // solo en entregables de Fase 3 (indent 1): id del item de Monday, para abrir sus actividades en pantalla
+  /** Columna «Responsible» del CPM (2026-12-30): el responsable del entregable (indent 1) o de la actividad (indent 2), con los
+   *  CKU marcados para resaltarlos. Las fases (indent 0) no llevan. */
+  responsables?: ResponsableFila[];
 }
 
 export interface StatusRepartoTramo {
@@ -261,6 +265,8 @@ export interface StatusReportInput {
   now?: number;
   /** Muestra la fila del entregable aunque la Fase 3 tenga uno solo (ver buildGanttRows). Solo /cpm. */
   siempreEntregables?: boolean;
+  /** Quiénes son CKU (lib/responsablesCku.ts → nombresCku del Directorio): el CPM resalta sus nombres en «Responsible». */
+  ckus?: ReadonlySet<string>;
 }
 
 export function buildStatusReportData(input: StatusReportInput): StatusReportData {
@@ -320,6 +326,9 @@ export function buildStatusReportData(input: StatusReportInput): StatusReportDat
       bold: r.indent === 0,
       ...(r.indent === 0 && bandOf(r.grupo) ? { band: bandOf(r.grupo) } : {}),
       ...(r.indent === 1 && r.units[0] ? { itemId: r.units[0].stepId } : {}),
+      // El responsable del entregable (el item); en la plantilla vieja cada fila es un hito: el suyo.
+      ...(r.indent === 1 && r.units[0]
+        ? { responsables: responsablesDe(isOldTemplate ? r.units[0].responsible : r.units[0].stepResponsible, input.ckus) } : {}),
     };
     if (range && range.start !== range.end) {
       return { ...base, start: toYMD(new Date(range.start)), due: toYMD(new Date(range.end)), progress: r.total ? r.done / r.total : 0 };
@@ -445,10 +454,12 @@ export interface BuildStatusReportForBoardInput {
   now?: number;
   /** Ver StatusReportInput.siempreEntregables. */
   siempreEntregables?: boolean;
+  /** Ver StatusReportInput.ckus. */
+  ckus?: ReadonlySet<string>;
 }
 
 export function buildStatusReportDataForBoard(input: BuildStatusReportForBoardInput): StatusReportData {
-  const { board, items, baselines = {}, atrasoDetalles, alcance = "", now, siempreEntregables } = input;
+  const { board, items, baselines = {}, atrasoDetalles, alcance = "", now, siempreEntregables, ckus } = input;
 
   const summary = buildProjectSummary(items);
   const m = buildProjectMetrics({ board, items, baselines });
@@ -505,6 +516,6 @@ export function buildStatusReportDataForBoard(input: BuildStatusReportForBoardIn
 
   return buildStatusReportData({
     board, code, name, summary, health, atrasos, atrasoDetalles,
-    responsabilidadAtraso, avancePlanificado, valorProyecto, roi, payback, alcance, now, siempreEntregables,
+    responsabilidadAtraso, avancePlanificado, valorProyecto, roi, payback, alcance, now, siempreEntregables, ckus,
   });
 }

@@ -809,7 +809,7 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         {/* Descargar en Excel (2026-12-28): todo el tablero o un entregable; en todo tablero */}
         <Boton onClick={() => setModal("excel")} title="Descargar el tablero o un entregable en Excel">⬇ Excel</Boton>
         {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("informe")}>📊 Informe</Boton>}
-        {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("statusCard")}>🗂 Status Card</Boton>}
+        {tablero.categoria === "proyecto" && <Boton onClick={() => setModal("statusCard")}>🗂 CPM</Boton>}
         {/* Estructura y administración en un solo botón, solo para un Admin (pedido 2026-12-10) */}
         {u.esAdmin && <MenuAdministrar acciones={accionesAdmin} />}
         </>)}

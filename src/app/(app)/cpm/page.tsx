@@ -14,6 +14,7 @@ import { splitBoardName } from "@/lib/proj";
 import { GRID } from "@/lib/reportTheme";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { actividadesComoFases } from "@/lib/statusActividades";
+import { nombresCku } from "@/lib/responsablesCku";
 import StatusReportPantalla from "@/components/StatusReportPantalla";
 import { ErrorBox, Loader } from "@/components/ui";
 import { useCarga } from "@/features/tableros/ui/comun";
@@ -40,10 +41,12 @@ export default function CpmPage() {
     () => (data && actual ? itemsVisiblesCpm(data.proj.filter((it) => it.boardId === actual.board.id), actual.permiso) : []),
     [data, actual],
   );
+  // Los CKU del Directorio: su nombre sale resaltado en la columna «Responsible».
+  const ckus = useMemo(() => nombresCku(data?.directorio ?? []), [data]);
   const reporte = useMemo(() => (data && actual ? buildStatusReportDataForBoard({
     board: actual.board, items, baselines: data.projItemBaselines, atrasoDetalles: data.atrasoDetalles,
-    alcance: data.boardAlcance[actual.board.id]?.alcance ?? "", now, siempreEntregables: !actual.permiso.completo,
-  }) : null), [data, actual, items, now]);
+    alcance: data.boardAlcance[actual.board.id]?.alcance ?? "", now, siempreEntregables: !actual.permiso.completo, ckus,
+  }) : null), [data, actual, items, now, ckus]);
 
   if (error) return <ErrorBox msg={error} />;
   if (!data || !alcance) return <Loader />;
@@ -88,7 +91,7 @@ export default function CpmPage() {
             <p className="py-10 text-center text-[0.85rem] text-[var(--text-secondary)]">Este proyecto no tiene entregables para mostrar.</p>
           ) : (
             <StatusReportPantalla data={reporte} maxScale={1.5} borderColor={GRID}
-              actividadesDe={(id) => actividadesComoFases(items.find((p) => p.id === id), now)} />
+              actividadesDe={(id) => actividadesComoFases(items.find((p) => p.id === id), now, ckus)} />
           )}
         </>
       )}

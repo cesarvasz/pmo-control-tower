@@ -196,7 +196,7 @@ export interface AlertaRiesgo {
  *  recarga en la misma pestaña que hizo el cambio). */
 export const EVENTO_RIESGOS_CAMBIARON = "pmo:riesgos-cambiaron";
 
-/** Un riesgo abierto de un proyecto ligado a una prioridad (Prioridades GG · «Riesgos principales y mitigación»). */
+/** Un riesgo de un proyecto ligado a una prioridad (Prioridades GG · «Riesgos principales y mitigación»), en cualquier estado. */
 export interface RiesgoPrioridad extends Pick<Riesgo,
   "id" | "numero" | "nombre" | "probabilidad" | "impacto" | "estrategia" | "plan" | "fechaPlan" | "fechaReal" | "estado"> {
   /** Código del proyecto (PM-2710). */

@@ -97,7 +97,7 @@ export default function CpmGantt({ phases, hoy, boardId }: { phases: StatusPhase
       <div className={s.ley}>
         <span>Barra oscura = avance real · clara = pendiente</span>
         <span>Línea negra = hoy</span>
-        {boardId && <EnlaceStatusCard boardId={boardId}>Ver Status Card →</EnlaceStatusCard>}
+        {boardId && <EnlaceStatusCard boardId={boardId}>Ir a CPM →</EnlaceStatusCard>}
       </div>
     </div>
   );

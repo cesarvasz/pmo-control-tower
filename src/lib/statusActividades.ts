@@ -3,6 +3,7 @@
 // mostrarlas al expandir el entregable en pantalla: nombre, su estado (Completada · En curso · Atrasada · A futuro)
 // y su propia barra de tiempo. Módulo PURO.
 
+import { responsablesDe } from "@/lib/responsablesCku";
 import type { StatusPhase } from "@/lib/statusReportData";
 import type { ProjItem, ProjSubitem } from "@/types";
 
@@ -18,10 +19,12 @@ export function estadoActividad(s: ProjSubitem, now: number): Pick<StatusPhase, 
 }
 
 /** Una fila por actividad. Con inicio y límite (inicio < límite) lleva barra; con solo límite, un rombo; sin fechas,
- *  solo su nombre y estado. */
-export function actividadesComoFases(item: ProjItem | undefined, now: number): StatusPhase[] {
+ *  solo su nombre y estado. Cada una con su Responsible (`ckus` marca los CKU, ver lib/responsablesCku.ts). */
+export function actividadesComoFases(item: ProjItem | undefined, now: number, ckus?: ReadonlySet<string>): StatusPhase[] {
   return (item?.subitems ?? []).map((s): StatusPhase => {
-    const base: StatusPhase = { name: s.name, ...estadoActividad(s, now), indent: 2, bold: false };
+    const base: StatusPhase = {
+      name: s.name, ...estadoActividad(s, now), indent: 2, bold: false, responsables: responsablesDe(s.responsible, ckus),
+    };
     const fin = s.deadline;
     if (fin && s.startDate && s.startDate.getTime() < fin.getTime()) {
       return { ...base, start: ymd(s.startDate), due: ymd(fin), progress: s.status === "Done" ? 1 : 0 };

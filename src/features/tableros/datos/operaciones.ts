@@ -43,6 +43,7 @@ import { fechaValida } from "../dominio/tipos-columna/tipo";
 import { cancelarSolicitud, crearSolicitud, resolverSolicitud } from "./nueva-fecha";
 import { saveClase } from "@/lib/store";
 import { esPrioridad } from "./prioridades";
+import { cumplirAcuerdoDeElemento } from "./acuerdos";
 import { errorCpm, type Parientes } from "../dominio/reglas-cpm";
 import { arranqueDelSiguiente, conReglasDeStatus, estuvoEnWorkingOnIt, mensajeSinWorkingOnIt, pasaAHecho, pideHaberTrabajado } from "../dominio/reglas-status";
 import { columnaFechaAutomatica } from "../dominio/fechas-automaticas";
@@ -782,8 +783,12 @@ const OPERACIONES: OperacionDef[] = [
       // Elegir a mano al Responsable de un elemento marcado con un rol lo saca del rol (si no, «Reasignar roles» le pisaría lo que eligieron).
       // Cambiar solo a los secundarios no lo saca del rol: solo cuenta el principal.
       if (c.rol === "responsable" && e.responsableRol && cambioElPrincipal(e.valores[c.id], valor)) unwrap(await db().from("elementos").update({ responsable_rol: null }).eq("id", e.id));
-      // Al ponerle Done, el que sigue arranca solo («Working on it»): la pantalla recibe esos cambios en `tambien`.
-      const tambien = conReglasDeStatus(ctx.tablero) && pasaAHecho(c, e.valores[c.id], valor) ? await arrancarSiguiente(ctx, e) : [];
+      // Al ponerle Done, el que sigue arranca solo («Working on it»): la pantalla recibe esos cambios en `tambien`. Si el item es un
+      // acuerdo de Prioridades C807 (2026-12-30, datos/acuerdos-tablero.ts), el acuerdo queda cumplido.
+      const hecho = conReglasDeStatus(ctx.tablero) && pasaAHecho(c, e.valores[c.id], valor);
+      const [tambien] = hecho
+        ? await Promise.all([arrancarSiguiente(ctx, e), e.parentId ? null : cumplirAcuerdoDeElemento(e.id, ctx.me)])
+        : [[] as CambioAutomatico[]];
       return { valor, tambien };
     },
   },

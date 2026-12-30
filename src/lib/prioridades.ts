@@ -4,11 +4,14 @@
 // se buscan en el portafolio y se resumen. No inventa métricas:
 //  · Salud: la misma cuenta que el EVM · PMO del Control Tower filtrado a esos elementos (nota de cada Proyecto/PML promediada por
 //    Clase y ponderada con los pesos del EVM; sin Iniciativas, porque esas son por PM). Sin clase no cuenta.
-//  · Hitos: los items y subitems de sus proyectos con Type «Hito» y Limit Date en las próximas `dias` semanas, los
-//    atrasados (regla de la app: Limit Date vencida sin Done) y lo cerrado en los últimos 7 días.
+//  · Hitos: los items y subitems de sus proyectos con Type «Hito» y Limit Date en la próxima semana (los 7 días que siguen;
+//    hasta el 2026-12-30 eran 4 semanas), los atrasados (regla de la app: Limit Date vencida sin Done) y lo cerrado en los
+//    últimos 7 días.
 //  · Avance vs Plan: el «Avance vs Plan» del Status Card (avance real / avance planificado y su SPI), promediado entre proyectos.
-//  · Metas (año, trimestre, semana): KPIs de negocio de cada prioridad (2026-12-29). Su fuente aún no existe: por ahora son
-//    datos FIJOS de METAS_KPI_PROVISIONALES (Aduana y FI BackOffice 2027); las demás quedan «por definir» y la semanal, pendiente.
+//  · Metas (año y trimestre): KPIs de negocio de cada prioridad (2026-12-29). Su fuente aún no existe: por ahora son datos
+//    FIJOS de METAS_KPI_PROVISIONALES (Aduana, FI BackOffice y Air & Sea 2027); las demás quedan «por definir».
+//  · Meta de la semana (2026-12-30, pedido del usuario): solo números, de los últimos 7 días: actividades e hitos cerrados a
+//    tiempo, riesgos vencidos y riesgos cerrados a tiempo (cerradosEnTiempoSemana y riesgosSemana).
 //  · Resumen de la semana: las actividades (items y subitems) cerradas en esos 7 días y el «Avance real» del Status Card de sus proyectos.
 // Módulo PURO. Recibe el `data` SIN lo que está en On Hold (ver aplicarOnHold).
 
@@ -18,6 +21,7 @@ import { healthStatusFromIndex, weightedEvm } from "@/lib/health";
 import type { BoardHealthData } from "@/lib/proj";
 import { buildProjectSummary, calcPlannedProgress, calcProgress } from "@/lib/projSummary";
 import { partesEvmPortafolio, type ElementoPortafolio, type TipoPortafolio } from "@/lib/portafolio";
+import { mitigacionVencida, type RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import type { ProjItem } from "@/types";
 
 /** Lo ligado a una prioridad (viene del servidor). */
@@ -100,8 +104,9 @@ export interface HitoPrioridad {
   estado: EstadoHito;
 }
 
-/** Semanas hacia adelante que mira el bloque de hitos (4 semanas = 28 días naturales). */
-export const DIAS_HITOS = 28;
+/** Días naturales hacia adelante que mira el bloque de hitos: la próxima semana (2026-12-30, pedido del usuario; antes eran
+ *  4 semanas = 28 días). */
+export const DIAS_HITOS = 7;
 /** Días hacia atrás en que un hito cerrado todavía se muestra (lo logrado la semana pasada). */
 export const DIAS_COMPLETADOS = 7;
 
@@ -122,8 +127,8 @@ export const esHito = (tipo: string | undefined) =>
   (tipo ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase() === "hito";
 
 /** Los hitos de la prioridad: los items y subitems de sus proyectos con Type «Hito» (solo eso, lo demás no se lista) que
- *  vencen en las próximas `dias` semanas, los atrasados y los cerrados en los últimos 7 días. Atrasados primero (del más
- *  viejo al más nuevo) y luego todo por fecha. Los PML no entran: no tienen Type. */
+ *  vencen en los próximos `dias` días (la próxima semana), los atrasados y los cerrados en los últimos 7 días. Atrasados
+ *  primero (del más viejo al más nuevo) y luego todo por fecha. Los PML no entran: no tienen Type. */
 export function hitosPrioridad(elementos: ElementoPortafolio[], proj: ProjItem[], hoy: Date, dias = DIAS_HITOS): HitoPrioridad[] {
   const desde = inicioDelDia(masDias(hoy, -DIAS_COMPLETADOS));
   const hasta = finDelDia(masDias(hoy, dias));
@@ -292,6 +297,62 @@ export function completadasSemana(elementos: ElementoPortafolio[], proj: ProjIte
     for (const sub of it.subitems) if (enSemana(sub.status, sub.actualEnd)) n++;
   }
   return n;
+}
+
+// ── Meta de la semana ───────────────────────────────────────────────────
+
+/** Actividades e hitos (items y subitems, sin importar su Type) cerrados A TIEMPO en los últimos DIAS_COMPLETADOS días: Done
+ *  con su fecha de cierre (End Date del item, Actual End del subitem) en ese rango y a más tardar en su Limit Date. Es la regla
+ *  de «entrega a tiempo» de toda la app (calcProjEntrega): una New Limit Date no corre la fecha, y sin Limit Date no se sabe. */
+export function cerradosEnTiempoSemana(elementos: ElementoPortafolio[], proj: ProjItem[], hoy: Date): number {
+  const ids = new Set(elementos.filter((e) => e.tipo === "proyecto").map((e) => e.id));
+  const desde = inicioDelDia(masDias(hoy, -DIAS_COMPLETADOS));
+  const hasta = finDelDia(hoy);
+  const aTiempo = (x: { entrega: "on-time" | "late" | null }, fin: Date | null) =>
+    x.entrega === "on-time" && fin !== null && fin >= desde && fin <= hasta;
+  let n = 0;
+  for (const it of proj) {
+    if (!ids.has(it.boardId)) continue;
+    if (aTiempo(it, it.endDate)) n++;
+    for (const sub of it.subitems) if (aTiempo(sub, sub.actualEnd)) n++;
+  }
+  return n;
+}
+
+/** AAAA-MM-DD menos `n` días (sin pasar por la zona horaria). */
+const isoMenosDias = (iso: string, n: number) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+};
+
+export interface RiesgosSemana {
+  /** Abiertos con la mitigación vencida HOY (pasó la fecha planificada y no hay fecha real), aunque hayan vencido antes. */
+  vencidos: number;
+  /** Mitigados o Cerrados con su fecha real en los últimos DIAS_COMPLETADOS días, a más tardar en la fecha planificada. */
+  cerradosEnTiempo: number;
+}
+
+/** Los riesgos de la meta de la semana. Vencidos = mitigacionVencida (la regla del PMIS). Cerrado a tiempo = Mitigado o Cerrado
+ *  con fecha real en la semana y no después de la planificada (sin fecha planificada no hay con qué llegar tarde); sin fecha
+ *  real no se sabe cuándo se cerró y no cuenta. Materializado no es un cierre a tiempo: el riesgo pasó. `hoy` en AAAA-MM-DD. */
+export function riesgosSemana(riesgos: Pick<RiesgoPrioridad, "estado" | "fechaPlan" | "fechaReal">[], hoy: string): RiesgosSemana {
+  const desde = isoMenosDias(hoy, DIAS_COMPLETADOS);
+  let vencidos = 0;
+  let cerradosEnTiempo = 0;
+  for (const r of riesgos) {
+    if (mitigacionVencida(r, hoy)) vencidos++;
+    else if ((r.estado === "Mitigado" || r.estado === "Cerrado") && r.fechaReal && r.fechaReal >= desde && r.fechaReal <= hoy
+      && (!r.fechaPlan || r.fechaReal <= r.fechaPlan)) cerradosEnTiempo++;
+  }
+  return { vencidos, cerradosEnTiempo };
+}
+
+/** La tarjeta «Meta de la semana»: solo números (2026-12-30, pedido del usuario). */
+export interface MetaSemana {
+  /** Actividades e hitos cerrados a tiempo en la semana (cerradosEnTiempoSemana). */
+  cerradosEnTiempo: number;
+  /** null mientras cargan los riesgos. */
+  riesgos: RiesgosSemana | null;
 }
 
 // ── Resumen de la semana ────────────────────────────────────────────────

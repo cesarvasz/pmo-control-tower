@@ -6,11 +6,16 @@
 // acuerdos se registran y cierran desde aquí, pero quien los guarda es la página (onAgregar / onCerrar).
 
 import { useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import Modal from "@/components/Modal";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
-import { avanceDeMeta, pctDeMeta, type AvanceVsPlan, type EstadoHito, type HitoPrioridad, type MetaKpi, type MetasKpi } from "@/lib/prioridades";
+import {
+  avanceDeMeta, pctDeMeta, type AvanceVsPlan, type EstadoHito, type HitoPrioridad, type MetaKpi, type MetasKpi, type MetaSemana,
+} from "@/lib/prioridades";
 import { spiTone, TONE, type Tone } from "@/lib/reportTheme";
 import {
-  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, TOPE_RIESGOS_PRIORIDAD, type NivelCriticidad, type RiesgoPrioridad,
+  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, riesgoAbierto, TOPE_RIESGOS_PRIORIDAD, type EstadoRiesgo, type NivelCriticidad,
+  type RiesgoPrioridad,
 } from "@/features/tableros/dominio/riesgos";
 import {
   acuerdoCerrado, CIERRES_ACUERDO, contarAcuerdos, estadoAcuerdo, GERENCIA_GENERAL, LIMITE_ACUERDO, RESPONSABLE_GG,
@@ -46,10 +51,15 @@ const Pill = ({ k, txt, status }: { k: Semaforo; txt?: string; status?: boolean 
   <span className={`${s.pill} ${CLASE_SEM[k]}`} style={status ? { color: TONE[TONO_DE[k]].fg } : undefined}><Icono k={k} />{txt ?? TXT[k]}</span>
 );
 
-// Colores del Status Card (lib/reportTheme.ts: verde / ámbar / rojo, fondo tenue y barra de 4 px arriba) para el EVM y el
-// Avance vs Plan (2026-12-29, pedido del usuario). Es la paleta del reporte, igual en tema claro y oscuro.
+// Colores FUERTES del Status Card para el EVM y el Avance vs Plan (2026-12-29, y desde el 2026-12-30 sólidos, pedido del
+// usuario): la tarjeta entera del color del semáforo (lib/reportTheme.ts: verde / ámbar / rojo) con el texto en blanco, como las
+// tarjetas sólidas del Status Card. Sin dato, el gris del tablero. Es la paleta del reporte, igual en tema claro y oscuro.
 const TONO_DE: Record<Semaforo, Tone> = { verde: "good", amarillo: "warn", rojo: "crit", nd: "neutral" };
-const estiloTarjeta = (k: Semaforo) => ({ background: TONE[TONO_DE[k]].bg, borderTop: `4px solid ${TONE[TONO_DE[k]].fg}` });
+const SIN_DATO = "#8A948E";
+const estiloSolido = (k: Semaforo) => {
+  const color = k === "nd" ? SIN_DATO : TONE[TONO_DE[k]].fg;
+  return { background: color, borderColor: color };
+};
 
 // ── Fechas y números ────────────────────────────────────────────────────
 
@@ -115,16 +125,21 @@ export const SinPrioridades = ({ anio, soloSponsor }: { anio: number; soloSponso
 
 // ── Vista de una prioridad ──────────────────────────────────────────────
 
-export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, acuerdos, cpm }: {
+export function VistaTablero({
+  sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, metaSemana, anio, trimestre, hitos, riesgos, hoyIso, acuerdos, cpm,
+}: {
   sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null;
   /** El «Avance vs Plan» del Status Card de los proyectos ligados (null = ninguno tiene actividades). */
   avance: AvanceVsPlan | null;
   resumen: string | null;
   /** Metas KPI de la prioridad (null = todavía no tiene; por ahora datos fijos, ver lib/prioridades.ts). */
   metas: MetasKpi | null;
+  /** La «Meta de la semana»: solo números (lib/prioridades.ts: cerradosEnTiempoSemana y riesgosSemana). */
+  metaSemana: MetaSemana;
   anio: number; trimestre: number;
   hitos: HitoPrioridad[];
-  /** Los riesgos abiertos de los proyectos ligados (null mientras cargan); `hoyIso` (AAAA-MM-DD) para marcar los vencidos. */
+  /** Los riesgos de los proyectos ligados, en todos sus estados (null mientras cargan); `hoyIso` (AAAA-MM-DD) para marcar los
+   *  vencidos. La tabla muestra los abiertos; los filtros abren el resto en una ventana. */
   riesgos: RiesgoPrioridad[] | null; hoyIso: string;
   /** El bloque «Acuerdos» (<Acuerdos />, con lo que la página cargó). */
   acuerdos: ReactNode;
@@ -139,11 +154,11 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
         <div className={s.card} title={pmDeLoLigado ? "Sin PM en el tablero Estrategia: se muestran los PM de lo ligado" : undefined}>
           <div className={s.lbl}>PM</div><div className={s.val}>{pms.join(", ") || "—"}</div>
         </div>
-        <div className={s.card} style={estiloTarjeta(semaforoDe(salud))} title="EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
+        <div className={`${s.card} ${s.solida}`} style={estiloSolido(semaforoDe(salud))} title="EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
           <div className={s.lbl}>Salud (EVM)</div>
           <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} status /></div>
         </div>
-        <div className={s.card} style={estiloTarjeta(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del Status Card: avance real y avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
+        <div className={`${s.card} ${s.solida}`} style={estiloSolido(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del CPM: avance real y avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
           <div className={s.lbl}>Avance real / Plan</div>
           {avance ? (
             <>
@@ -152,25 +167,25 @@ export function VistaTablero({ sponsor, pms, pmDeLoLigado, salud, avance, resume
             </>
           ) : <div className={s.val}>—</div>}
         </div>
-        <div className={s.card} title="Actividades (items y subitems) cerradas en los últimos 7 días y «Avance real» (el del Status Card) promedio de los proyectos ligados">
+        <div className={s.card} title="Actividades (items y subitems) cerradas en los últimos 7 días y «Avance real» (el del CPM) promedio de los proyectos ligados">
           <div className={s.lbl}>Resumen de la semana</div>
           <div className={`${s.val} ${s.valTexto}`}>{resumen ?? <span className={s.vacio}>Sin resumen esta semana.</span>}</div>
         </div>
       </section>
 
       <section className={`${s.card} ${s.mt}`}>
-        <h2>{metas?.anual2 ? "Metas: año y trimestre" : "Metas: año, trimestre y semana"}</h2>
-        {/* Con una segunda meta anual (Air & Sea), esa ocupa el lugar de la de la semana. */}
-        <div className={`${s.grid} ${s.g3}`}>
+        <h2>Metas: año, trimestre y semana</h2>
+        {/* Con una segunda meta anual (Air & Sea) van cuatro tarjetas. */}
+        <div className={`${s.grid} ${metas?.anual2 ? s.g4 : s.g3}`}>
           <MetaCard nivel={`Meta anual ${anio}`} m={metas?.anual ?? null} />
           {metas?.anual2 && <MetaCard nivel={`Meta anual ${anio}`} m={metas.anual2} />}
           <MetaCard nivel={`Meta Q${trimestre}`} m={metas?.trimestres[trimestre] ?? null} />
-          {!metas?.anual2 && <MetaCard nivel="Meta de la semana" m={null} pendiente="Pendiente" />}
+          <MetaSemanaCard m={metaSemana} />
         </div>
       </section>
 
       <section className={`${s.grid} ${s.g2} ${s.mt}`}>
-        <div className={s.card}><h2>Hitos de las próximas 4 semanas</h2><TablaHitos hitos={hitos} /></div>
+        <div className={s.card}><h2>Hitos de la próxima semana</h2><TablaHitos hitos={hitos} /></div>
         <div className={s.card}><h2>Riesgos principales y mitigación</h2><TablaRiesgos riesgos={riesgos} hoy={hoyIso} /></div>
       </section>
 
@@ -212,8 +227,37 @@ function MetaCard({ nivel, m, pendiente = "KPI por definir" }: { nivel: string; 
   );
 }
 
+/** «Meta de la semana» (2026-12-30, pedido del usuario): solo un número por renglón, de los últimos 7 días. «…» mientras
+ *  cargan los riesgos. */
+function MetaSemanaCard({ m }: { m: MetaSemana }) {
+  const r = m.riesgos;
+  const filas = [
+    { clave: "cerrados", n: m.cerradosEnTiempo, texto: m.cerradosEnTiempo === 1 ? "actividad o hito cerrado en tiempo" : "actividades e hitos cerrados en tiempo" },
+    { clave: "vencidos", n: r?.vencidos ?? null, texto: r?.vencidos === 1 ? "riesgo vencido" : "riesgos vencidos", alerta: !!r?.vencidos },
+    { clave: "riesgos", n: r?.cerradosEnTiempo ?? null, texto: r?.cerradosEnTiempo === 1 ? "riesgo cerrado en tiempo" : "riesgos cerrados en tiempo" },
+  ];
+  return (
+    <div
+      className={s.meta}
+      title={"Últimos 7 días. Actividades e hitos: items y subitems en Done con su fecha de cierre a más tardar en su Limit Date. "
+        + "Riesgos vencidos: abiertos con la fecha planificada de mitigación ya pasada y sin fecha real (hoy). "
+        + "Riesgos cerrados en tiempo: Mitigados o Cerrados con su fecha real en la semana, a más tardar en la planificada."}
+    >
+      <div className={s.lbl}>Meta de la semana</div>
+      <ul className={s.numeros}>
+        {filas.map((f) => (
+          <li key={f.clave}>
+            <span className={s.pct} style={f.alerta ? { color: "var(--critico)" } : undefined}>{f.n ?? "…"}</span>
+            <span>{f.texto}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function TablaHitos({ hitos }: { hitos: HitoPrioridad[] }) {
-  if (!hitos.length) return <p className={s.vacio}>Sin hitos en las próximas 4 semanas.</p>;
+  if (!hitos.length) return <p className={s.vacio}>Sin hitos en la próxima semana.</p>;
   return (
     <table>
       <thead><tr><th>Hito</th><th>Fecha</th><th>Responsable</th><th>Estado</th></tr></thead>
@@ -241,45 +285,121 @@ function TablaHitos({ hitos }: { hitos: HitoPrioridad[] }) {
 
 const SEM_NIVEL: Record<NivelCriticidad, Semaforo> = { Alta: "rojo", Media: "amarillo", Baja: "verde" };
 const ddmmIso = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "—");
+/** El estado de un riesgo en la ventana de un filtro: pendiente ámbar, resuelto verde, materializado (el riesgo pasó) rojo. */
+const SEM_ESTADO: Record<EstadoRiesgo, Semaforo> = {
+  Identificado: "amarillo", "En mitigación": "amarillo", Mitigado: "verde", Cerrado: "verde", Materializado: "rojo",
+};
+const SIN_RESPONSABLE = "Sin responsable";
+const CLAMP_2 = { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } as const;
 
-/** Los riesgos abiertos de los proyectos ligados (pestaña «Riesgos» de cada tablero), los más críticos primero. */
+/** Filas de riesgos: las de la tabla del bloque (los abiertos más críticos) y las de la ventana de un filtro (`completo`: el
+ *  plan entero, la fecha real y una columna con el estado). */
+function TablaDeRiesgos({ riesgos, hoy, completo = false }: { riesgos: RiesgoPrioridad[]; hoy: string; completo?: boolean }) {
+  return (
+    <table>
+      <thead><tr><th>Riesgo</th><th>Criticidad</th><th>Mitigación</th><th>Responsable</th>{completo && <th>Estado</th>}</tr></thead>
+      <tbody>
+        {riesgos.map((r) => {
+          const valor = criticidad(r);
+          const nivel = nivelCriticidad(valor);
+          const vencida = mitigacionVencida(r, hoy);
+          const detalle = [
+            r.estrategia,
+            r.fechaPlan ? `plan ${ddmmIso(r.fechaPlan)}${vencida ? " ⚠ vencida" : ""}` : null,
+            completo && r.fechaReal ? `real ${ddmmIso(r.fechaReal)}` : null,
+          ];
+          return (
+            <tr key={r.id}>
+              <td>
+                {r.nombre}
+                <div className={s.nota}>{r.proyecto} · {codigoRiesgo(r.numero)}{completo ? "" : ` · ${r.estado}`}</div>
+              </td>
+              <td><Pill k={SEM_NIVEL[nivel]} txt={`${valor} · ${nivel}`} /></td>
+              <td>
+                {r.plan
+                  ? <div style={completo ? { whiteSpace: "pre-wrap" } : CLAMP_2} title={completo ? undefined : r.plan}>{r.plan}</div>
+                  : <span className={s.vacio}>Sin plan</span>}
+                <div className={s.nota} style={vencida ? { color: "var(--critico)", fontWeight: 700 } : undefined}
+                  title={vencida ? "Vencida: pasó la fecha planificada y no hay fecha real" : "Fechas de mitigación: planificada y real"}>
+                  {detalle.filter(Boolean).join(" · ") || "—"}
+                </div>
+              </td>
+              <td>{r.responsable || "—"}</td>
+              {completo && <td><Pill k={SEM_ESTADO[r.estado]} txt={r.estado} /></td>}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+type FiltroRiesgos = { tipo: "pendientes" } | { tipo: "responsable"; nombre: string };
+
+/** Los riesgos de los proyectos ligados (pestaña «Riesgos» de cada tablero). La tabla muestra los abiertos más críticos. Los
+ *  botones de arriba (2026-12-30, pedido del usuario) abren una ventana: «Pendientes» = los abiertos (aún sin resolver), y uno
+ *  por responsable con TODOS sus riesgos (primero los pendientes; propuesta mía). El número del botón = las filas de su ventana. */
 function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy: string }) {
+  const [filtro, setFiltro] = useState<FiltroRiesgos | null>(null);
   if (!riesgos) return <p className={s.vacio}>Cargando riesgos…</p>;
-  if (!riesgos.length) return <p className={s.vacio}>Sin riesgos abiertos en los proyectos ligados.</p>;
-  const vistos = riesgos.slice(0, TOPE_RIESGOS_PRIORIDAD);
-  const resto = riesgos.length - vistos.length;
+  const abiertos = riesgos.filter((r) => riesgoAbierto(r.estado));
+  const vistos = abiertos.slice(0, TOPE_RIESGOS_PRIORIDAD);
+  const resto = abiertos.length - vistos.length;
+
+  // Por responsable, en el orden en que llegan (abiertos primero, del más crítico al menos).
+  const porPersona = new Map<string, RiesgoPrioridad[]>();
+  for (const r of riesgos) {
+    const quien = r.responsable?.trim() || SIN_RESPONSABLE;
+    porPersona.set(quien, [...(porPersona.get(quien) ?? []), r]);
+  }
+  const personas = [...porPersona.keys()]
+    .sort((a, b) => (a === SIN_RESPONSABLE ? 1 : b === SIN_RESPONSABLE ? -1 : a.localeCompare(b, "es")));
+
+  const enVentana = !filtro ? [] : filtro.tipo === "pendientes" ? abiertos : porPersona.get(filtro.nombre) ?? [];
+  const titulo = !filtro ? "" : filtro.tipo === "pendientes" ? "Riesgos pendientes" : `Riesgos de ${filtro.nombre}`;
+  const explica = filtro?.tipo === "pendientes"
+    ? "Los que aún no se resuelven (Identificados o En mitigación), del más crítico al menos."
+    : "Todos sus riesgos en los proyectos ligados: primero los pendientes.";
+  const cerrar = () => setFiltro(null);
+
   return (
     <>
-      <table>
-        <thead><tr><th>Riesgo</th><th>Criticidad</th><th>Mitigación</th><th>Responsable</th></tr></thead>
-        <tbody>
-          {vistos.map((r) => {
-            const valor = criticidad(r);
-            const nivel = nivelCriticidad(valor);
-            const vencida = mitigacionVencida(r, hoy);
-            return (
-              <tr key={r.id}>
-                <td>
-                  {r.nombre}
-                  <div className={s.nota}>{r.proyecto} · {codigoRiesgo(r.numero)} · {r.estado}</div>
-                </td>
-                <td><Pill k={SEM_NIVEL[nivel]} txt={`${valor} · ${nivel}`} /></td>
-                <td>
-                  {r.plan
-                    ? <div style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }} title={r.plan}>{r.plan}</div>
-                    : <span className={s.vacio}>Sin plan</span>}
-                  <div className={s.nota} style={vencida ? { color: "var(--critico)", fontWeight: 700 } : undefined}
-                    title={vencida ? "Vencida: pasó la fecha planificada y no hay fecha real" : "Fecha planificada de mitigación"}>
-                    {[r.estrategia, r.fechaPlan ? `plan ${ddmmIso(r.fechaPlan)}${vencida ? " ⚠ vencida" : ""}` : null].filter(Boolean).join(" · ") || "—"}
-                  </div>
-                </td>
-                <td>{r.responsable || "—"}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {resto > 0 && <p className={s.nota}>y {cuantos(resto, "riesgo abierto más", "riesgos abiertos más")} en los tableros de los proyectos.</p>}
+      {riesgos.length > 0 && (
+        <div className={`${s.chips} ${s.noPrint}`} role="group" aria-label="Filtrar riesgos">
+          <button type="button" aria-haspopup="dialog" title="Ver los riesgos que aún no se resuelven" onClick={() => setFiltro({ tipo: "pendientes" })}>
+            Pendientes · {abiertos.length}
+          </button>
+          {personas.map((p) => (
+            <button key={p} type="button" aria-haspopup="dialog" title={`Ver los riesgos de ${p}`} onClick={() => setFiltro({ tipo: "responsable", nombre: p })}>
+              {p} · {porPersona.get(p)!.length}
+            </button>
+          ))}
+        </div>
+      )}
+      {abiertos.length
+        ? <TablaDeRiesgos riesgos={vistos} hoy={hoy} />
+        : <p className={s.vacio}>Sin riesgos abiertos en los proyectos ligados.</p>}
+      {resto > 0 && <p className={s.nota}>y {cuantos(resto, "riesgo abierto más", "riesgos abiertos más")}: están todos en «Pendientes».</p>}
+      {/* La ventana va a document.body: dentro del tablero (container-type) un position: fixed no cubriría la pantalla. */}
+      {filtro && createPortal(
+        <Modal open onClose={cerrar} width={980} label={titulo}>
+          <div className={`${s.tablero} ${s.ventana}`}>
+            <div className={s.ventanaCab}>
+              <div>
+                <h2>{titulo} · {enVentana.length}</h2>
+                <div className={s.nota}>{explica}</div>
+              </div>
+              <button type="button" className={s.cerrar} onClick={cerrar} aria-label="Cerrar">✕</button>
+            </div>
+            <div className={s.ventanaCuerpo}>
+              {enVentana.length
+                ? <TablaDeRiesgos riesgos={enVentana} hoy={hoy} completo />
+                : <p className={s.vacio}>Sin riesgos pendientes.</p>}
+            </div>
+          </div>
+        </Modal>,
+        document.body,
+      )}
     </>
   );
 }
@@ -293,27 +413,43 @@ const CLASE_EST: Record<EstadoAcuerdo, string> = {
 const ETQ_CIERRE: Record<CierreAcuerdo, string> = { cumplido: "Cumplido", desestimado: "Desestimado" };
 const mensajeError = (e: unknown) => (e instanceof Error ? e.message : "No se pudo guardar");
 
+/** Un proyecto ligado a la prioridad, a cuyo tablero también puede ir un acuerdo. */
+export interface ProyectoDeAcuerdo { codigo: string; nombre: string }
+
+/** Lo que le pasa al item del tablero al cerrar el acuerdo (2026-12-30). */
+const CIERRE_EN_TABLERO: Record<CierreAcuerdo, string> = { cumplido: "pasa a Done", desestimado: "se archiva" };
+
 /** Acuerdos de la prioridad, con el diseño y las reglas del HTML: estado automático por fecha (en curso, en riesgo a 2 días o
- *  menos, vencido) y cierre a mano (Cumplido / Desestimado, sin vuelta atrás). Registra y cierra quien tiene edit_acuerdos_gg. */
-export function Acuerdos({ acuerdos, error, responsables, puedeEditar, hoyIso, onAgregar, onCerrar }: {
+ *  menos, vencido) y cierre a mano (Cumplido / Desestimado, sin vuelta atrás). Registra y cierra quien tiene edit_acuerdos_gg.
+ *  Desde el 2026-12-30 cada acuerdo también va al tablero de uno de los proyectos ligados, como un item «Acuerdo» al final de
+ *  Lanzamiento (lo hace el servidor; aquí solo se elige el proyecto y se muestra la nota de lo que pasó). */
+export function Acuerdos({ acuerdos, error, responsables, proyectos, puedeEditar, hoyIso, onAgregar, onCerrar }: {
   /** null mientras cargan. */
   acuerdos: Acuerdo[] | null; error: string | null;
-  responsables: ResponsableAcuerdo[]; puedeEditar: boolean; hoyIso: string;
-  onAgregar: (d: DatosAcuerdo) => Promise<void>;
-  onCerrar: (id: string, estado: CierreAcuerdo) => Promise<void>;
+  responsables: ResponsableAcuerdo[];
+  /** Los proyectos ligados a la prioridad (no los PML: no tienen tablero de proyecto). */
+  proyectos: ProyectoDeAcuerdo[];
+  puedeEditar: boolean; hoyIso: string;
+  /** Guardan y devuelven la nota de lo que pasó en el tablero del proyecto (null = nada que decir). */
+  onAgregar: (d: DatosAcuerdo) => Promise<string | null>;
+  onCerrar: (id: string, estado: CierreAcuerdo) => Promise<string | null>;
 }) {
   const [verCerrados, setVerCerrados] = useState(false);
   const [cerrando, setCerrando] = useState<string | null>(null);
   const [errorCierre, setErrorCierre] = useState<string | null>(null);
+  const [notaCierre, setNotaCierre] = useState<string | null>(null);
   const lista = acuerdos ?? [];
   const { abiertos, cerrados } = contarAcuerdos(lista);
   const visibles = lista.filter((a) => verCerrados || !acuerdoCerrado(a.estado));
 
   const cerrar = async (a: Acuerdo, estado: CierreAcuerdo) => {
-    if (!window.confirm(`¿Marcar como ${estado}?\n\n"${a.acuerdo}"\n\nEsta acción no se puede revertir.`)) return;
+    const aviso = `¿Marcar como ${estado}?\n\n"${a.acuerdo}"\n\nSi también es un item del tablero de un proyecto, ese item ${CIERRE_EN_TABLERO[estado]}.`
+      + "\nEsta acción no se puede revertir.";
+    if (!window.confirm(aviso)) return;
     setCerrando(a.id);
     setErrorCierre(null);
-    try { await onCerrar(a.id, estado); } catch (e) { setErrorCierre(mensajeError(e)); } finally { setCerrando(null); }
+    setNotaCierre(null);
+    try { setNotaCierre(await onCerrar(a.id, estado)); } catch (e) { setErrorCierre(mensajeError(e)); } finally { setCerrando(null); }
   };
 
   return (
@@ -361,27 +497,37 @@ export function Acuerdos({ acuerdos, error, responsables, puedeEditar, hoyIso, o
             );
           })}
       {errorCierre && <p className={s.errorForm} role="alert">{errorCierre}</p>}
-      {puedeEditar && acuerdos !== null && <NuevoAcuerdo responsables={responsables} onAgregar={onAgregar} />}
+      {notaCierre && <p className={s.notaGuardado} role="status">{notaCierre}</p>}
+      {puedeEditar && acuerdos !== null && <NuevoAcuerdo responsables={responsables} proyectos={proyectos} onAgregar={onAgregar} />}
     </div>
   );
 }
 
-/** Formulario del HTML: acuerdo, responsable (Gerencia General primero, luego el directorio) y fecha. */
-function NuevoAcuerdo({ responsables, onAgregar }: { responsables: ResponsableAcuerdo[]; onAgregar: (d: DatosAcuerdo) => Promise<void> }) {
+/** Formulario del HTML: acuerdo, responsable (Gerencia General primero, luego el directorio) y fecha. Desde el 2026-12-30 también
+ *  el proyecto a cuyo tablero va: con uno solo ligado, ese; con varios, se elige; sin ninguno, queda solo aquí. */
+function NuevoAcuerdo({ responsables, proyectos, onAgregar }: {
+  responsables: ResponsableAcuerdo[]; proyectos: ProyectoDeAcuerdo[]; onAgregar: (d: DatosAcuerdo) => Promise<string | null>;
+}) {
   const [acuerdo, setAcuerdo] = useState("");
   const [responsable, setResponsable] = useState("");
   const [fecha, setFecha] = useState("");
+  const [elegido, setElegido] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nota, setNota] = useState<string | null>(null);
   const opciones = [...responsables].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const unico = proyectos.length === 1 ? proyectos[0] : null;
+  // Si el proyecto elegido dejó de estar ligado (llegó en vivo), se vuelve a elegir.
+  const proyecto = unico?.codigo ?? (proyectos.some((x) => x.codigo === elegido) ? elegido : "");
 
   const enviar = async (ev: FormEvent) => {
     ev.preventDefault();
     if (guardando) return;
     setGuardando(true);
     setError(null);
+    setNota(null);
     try {
-      await onAgregar({ acuerdo, responsable, fecha });
+      setNota(await onAgregar({ acuerdo, responsable, fecha, ...(proyecto ? { proyecto } : {}) }));
       setAcuerdo(""); setResponsable(""); setFecha("");
     } catch (e) {
       setError(mensajeError(e));
@@ -404,9 +550,25 @@ function NuevoAcuerdo({ responsables, onAgregar }: { responsables: ResponsableAc
         </select>
       </label>
       <label>Fecha<input type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} /></label>
+      {proyectos.length > 1 && (
+        <label className={s.full}>Proyecto
+          <select required value={proyecto} onChange={(e) => setElegido(e.target.value)}>
+            <option value="" disabled>Selecciona el tablero al que va…</option>
+            {proyectos.map((x) => <option key={x.codigo} value={x.codigo}>{x.codigo} · {x.nombre}</option>)}
+          </select>
+        </label>
+      )}
+      <p className={`${s.pista} ${s.full}`}>
+        {unico
+          ? <>También se agrega al tablero <b>{unico.codigo}</b> como un item «Acuerdo» al final de Lanzamiento, y Vali les avisa a su PM y al responsable.</>
+          : proyectos.length
+            ? "También se agrega al tablero del proyecto que elijas como un item «Acuerdo» al final de Lanzamiento, y Vali les avisa a su PM y al responsable."
+            : "Esta prioridad no tiene proyectos ligados: el acuerdo queda solo aquí."}
+      </p>
       <div className={`${s.acciones} ${s.full}`}>
         <button className={s.btn} type="submit" disabled={guardando}>{guardando ? "Guardando…" : "+ Agregar acuerdo"}</button>
         {error && <span className={s.errorForm} role="alert">{error}</span>}
+        {nota && <span className={s.notaGuardado} role="status">{nota}</span>}
       </div>
       <div className={`${s.acciones} ${s.full}`}>
         <button className={`${s.btn} ${s.sec}`} type="button" disabled>Descargar tablero actualizado</button>

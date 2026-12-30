@@ -8,6 +8,7 @@ import { getAtrasoDetalles, getBoardAlcances, getOnHold, getProjItemBaselines } 
 import { buildDashboardData } from "@/lib/dashboardData";
 import { aplicarOnHold } from "@/lib/onHold";
 import { buildStatusReportDataForBoard, type StatusReportData } from "@/lib/statusReportData";
+import { nombresCku } from "@/lib/responsablesCku";
 import { esRolCku, type AppUser } from "@/lib/permissions";
 import { ckuDeEmail, sameCku } from "@/lib/players";
 import { splitBoardName } from "@/lib/proj";
@@ -85,7 +86,7 @@ export function proyectosVisibles(data: DashboardData, u: UsuarioChat): ProjBoar
 /** Los proyectos del usuario. Espera los datos a lo más ESPERA_DATOS_MS (si no, SinDatosAun). */
 export async function proyectosDe(u: UsuarioChat): Promise<ProjBoard[]> {
   const boards = proyectosVisibles(await conLimite(cargarDashboard(), ESPERA_DATOS_MS), u);
-  if (!boards.length) throw new AvisoChat("No tienes proyectos asignados para ver su Status Card.");
+  if (!boards.length) throw new AvisoChat("No tienes proyectos asignados para ver su CPM.");
   return boards;
 }
 
@@ -93,7 +94,7 @@ export async function proyectosDe(u: UsuarioChat): Promise<ProjBoard[]> {
 export async function statusCardDe(u: UsuarioChat, boardId: string): Promise<StatusReportData> {
   const data = await conLimite(cargarDashboard(), ESPERA_DATOS_MS);
   const board = proyectosVisibles(data, u).find((b) => b.id === boardId);
-  if (!board) throw new AvisoChat("Ese proyecto ya no está disponible (puede estar en On Hold). Vuelve a pedir la Status Card.");
+  if (!board) throw new AvisoChat("Ese proyecto ya no está disponible (puede estar en On Hold). Vuelve a pedir el CPM.");
   return armar(data, board);
 }
 
@@ -113,5 +114,6 @@ function armar(data: DashboardData, board: ProjBoard): StatusReportData {
     atrasoDetalles: data.atrasoDetalles,
     alcance: data.boardAlcance[board.id]?.alcance ?? "",
     now: Date.now(),
+    ckus: nombresCku(data.directorio),
   });
 }

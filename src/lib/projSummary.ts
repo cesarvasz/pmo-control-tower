@@ -141,17 +141,21 @@ export interface WorkUnit {
    *  plantilla vieja (rowRange en statusReportData.ts) y "Cierre VMO (OP) del
    *  proyecto": esas fechas se miran a nivel ITEM, nunca a nivel hito. */
   stepDeadline: Date | null;
+  /** Responsible del item (step) padre («Resp» si viene vacío): el dueño del entregable, que el CPM muestra en su fila. Igual
+   *  al del item cuando no tiene subitems. */
+  stepResponsible?: string;
 }
 
 export function flattenBoardUnits(items: ProjItem[]): WorkUnit[] {
   const out: WorkUnit[] = [];
   for (const it of items) {
+    const stepResponsible = it.responsible || it.resp || "";
     if (it.subitems.length > 0) {
       for (const s of it.subitems) {
-        out.push({ id: s.id, name: s.name, grupo: it.grupo, status: s.status, estado: s.estado, deadline: s.deadline, actualEnd: s.actualEnd, startDate: s.startDate, entrega: s.entrega, responsible: s.responsible, stepId: it.id, stepName: it.name, stepStartDate: it.startDate, stepDeadline: it.deadline });
+        out.push({ id: s.id, name: s.name, grupo: it.grupo, status: s.status, estado: s.estado, deadline: s.deadline, actualEnd: s.actualEnd, startDate: s.startDate, entrega: s.entrega, responsible: s.responsible, stepId: it.id, stepName: it.name, stepStartDate: it.startDate, stepDeadline: it.deadline, stepResponsible });
       }
     } else {
-      out.push({ id: it.id, name: it.name, grupo: it.grupo, status: it.status, estado: it.estado, deadline: it.deadline, actualEnd: it.endDate, startDate: it.startDate, entrega: it.entrega, responsible: it.responsible, stepId: it.id, stepName: it.name, stepStartDate: it.startDate, stepDeadline: it.deadline });
+      out.push({ id: it.id, name: it.name, grupo: it.grupo, status: it.status, estado: it.estado, deadline: it.deadline, actualEnd: it.endDate, startDate: it.startDate, entrega: it.entrega, responsible: it.responsible, stepId: it.id, stepName: it.name, stepStartDate: it.startDate, stepDeadline: it.deadline, stepResponsible });
     }
   }
   return out;

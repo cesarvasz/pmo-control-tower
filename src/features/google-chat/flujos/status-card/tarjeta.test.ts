@@ -85,7 +85,7 @@ describe("Status Card en Google Chat", () => {
     expect(t.header).toEqual({ title: "PM-013 · TDP ADU", subtitle: "Status Ejecutivo PMO · al 23 nov 2026" });
     const s = secciones(t);
     expect(s[0].widgets.map((w) => (w.decoratedText as { topLabel: string }).topLabel)).toEqual(["Salud", "Atraso", "Cierre estimado"]);
-    expect(s[1].widgets[0]).toEqual({ image: { imageUrl: "https://storage/img.png?token=x", altText: "Status Card de PM-013 · TDP ADU", onClick: { openLink: { url: "https://storage/img.png?token=x" } } } });
+    expect(s[1].widgets[0]).toEqual({ image: { imageUrl: "https://storage/img.png?token=x", altText: "CPM de PM-013 · TDP ADU", onClick: { openLink: { url: "https://storage/img.png?token=x" } } } });
     expect(JSON.stringify(s[1].widgets[1])).toContain("hasta el 30 nov 2026");
     const botones = JSON.stringify(s[2]);
     expect(botones).toContain('"text":"Ver en grande"');

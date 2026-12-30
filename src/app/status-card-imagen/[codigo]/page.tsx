@@ -10,7 +10,7 @@ import { PREFIJO_CODIGO } from "@/features/google-chat/flujos/status-card/codigo
 import HojaStatusCard from "./HojaStatusCard";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Status Card", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "CPM", robots: { index: false, follow: false } };
 
 export default async function Page({ params }: { params: Promise<{ codigo: string }> }) {
   const { codigo } = await params;

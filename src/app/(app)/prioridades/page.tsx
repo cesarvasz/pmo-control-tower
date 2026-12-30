@@ -6,9 +6,10 @@
 // iniciativas) lo arma el servidor (features/tableros/dominio/prioridades.ts). Lo calculado sale de los mismos datos que el
 // Control Tower y el Status Card (lib/prioridades.ts), así que los números coinciden con esas pantallas. Lo que está en On Hold
 // no cuenta (`data` ya viene sin eso). El resumen de la semana (actividades cerradas y avance real) y el Avance vs Plan (el del
-// Status Card) se calculan. Las metas (año, trimestre y semana) son KPIs de negocio: por ahora datos fijos (Aduana y FI BackOffice 2027, ver
-// METAS_KPI_PROVISIONALES), la semanal pendiente. Los riesgos salen de la pestaña «Riesgos» de los tableros de
-// los proyectos ligados (2026-12-29, /api/prioridades/riesgos). Los acuerdos se registran en la reunión y se guardan en la app
+// Status Card) se calculan. Las metas del año y del trimestre son KPIs de negocio: por ahora datos fijos (ver
+// METAS_KPI_PROVISIONALES); la de la semana se calcula (2026-12-30: actividades e hitos cerrados a tiempo, riesgos vencidos y
+// cerrados a tiempo). Los riesgos salen de la pestaña «Riesgos» de los tableros de los proyectos ligados (2026-12-29,
+// /api/prioridades/riesgos, en todos sus estados). Los acuerdos se registran en la reunión y se guardan en la app
 // (2026-12-29, /api/prioridades/acuerdos; reglas en features/tableros/dominio/acuerdos.ts). Cada Sponsor ve solo sus prioridades;
 // todas, quien tiene la acción prioridades_ver_todas (Admin siempre). Lo filtra el servidor (2026-12-29).
 
@@ -19,8 +20,8 @@ import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio, type ElementoPortafolio } from "@/lib/portafolio";
 import { sinAtrasosComoCien } from "@/lib/prioridades";
 import {
-  avancePrioridad, avanceVsPlanPrioridad, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad,
-  resumenSemana, saludPrioridad,
+  avancePrioridad, avanceVsPlanPrioridad, cerradosEnTiempoSemana, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe,
+  pmsDePrioridad, resumenSemana, riesgosSemana, saludPrioridad,
 } from "@/lib/prioridades";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { conActividad } from "@/lib/actividad";
@@ -96,20 +97,28 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
   const [hoyIso] = useState(hoyLocal);
   const cargaAcuerdos = useCarga<AcuerdosPrioridad>(`/api/prioridades/acuerdos?prioridad=${encodeURIComponent(p.id)}`);
   // Guardar y volver a leer cuentan como UN guardado en el aviso de actividad. La campanita de esta ventana se entera por el
-  // evento (los avisos en vivo no recargan la pestaña que hizo el cambio).
+  // evento (los avisos en vivo no recargan la pestaña que hizo el cambio). Cada uno devuelve la nota de lo que pasó en el tablero
+  // del proyecto (2026-12-30: el acuerdo también es un item «Acuerdo» de su tablero).
   const agregarAcuerdo = (d: DatosAcuerdo) => conActividad("guardado", async () => {
-    await enviar("/api/prioridades/acuerdos", "POST", { prioridadId: p.id, ...d }, { actividad: "silenciosa" });
+    const r = await enviar<{ nota?: string | null }>("/api/prioridades/acuerdos", "POST", { prioridadId: p.id, ...d }, { actividad: "silenciosa" });
     window.dispatchEvent(new Event(EVENTO_ACUERDOS_CAMBIARON));
     await cargaAcuerdos.recargar();
+    return r.nota ?? null;
   });
   const cerrarAcuerdo = (id: string, estado: CierreAcuerdo) => conActividad("guardado", async () => {
-    await enviar("/api/prioridades/acuerdos", "PATCH", { id, estado }, { actividad: "silenciosa" });
+    const r = await enviar<{ nota?: string | null }>("/api/prioridades/acuerdos", "PATCH", { id, estado }, { actividad: "silenciosa" });
     window.dispatchEvent(new Event(EVENTO_ACUERDOS_CAMBIARON));
     await cargaAcuerdos.recargar();
+    return r.nota ?? null;
   });
+  const proyectos = ligados.elementos.filter((e) => e.tipo === "proyecto");
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados.elementos);
   const hitos = hitosPrioridad(ligados.elementos, data.proj, hoy);
   const resumen = resumenSemana(completadasSemana(ligados.elementos, data.proj, hoy), avancePrioridad(ligados.elementos, data.proj, hoy));
+  const metaSemana = {
+    cerradosEnTiempo: cerradosEnTiempoSemana(ligados.elementos, data.proj, hoy),
+    riesgos: riesgos ? riesgosSemana(riesgos, hoyIso) : null,
+  };
   const trimestre = trimestreDeMeta(anio, hoy);
   return (
     <VistaTablero
@@ -120,6 +129,7 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
       avance={avanceVsPlanPrioridad(ligados.elementos, data.proj)}
       resumen={resumen}
       metas={metasKpiDe(p.corto, anio)}
+      metaSemana={metaSemana}
       anio={anio}
       trimestre={trimestre}
       hitos={hitos}
@@ -130,13 +140,14 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
           acuerdos={cargaAcuerdos.data?.acuerdos ?? null}
           error={cargaAcuerdos.error}
           responsables={cargaAcuerdos.data?.responsables ?? []}
+          proyectos={proyectos}
           puedeEditar={!!cargaAcuerdos.data?.puedeEditar}
           hoyIso={hoyIso}
           onAgregar={agregarAcuerdo}
           onCerrar={cerrarAcuerdo}
         />
       }
-      cpm={<Cpm proyectos={ligados.elementos.filter((e) => e.tipo === "proyecto")} data={data} />}
+      cpm={<Cpm proyectos={proyectos} data={data} />}
     />
   );
 }

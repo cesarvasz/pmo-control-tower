@@ -32,8 +32,8 @@ export function campoProyecto(boards: Pick<ProjBoard, "id" | "name">[]): CampoCh
 /** El diálogo: elegir el proyecto. */
 export function tarjetaElegirProyecto(boards: Pick<ProjBoard, "id" | "name">[], url: string, extra: { leidos?: Leidos; errores?: string[] } = {}): Tarjeta {
   return tarjetaFormulario({
-    titulo: "Status Card", campos: [campoProyecto(boards)], url, flujo: CLAVE_STATUS_CARD,
-    enviar: { texto: "Ver Status Card", accion: ACCION_VER }, ...extra,
+    titulo: "CPM", campos: [campoProyecto(boards)], url, flujo: CLAVE_STATUS_CARD,
+    enviar: { texto: "Ver CPM", accion: ACCION_VER }, ...extra,
   });
 }
 
@@ -41,7 +41,7 @@ export function tarjetaElegirProyecto(boards: Pick<ProjBoard, "id" | "name">[], 
 export function tarjetaCargando(url: string, mensaje = "Estoy cargando los proyectos del portafolio. Toca «Reintentar» en unos segundos."): Tarjeta {
   return {
     sections: [
-      { header: "Status Card", widgets: [{ textParagraph: { text: `⏳ ${escapar(mensaje)}` } }] },
+      { header: "CPM", widgets: [{ textParagraph: { text: `⏳ ${escapar(mensaje)}` } }] },
       { widgets: [{ buttonList: { buttons: [
         botonBot({ url, flujo: CLAVE_STATUS_CARD, accion: ACCION_RECARGAR, texto: "Reintentar" }),
         botonBot({ url, flujo: CLAVE_STATUS_CARD, accion: "cancelar", texto: "Cancelar", secundario: true }),
@@ -102,7 +102,7 @@ export function tarjetaConImagen(d: StatusReportData, o: { url: string; enlace: 
         dato("Cierre estimado", color(d.cierre_estimado_tone, `<b>${escapar(d.cierre_estimado)}</b>`), d.cierre_estimado_sub || undefined),
       ] },
       { widgets: [
-        { image: { imageUrl: o.imagen, altText: `Status Card de ${encabezado(d).title}`, onClick: { openLink: { url: o.imagen } } } },
+        { image: { imageUrl: o.imagen, altText: `CPM de ${encabezado(d).title}`, onClick: { openLink: { url: o.imagen } } } },
         { textParagraph: { text: `<font color="${NEUTRAL}"><i>Toca la imagen para verla en grande. Se puede ver hasta el ${fechaCorta(o.vence)}.</i></font>` } },
       ] },
       { widgets: [{ buttonList: { buttons: [

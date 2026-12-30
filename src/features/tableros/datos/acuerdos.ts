@@ -1,6 +1,8 @@
 // SOLO SERVIDOR. Acuerdos de Prioridades GG (2026-12-29): leer, registrar y cerrar los acuerdos de una prioridad. Las reglas
 // (validación, estado calculado, orden) viven en dominio/acuerdos.ts; la tabla, en
 // supabase/migrations/20261229180000_prioridad_acuerdos.sql. La pantalla se entera de los cambios de otros por los avisos en vivo.
+// Desde el 2026-12-30 un acuerdo también puede ser un item «Acuerdo» del tablero de un proyecto (elemento_id): lo agrega y lo cierra
+// datos/acuerdos-tablero.ts; el Done que se le pone en el tablero lo cumple aquí (cumplirAcuerdoDeElemento, desde valor.cambiar).
 
 import { getSupabaseAdmin, leerFilas, unwrap, unwrapOne } from "@/lib/supabase-admin";
 import type { Tables } from "@/types/supabase";
@@ -96,12 +98,26 @@ export async function prioridadDelAcuerdo(id: string): Promise<string | null> {
   return unwrap(await db().from("prioridad_acuerdos").select("estrategia_id").eq("id", id).maybeSingle())?.estrategia_id ?? null;
 }
 
-/** Marca el acuerdo cumplido o desestimado. Solo si sigue «en curso»: un cierre no se revierte ni se cambia. */
-export async function cerrarAcuerdo(id: string, estado: CierreAcuerdo, me: AutorAcuerdo): Promise<void> {
+/** Marca el acuerdo cumplido o desestimado. Solo si sigue «en curso»: un cierre no se revierte ni se cambia. Devuelve el item del
+ *  tablero que es ese acuerdo (null = no tiene), para llevarle el cierre. */
+export async function cerrarAcuerdo(id: string, estado: CierreAcuerdo, me: AutorAcuerdo): Promise<string | null> {
   const f = unwrap(await db().from("prioridad_acuerdos")
     .update({ estado, cerrado_nombre: nombreDe(me), cerrado_at: new Date().toISOString() })
-    .eq("id", id).eq("estado", "en curso").select("id").maybeSingle());
-  if (f) return;
+    .eq("id", id).eq("estado", "en curso").select("id, elemento_id").maybeSingle());
+  if (f) return f.elemento_id;
   const existe = unwrap(await db().from("prioridad_acuerdos").select("id").eq("id", id).maybeSingle());
   throw existe ? new ErrorTablero(409, "Ese acuerdo ya estaba cerrado") : new ErrorTablero(404, "El acuerdo ya no existe");
+}
+
+/** Done en el tablero → el acuerdo que es ese item queda cumplido (2026-12-30), si seguía «en curso». Nunca falla: el Done ya
+ *  quedó; si no se pudo, se anota en el log y se cierra a mano en Prioridades. */
+export async function cumplirAcuerdoDeElemento(elementoId: string, me: AutorAcuerdo): Promise<void> {
+  try {
+    const { error } = await db().from("prioridad_acuerdos")
+      .update({ estado: "cumplido", cerrado_nombre: nombreDe(me), cerrado_at: new Date().toISOString() })
+      .eq("elemento_id", elementoId).eq("estado", "en curso");
+    if (error) throw new Error(error.message);
+  } catch (err) {
+    console.error("[acuerdos] no se marcó cumplido el acuerdo del item", elementoId, err);
+  }
 }

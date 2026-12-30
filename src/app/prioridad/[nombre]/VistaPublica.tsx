@@ -16,17 +16,18 @@ import s from "./vistaPublica.module.css";
 
 const API_ACUERDOS = "/api/prioridad-publica/acuerdos";
 
-/** Guarda en la ruta pública (sin sesión: fetch directo, no authedFetch) y devuelve la lista al día de la prioridad. */
-async function guardarAcuerdo(metodo: "POST" | "PATCH", cuerpo: Record<string, unknown>): Promise<Acuerdo[]> {
+/** Guarda en la ruta pública (sin sesión: fetch directo, no authedFetch) y devuelve la lista al día de la prioridad y la nota de lo
+ *  que pasó en el tablero del proyecto (2026-12-30: el acuerdo también es un item «Acuerdo» de su tablero). */
+async function guardarAcuerdo(metodo: "POST" | "PATCH", cuerpo: Record<string, unknown>): Promise<{ acuerdos: Acuerdo[]; nota: string | null }> {
   let res: Response;
   try {
     res = await fetch(API_ACUERDOS, { method: metodo, headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
   } catch {
     throw new Error("Sin conexión: no se guardó. Intenta de nuevo.");
   }
-  const datos = (await res.json().catch(() => ({}))) as { acuerdos?: Acuerdo[]; error?: string };
+  const datos = (await res.json().catch(() => ({}))) as { acuerdos?: Acuerdo[]; nota?: string | null; error?: string };
   if (!res.ok || !datos.acuerdos) throw new Error(datos.error || "No se pudo guardar. Intenta de nuevo.");
-  return datos.acuerdos;
+  return { acuerdos: datos.acuerdos, nota: datos.nota ?? null };
 }
 
 /** Cada cuánto se vuelve a pedir con la pestaña a la vista, y cuánto tiene que haber pasado para pedirla al volver a ella. */
@@ -52,8 +53,14 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
     setBase(delServidor.acuerdos);
     setAcuerdos(delServidor.acuerdos);
   }
-  const agregarAcuerdo = async (d: DatosAcuerdo) => setAcuerdos(await guardarAcuerdo("POST", { prioridadId: vista.prioridad.id, ...d }));
-  const cerrarAcuerdo = async (id: string, estado: CierreAcuerdo) => setAcuerdos(await guardarAcuerdo("PATCH", { id, estado }));
+  const pintar = ({ acuerdos: lista, nota }: { acuerdos: Acuerdo[]; nota: string | null }) => {
+    setAcuerdos(lista);
+    return nota;
+  };
+  const agregarAcuerdo = async (d: DatosAcuerdo) => pintar(await guardarAcuerdo("POST", { prioridadId: vista.prioridad.id, ...d }));
+  const cerrarAcuerdo = async (id: string, estado: CierreAcuerdo) => pintar(await guardarAcuerdo("PATCH", { id, estado }));
+  // Los proyectos ligados: a cuyo tablero también va cada acuerdo (los PML no tienen tablero de proyecto).
+  const proyectos = vista.ligados.filter((l) => l.tipo === "proyecto");
   const [actualizando, iniciar] = useTransition();
   const ultima = useRef(0);
   const actualizar = () => {
@@ -114,6 +121,7 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
           avance={vista.avance}
           resumen={vista.resumen}
           metas={vista.metas}
+          metaSemana={vista.metaSemana}
           anio={p.anio}
           trimestre={trimestreDeMeta(p.anio, aFecha(vista.hoyIso))}
           hitos={vista.hitos}
@@ -121,8 +129,8 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
           hoyIso={vista.hoyIso}
           acuerdos={
             <Acuerdos
-              acuerdos={acuerdos} error={null} responsables={delServidor.responsables} puedeEditar hoyIso={vista.hoyIso}
-              onAgregar={agregarAcuerdo} onCerrar={cerrarAcuerdo}
+              acuerdos={acuerdos} error={null} responsables={delServidor.responsables} proyectos={proyectos} puedeEditar
+              hoyIso={vista.hoyIso} onAgregar={agregarAcuerdo} onCerrar={cerrarAcuerdo}
             />
           }
           cpm={<Cpm proyectos={vista.cpm} />}
@@ -132,8 +140,8 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
   );
 }
 
-/** El CPM del proyecto elegido (con varios proyectos ligados, se elige con chips), como en /prioridades. Sin el enlace al Status
- *  Card: ese abre la app, que pide sesión. */
+/** El CPM del proyecto elegido (con varios proyectos ligados, se elige con chips), como en /prioridades. Sin el enlace «Ir a
+ *  CPM»: ese abre la app, que pide sesión. */
 function Cpm({ proyectos }: { proyectos: CpmPublico[] }) {
   const [elegido, setElegido] = useState<string | null>(null);
   const e = proyectos.find((x) => x.id === elegido) ?? proyectos[0] ?? null;

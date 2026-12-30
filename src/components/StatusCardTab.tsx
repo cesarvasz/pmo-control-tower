@@ -1,13 +1,12 @@
 "use client";
 
-// Pestaña "Status Card" de ProjectReportModal — el MISMO Status Ejecutivo PMO
-// que la ventana del Status Card (StatusReport + buildStatusReportDataForBoard),
-// acá en modo solo lectura (sin los render props editables de Alcance/Responsable/
-// Motivo — esos se editan en la ventana, botón «Status Card» del tablero).
+// Pestaña "CPM" de ProjectReportModal — el MISMO Status Ejecutivo PMO que la ventana del CPM (antes «Status Card»; StatusReport +
+// buildStatusReportDataForBoard), acá en modo solo lectura.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useData } from "@/context/DataContext";
 import { actividadesComoFases } from "@/lib/statusActividades";
+import { nombresCku } from "@/lib/responsablesCku";
 import StatusReportPantalla from "@/components/StatusReportPantalla";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import type { ProjBoard, ProjItem } from "@/types";
@@ -15,6 +14,8 @@ import type { ProjBoard, ProjItem } from "@/types";
 export default function StatusCardTab({ board, items }: { board: ProjBoard; items: ProjItem[] }) {
   const { data } = useData();
   const [now] = useState(() => Date.now());
+  // Los CKU del Directorio: su nombre sale resaltado en la columna «Responsible».
+  const ckus = useMemo(() => nombresCku(data?.directorio ?? []), [data]);
 
   const reportData = buildStatusReportDataForBoard({
     board, items,
@@ -22,15 +23,15 @@ export default function StatusCardTab({ board, items }: { board: ProjBoard; item
     atrasoDetalles: data?.atrasoDetalles,
     alcance: data?.boardAlcance[board.id]?.alcance ?? "",
     now,
+    ckus,
   });
 
   return (
     <div>
       <p className="mb-3 text-[0.78rem] text-[var(--text-muted)]">
-        El mismo Status Card del botón «🗂 Status Card» del tablero — acá en solo lectura. Para editar Alcance,
-        Responsable o Plan de Acción de un atraso, ábrelo desde ahí.
+        El mismo CPM del botón «🗂 CPM» del tablero, acá en solo lectura.
       </p>
-      <StatusReportPantalla data={reportData} actividadesDe={(id) => actividadesComoFases(items.find((p) => p.id === id), now)} />
+      <StatusReportPantalla data={reportData} actividadesDe={(id) => actividadesComoFases(items.find((p) => p.id === id), now, ckus)} />
     </div>
   );
 }

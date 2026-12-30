@@ -27,7 +27,7 @@ export function EnlaceStatusCard({ boardId, className, style, title, children }:
   return (
     <a
       href={conStatusCard(pathname, "", boardId)}
-      className={className} style={style} title={title ?? "Ver el Status Card de este proyecto"}
+      className={className} style={style} title={title ?? "Ver el CPM de este proyecto"}
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // nueva pestaña: como un enlace normal
         e.preventDefault();

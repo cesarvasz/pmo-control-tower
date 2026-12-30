@@ -9,7 +9,7 @@
 // items → actividades. Se listan las unidades que ENTRAN en la nota, así que cada etiqueta cuadra con el %
 // de su fuente; en Cumplimiento también se ven las actividades excusadas (con su etiqueta «no cuenta») y,
 // en ambos, cuántas quedan en proceso (y se listan también, con la etiqueta En Proceso). Cada estado se lee solo Cumplido / Incumplido (gris = En Proceso).
-// SOLO en Cumplimiento de Entrega: junto a cada proyecto el botón «Status Card», y junto a cada entregable COMPLETADO (Status
+// SOLO en Cumplimiento de Entrega: junto a cada proyecto el botón «CPM» (antes «Status Card»), y junto a cada entregable COMPLETADO (Status
 // Done) y cada PML CERRADO el de la encuesta NPS (ver CkuEntregableEncuesta). Calidad de Entregas no lleva ninguno de los dos.
 
 import { colorIndicadorCku, tonoIndicadorCku } from "@/lib/kpi";
@@ -274,16 +274,16 @@ function UnidadCumplimiento({ u, cku }: { u: UnidadMedida; cku: string }) {
   );
 }
 
-/** Abre el Status Card del proyecto encima de Players; el CKU solo lo ve, no lo edita (lo edita quien edita su tablero). */
+/** Abre el CPM (antes «Status Card») del proyecto encima de Players; el CKU solo lo ve, no lo edita (lo edita quien edita su tablero). */
 function BotonStatusCard({ boardId }: { boardId: string }) {
   return (
     <EnlaceStatusCard
       boardId={boardId}
       className="rounded-md border px-2 py-0.5 text-[0.65rem] font-semibold text-[var(--accent-light)] hover:bg-[var(--bg-hover)]"
       style={{ borderColor: "var(--border)" }}
-      title="Ver el Status Card de este proyecto"
+      title="Ver el CPM de este proyecto"
     >
-      Status Card
+      CPM
     </EnlaceStatusCard>
   );
 }

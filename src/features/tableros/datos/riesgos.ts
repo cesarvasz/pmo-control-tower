@@ -128,15 +128,15 @@ export async function alertasRiesgos(u: Pick<UsuarioTableros, "personaId" | "pmD
     }));
 }
 
-/** Los riesgos ABIERTOS de los proyectos con esos códigos (PM-2710…), del más crítico al menos: los «Riesgos principales y
- *  mitigación» de una prioridad de Gerencia General. */
+/** Los riesgos de los proyectos con esos códigos (PM-2710…), en TODOS sus estados (ordenarRiesgos: abiertos primero, del más
+ *  crítico al menos): los «Riesgos principales y mitigación» de una prioridad de Gerencia General. La tabla muestra los abiertos;
+ *  el filtro por responsable y la meta de la semana (riesgos cerrados a tiempo) usan también los cerrados (2026-12-30). */
 export async function riesgosDeProyectos(codigos: string[]): Promise<RiesgoPrioridad[]> {
   const limpios = [...new Set(codigos.map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z0-9-]{1,20}$/.test(c)))];
   if (!limpios.length) return [];
   const filas = unwrap(await db().from("riesgos")
     .select("*, tableros!inner(codigo, categoria, archivado_at), personas(nombre)")
     .in("tableros.codigo", limpios).eq("tableros.categoria", "proyecto").is("tableros.archivado_at", null)
-    .in("estado", ["Identificado", "En mitigación"])
     .limit(500)) ?? [];
   return ordenarRiesgos(filas.map((f) => ({
     ...aRiesgo(f), proyecto: f.tableros.codigo ?? "", responsable: f.personas?.nombre ?? null,

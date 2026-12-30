@@ -4,6 +4,8 @@
 //  · Estado automático con la fecha: «en curso»; «en riesgo» si faltan 2 días o menos; «vencido» si ya pasó.
 //  · Manual: «cumplido» o «desestimado». Detienen el cálculo y ya no se revierten.
 //  · Vencido → aviso en la campanita a su responsable (2026-12-29). Gerencia General no es una persona: sus acuerdos no avisan.
+//  · Con un proyecto ligado elegido (2026-12-30) también es un item «Acuerdo» de su tablero, y el cierre va en los dos sentidos:
+//    dominio/acuerdo-en-tablero.ts.
 // La tabla, en supabase/migrations/20261229180000_prioridad_acuerdos.sql; leer y guardar, en datos/acuerdos.ts.
 
 import { esUuid, textoLargo } from "./minutas";
@@ -81,6 +83,9 @@ export interface DatosAcuerdo {
   /** RESPONSABLE_GG o el id de una persona del directorio. */
   responsable: string;
   fecha: string;
+  /** Solo del formulario (2026-12-30): el código del proyecto ligado a cuyo tablero también se agrega como item «Acuerdo». Sin él,
+   *  queda solo en Prioridades. Lo revisa datos/acuerdos-tablero.ts (no validarAcuerdo). */
+  proyecto?: string;
 }
 
 /** Valida y limpia lo que llega del formulario. Devuelve los datos o el primer error, en palabras para la persona. */

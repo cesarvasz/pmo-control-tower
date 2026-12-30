@@ -25,8 +25,8 @@ export const flujoStatusCard: FlujoChat = {
   clave: CLAVE_STATUS_CARD,
   comandoId: 2,
   comando: "/status-card",
-  titulo: "Status Card",
-  descripcion: "ver la Status Card de un proyecto",
+  titulo: "CPM",
+  descripcion: "ver el CPM de un proyecto",
   puedeUsar: (u) => !!u.me && puedeVerStatusCard(u.me),
   precalentar,
 
@@ -48,7 +48,7 @@ export const flujoStatusCard: FlujoChat = {
         throw e;
       }
     }
-    if (accion !== ACCION_VER) throw new AvisoChat("No entendí ese botón. Vuelve a pedir la Status Card.");
+    if (accion !== ACCION_VER) throw new AvisoChat("No entendí ese botón. Vuelve a pedir el CPM.");
 
     let boards, datos;
     const leidosAntes = leerFormulario(evento, [{ nombre: CAMPO_PROYECTO }]);
@@ -60,7 +60,7 @@ export const flujoStatusCard: FlujoChat = {
     } catch (e) {
       if (!(e instanceof SinDatosAun)) throw e;
       return actualizarDialogo(boards
-        ? tarjetaElegirProyecto(boards, url, { leidos: leidosAntes, errores: ["Todavía estoy cargando los datos del proyecto. Toca «Ver Status Card» otra vez en unos segundos."] })
+        ? tarjetaElegirProyecto(boards, url, { leidos: leidosAntes, errores: ["Todavía estoy cargando los datos del proyecto. Toca «Ver CPM» otra vez en unos segundos."] })
         : tarjetaCargando(url));
     }
 
@@ -71,7 +71,7 @@ export const flujoStatusCard: FlujoChat = {
     // La foto se toma DESPUÉS de responder (Google Chat no espera tanto); queda guardada para cuando Google la pida.
     after(() => tomarYGuardar(boardId, emitido, origen).then(() => undefined).catch((e) => console.error("[google-chat] no se pudo tomar la foto de la Status Card", e)));
     return mensajeConTarjeta(
-      `📊 Status Card de *${nombreProyecto(board.name)}*`,
+      `📊 CPM de *${nombreProyecto(board.name)}*`,
       `status-card-${boardId}`,
       tarjetaConImagen(datos, {
         url, imagen,

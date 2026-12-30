@@ -40,6 +40,7 @@ export function buildDashboardData(raw: DashboardRaw): DashboardData {
     .map((it) => ({
       name: it.name,
       email: (it.column_values.find((c) => c.id === RH_EMAIL_COL)?.text ?? "").trim(),
+      rol: (it.column_values.find((c) => c.id === RH_ROLE_COL)?.text ?? "").trim(),
     }))
     .filter((d) => d.name && d.email)
     .sort((a, b) => a.name.localeCompare(b.name));

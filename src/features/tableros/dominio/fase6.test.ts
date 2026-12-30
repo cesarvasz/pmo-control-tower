@@ -32,10 +32,15 @@ describe("Fase 6 · directorio con la forma del Directorio RH", () => {
     expect(x.column_values.find((c) => c.id === "numeric_mkze8mf7")?.text).toBeNull();
   });
 
-  it("el directorio armado así da el mismo listado de correos que la app usa hoy", () => {
-    const hrItems = personasAHrItems([persona({}), persona({ id: "p2", nombre: "Beto", email: "beto@c807.com", mondayItemId: "901", grupo: "PMO" })]);
+  it("el directorio armado así da el mismo listado de correos que la app usa hoy, con su Role (2026-12-30: resalta a los CKU)", () => {
+    const hrItems = personasAHrItems([
+      persona({}), persona({ id: "p2", nombre: "Beto", email: "beto@c807.com", mondayItemId: "901", grupo: "PMO", rol: "CKU" }),
+    ]);
     const d = buildDashboardData(raw({ hrItems }));
-    expect(d.directorio).toEqual([{ name: "Ana López", email: "ana@c807.com" }, { name: "Beto", email: "beto@c807.com" }]);
+    expect(d.directorio).toEqual([
+      { name: "Ana López", email: "ana@c807.com", rol: "DEV, PM" },
+      { name: "Beto", email: "beto@c807.com", rol: "CKU" },
+    ]);
   });
 });
 
