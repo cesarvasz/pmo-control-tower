@@ -8,7 +8,7 @@
 // Alcance y la tabla de Causas de atraso. En pantalla, Launch (Fase 3) es un acordeón: cerrado muestra solo la fase;
 // abierto, sus entregables (y cada entregable, sus actividades). Al imprimir / en la imagen va abierto.
 // Desde el 2026-12-30 se llama «CPM» en la app (pedido del usuario) y cada fila lleva la columna «Responsible» junto a su estado,
-// con los CKU resaltados (lib/responsablesCku.ts).
+// con los CKU resaltados (lib/responsablesCku.ts), y a su lado la columna «Fechas» (inicio – fin del CPM, o la del hito).
 //
 // Se usa en DOS lugares y en ambos se ve idéntico:
 //  · impresión / "Guardar como PDF" → una copia 1:1 montada fuera de pantalla
@@ -43,6 +43,8 @@ const BODY_MAX_PX = (192 * 96) / 25.4; // ≈ 725.7
 
 // Ancho de la columna «Responsible» del CPM (2026-12-30), a la derecha del estado de cada fila.
 const RESP_PX = 112;
+// Columna «Fechas» (2026-12-30, pedido del usuario): inicio – fin del CPM de cada fila (o la fecha del hito), junto al Responsible.
+const FECHAS_PX = 78;
 
 const RESP_TONE_COLOR: Record<string, string> = { violet: VIOLET, blue: BLUE, neutral: NEUTRAL };
 const VALOR_NAMES: Record<StatusBand, string> = { V: "Valuación", A: "Aprobación", L: "Launch", O: "Operación", R: "Revisión" };
@@ -54,6 +56,11 @@ const DAY = 86_400_000;
 const parseDate = (s: string): number => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
 const fmtEs = (t: number): string => { const d = new Date(t); return `${String(d.getUTCDate()).padStart(2, "0")} ${MESES_ABR[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 const f3 = (n: number) => n.toFixed(3);
+/** «2027-01-05» → «05/01/27». */
+const ddmmaa = (s: string): string => { const [y, m, d] = s.split("-"); return `${d}/${m}/${y.slice(2)}`; };
+/** Lo que va en la columna «Fechas»: inicio – fin, la fecha del hito, o nada si la fila no tiene fechas. */
+export const fechasDeFila = (r: Pick<StatusPhase, "start" | "due" | "milestone">): string =>
+  r.milestone ? ddmmaa(r.milestone) : r.start && r.due ? (r.start === r.due ? ddmmaa(r.start) : `${ddmmaa(r.start)} – ${ddmmaa(r.due)}`) : "";
 
 function statusColors(status: StatusPhaseStatus): { fill: string; edge: string; track: string } {
   return ({
@@ -147,8 +154,11 @@ const CSS = `
   padding:5px 12px 4px 12px; background:#fdfdfc; }
 .pmo-report .g-head{ display:flex; align-items:flex-end; margin-bottom:1px; }
 .pmo-report .g-head-label{ width:var(--lw,280px); flex-shrink:0; display:flex; justify-content:flex-end; padding-right:6px; }
-.pmo-report .g-head-resp{ width:var(--rw,112px); flex-shrink:0; font-size:5pt; font-weight:700; letter-spacing:.3px;
-  color:var(--ink-muted); text-transform:uppercase; line-height:11px; }
+.pmo-report .g-head-resp, .pmo-report .g-head-fechas{ width:var(--rw,112px); flex-shrink:0; font-size:5pt; font-weight:700;
+  letter-spacing:.3px; color:var(--ink-muted); text-transform:uppercase; line-height:11px; }
+.pmo-report .g-head-fechas, .pmo-report .g-fechas{ width:var(--fw,78px); padding-left:4px; }
+.pmo-report .g-fechas{ flex-shrink:0; font-size:5.8pt; line-height:1.3; color:var(--ink-sec); white-space:nowrap;
+  font-variant-numeric:tabular-nums; }
 .pmo-report .g-months{ position:relative; height:11px; flex:1; }
 .pmo-report .g-month{ position:absolute; top:0; font-size:4.6pt; color:var(--ink-muted); font-weight:600;
   transform:translateX(1px); border-left:1px solid var(--grid); padding-left:2px; white-space:nowrap; }
@@ -353,6 +363,7 @@ function GanttRow({ r, pct, today, expandible, abierto, onToggle }: {
             <span key={p.nombre} className={p.cku ? "resp-cku" : "resp-otro"} title={p.cku ? `${p.nombre} · CKU` : p.nombre}>{p.nombre}</span>
           ))}
         </span>
+        <span className="g-fechas">{fechasDeFila(r)}</span>
       </div>
       <div className="g-chart">{chart}</div>
     </div>
@@ -413,9 +424,9 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
     ...(r.itemId && actividadesDe ? actividadesDe(r.itemId).map((a) => a.name) : []),
   ]);
   const masLargo = Math.min(100, Math.max(0, ...nombresLargos.map((n) => n.length)));
-  // + la columna «Responsible» (RESP_PX), que va dentro de la etiqueta, junto al estado. El nombre ocupa a lo más 520 px para que
-  // la línea de tiempo no quede angosta.
-  const labelPx = Math.round(Math.min(520, Math.max(280, masLargo * 5.2 + 110))) + RESP_PX;
+  // + las columnas «Responsible» (RESP_PX) y «Fechas» (FECHAS_PX), que van dentro de la etiqueta, junto al estado. El nombre
+  // ocupa a lo más 520 px para que la línea de tiempo no quede angosta.
+  const labelPx = Math.round(Math.min(520, Math.max(280, masLargo * 5.2 + 110))) + RESP_PX + FECHAS_PX;
 
   const tlStart = parseDate(data.timeline_start);
   const tlEnd = parseDate(data.timeline_end);
@@ -452,9 +463,9 @@ const StatusReport = forwardRef<HTMLDivElement, StatusReportProps>(function Stat
         </div>
 
         <div className="section-title"><h2>Línea de tiempo del proyecto</h2><span className="hint">{data.timeline_hint}</span></div>
-        <div className="gantt" style={{ "--lw": `${labelPx}px`, "--rw": `${RESP_PX}px` } as React.CSSProperties}>
+        <div className="gantt" style={{ "--lw": `${labelPx}px`, "--rw": `${RESP_PX}px`, "--fw": `${FECHAS_PX}px` } as React.CSSProperties}>
           <div className="g-head">
-            <div className="g-head-label"><span className="g-head-resp">Responsible</span></div>
+            <div className="g-head-label"><span className="g-head-resp">Responsible</span><span className="g-head-fechas">Fechas</span></div>
             <div className="g-months">
               {months.map((mm, i) => <div key={i} className="g-month" style={{ left: `${f3(mm.x)}%` }}><span>{mm.label}</span></div>)}
             </div>

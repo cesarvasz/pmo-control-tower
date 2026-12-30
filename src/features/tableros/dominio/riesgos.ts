@@ -203,6 +203,3 @@ export interface RiesgoPrioridad extends Pick<Riesgo,
   proyecto: string;
   responsable: string | null;
 }
-
-/** Máximo de riesgos que muestra una prioridad (los más críticos); el resto se cuenta. */
-export const TOPE_RIESGOS_PRIORIDAD = 6;

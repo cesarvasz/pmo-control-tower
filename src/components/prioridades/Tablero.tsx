@@ -14,7 +14,7 @@ import {
 } from "@/lib/prioridades";
 import { spiTone, TONE, type Tone } from "@/lib/reportTheme";
 import {
-  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, riesgoAbierto, TOPE_RIESGOS_PRIORIDAD, type EstadoRiesgo, type NivelCriticidad,
+  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, riesgoAbierto, type EstadoRiesgo, type NivelCriticidad,
   type RiesgoPrioridad,
 } from "@/features/tableros/dominio/riesgos";
 import {
@@ -66,7 +66,6 @@ const estiloSolido = (k: Semaforo) => {
 const dos = (n: number) => String(n).padStart(2, "0");
 const ddmm = (d: Date | null) => (d ? `${dos(d.getDate())}/${dos(d.getMonth() + 1)}` : "—");
 const porcentaje = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
-const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Trimestre de la meta: el actual si el tablero es de este año; Q1 si es de un año que aún no empieza; Q4 si ya pasó. */
 export function trimestreDeMeta(anio: number, hoy: Date): number {
@@ -336,15 +335,14 @@ function TablaDeRiesgos({ riesgos, hoy, completo = false }: { riesgos: RiesgoPri
 
 type FiltroRiesgos = { tipo: "pendientes" } | { tipo: "responsable"; nombre: string };
 
-/** Los riesgos de los proyectos ligados (pestaña «Riesgos» de cada tablero). La tabla muestra los abiertos más críticos. Los
- *  botones de arriba (2026-12-30, pedido del usuario) abren una ventana: «Pendientes» = los abiertos (aún sin resolver), y uno
- *  por responsable con TODOS sus riesgos (primero los pendientes; propuesta mía). El número del botón = las filas de su ventana. */
+/** Los riesgos de los proyectos ligados (pestaña «Riesgos» de cada tablero). Solo los botones-filtro (desde el 2026-12-30,
+ *  pedido del usuario: ya no va la tabla con los abiertos más críticos); cada uno abre una ventana: «Pendientes» = los abiertos
+ *  (aún sin resolver), y uno por responsable con TODOS sus riesgos (primero los pendientes; propuesta mía). El número del botón =
+ *  las filas de su ventana. */
 function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy: string }) {
   const [filtro, setFiltro] = useState<FiltroRiesgos | null>(null);
   if (!riesgos) return <p className={s.vacio}>Cargando riesgos…</p>;
   const abiertos = riesgos.filter((r) => riesgoAbierto(r.estado));
-  const vistos = abiertos.slice(0, TOPE_RIESGOS_PRIORIDAD);
-  const resto = abiertos.length - vistos.length;
 
   // Por responsable, en el orden en que llegan (abiertos primero, del más crítico al menos).
   const porPersona = new Map<string, RiesgoPrioridad[]>();
@@ -364,8 +362,9 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
 
   return (
     <>
+      {riesgos.length === 0 && <p className={s.vacio}>Sin riesgos en los proyectos ligados.</p>}
       {riesgos.length > 0 && (
-        <div className={`${s.chips} ${s.noPrint}`} role="group" aria-label="Filtrar riesgos">
+        <div className={s.chips} role="group" aria-label="Filtrar riesgos">
           <button type="button" aria-haspopup="dialog" title="Ver los riesgos que aún no se resuelven" onClick={() => setFiltro({ tipo: "pendientes" })}>
             Pendientes · {abiertos.length}
           </button>
@@ -376,10 +375,6 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
           ))}
         </div>
       )}
-      {abiertos.length
-        ? <TablaDeRiesgos riesgos={vistos} hoy={hoy} />
-        : <p className={s.vacio}>Sin riesgos abiertos en los proyectos ligados.</p>}
-      {resto > 0 && <p className={s.nota}>y {cuantos(resto, "riesgo abierto más", "riesgos abiertos más")}: están todos en «Pendientes».</p>}
       {/* La ventana va a document.body: dentro del tablero (container-type) un position: fixed no cubriría la pantalla. */}
       {filtro && createPortal(
         <Modal open onClose={cerrar} width={980} label={titulo}>
