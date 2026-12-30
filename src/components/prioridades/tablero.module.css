@@ -120,13 +120,10 @@
 .nuevo input:focus, .nuevo select:focus, .nuevo textarea:focus { outline: 2px solid var(--lima); border-color: var(--verde); }
 .nuevo:disabled input, .nuevo:disabled select, .nuevo:disabled textarea { background: #FAFBFA; cursor: not-allowed; }
 .btn { border: 0; border-radius: 999px; padding: 9px 16px; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; background: var(--oscuro); color: #fff; }
-.btn.sec { background: #fff; color: var(--oscuro); border: 1.5px solid var(--borde); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .nota { font-size: 12px; color: var(--suave); }
-/* Acuerdos en el tablero del proyecto (2026-12-30): a dónde va el acuerdo y qué pasó allá al guardarlo. */
-.pista { margin: 0; font-size: 12px; color: var(--suave); }
-.pista b { color: var(--oscuro); }
+/* Acuerdos en el tablero del proyecto (2026-12-30): qué pasó allá al guardarlo. */
 .notaGuardado { margin: 6px 0 0; font-size: 13px; font-weight: 700; color: var(--oscuro); }
 .acciones .notaGuardado { margin: 0; }
 

@@ -2,8 +2,8 @@
 
 // Piezas visuales del Tablero de Prioridades GG (/prioridades): réplica del HTML que la PMO usa en la reunión de los lunes
 // (Tablero_Prioridades_GG_2027), con sus estilos en tablero.module.css. Aquí no se calcula nada: la página arma los datos
-// (salud, hitos, CPM, lo ligado) y estas piezas solo los pintan, para que el mismo diseño sirva después para el PDF. Los
-// acuerdos se registran y cierran desde aquí, pero quien los guarda es la página (onAgregar / onCerrar).
+// (salud, hitos, CPM, lo ligado) y estas piezas solo los pintan; las usan /prioridades y la vista pública /prioridad/<nombre>.
+// Los acuerdos se registran y cierran desde aquí, pero quien los guarda es la página (onAgregar / onCerrar).
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -87,7 +87,7 @@ export function Marco({ anio, titulo, pestanas, elegida, onElegir, anios, onAnio
         <div className={s.lima} /><div className={s.panel} />
         {/* eslint-disable-next-line @next/next/no-img-element -- logo fijo del tablero, igual que en el HTML */}
         <img className={s.logo} src="/pmo-logo-blanco.png" alt="PMO by C807" />
-        <div className={s.kicker}>PMO C807 · PRIORIDADES C807 {anio} · REUNIÓN DE LOS LUNES</div>
+        <div className={s.kicker}>PMO C807 · PRIORIDADES C807 {anio}</div>
         <h1>{titulo}</h1>
       </header>
 
@@ -558,21 +558,10 @@ function NuevoAcuerdo({ responsables, proyectos, onAgregar }: {
           </select>
         </label>
       )}
-      <p className={`${s.pista} ${s.full}`}>
-        {unico
-          ? <>También se agrega al tablero <b>{unico.codigo}</b> como un item «Acuerdo» al final de Lanzamiento, y Vali les avisa a su PM y al responsable.</>
-          : proyectos.length
-            ? "También se agrega al tablero del proyecto que elijas como un item «Acuerdo» al final de Lanzamiento, y Vali les avisa a su PM y al responsable."
-            : "Esta prioridad no tiene proyectos ligados: el acuerdo queda solo aquí."}
-      </p>
       <div className={`${s.acciones} ${s.full}`}>
         <button className={s.btn} type="submit" disabled={guardando}>{guardando ? "Guardando…" : "+ Agregar acuerdo"}</button>
         {error && <span className={s.errorForm} role="alert">{error}</span>}
         {nota && <span className={s.notaGuardado} role="status">{nota}</span>}
-      </div>
-      <div className={`${s.acciones} ${s.full}`}>
-        <button className={`${s.btn} ${s.sec}`} type="button" disabled>Descargar tablero actualizado</button>
-        <span className={s.nota}>Se activa en el paso de la foto semanal del tablero.</span>
       </div>
     </form>
   );
