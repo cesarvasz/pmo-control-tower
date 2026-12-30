@@ -348,8 +348,9 @@ export interface DashboardRaw {
   reqItems: BoardItem[];
   hrItems: BoardItem[]; // Directorio RH (email → nombre del recurso)
   estrategiaItems: BoardItem[]; // Board "Estrategia 🔝" (U Neg, País por estrategia)
-  /** `deApp`: el tablero nació en la app (no viene de Monday): su tipo de beneficio sale de su Clase. */
-  projBoards: { id: string; name: string; deApp?: boolean }[];
+  /** `deApp`: el tablero nació en la app (no viene de Monday): su tipo de beneficio sale de su Clase. `archivado`: oculto de la
+   *  lista de /tableros (sigue contando en las métricas). */
+  projBoards: { id: string; name: string; deApp?: boolean; archivado?: boolean }[];
   projRaw: ProjBoardRaw[];
   calData: CalMeetingRaw[];
   sheetRows: SheetRow[];
@@ -564,6 +565,7 @@ export interface ProjBoard {
   cku?: string;        // lookup desde la Iniciativa (columna "CKU")
   benefitType?: string; // "Benefit Type" de la Iniciativa (SoftSaving/HardSaving/"")
   iniClase?: "A" | "B" | "C"; // clase con la que se aprobó su Iniciativa (PM "A"/"B"/"C"); solo la sugiere la pestaña Clasificación
+  archivado?: boolean; // oculto de la lista de /tableros (sigue en las métricas); «Por enviar» de /encuestas lo deja fuera
 }
 
 export interface CalMeeting {

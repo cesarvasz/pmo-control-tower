@@ -71,7 +71,7 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   const { soloProyecto } = opciones;
   const db = getSupabaseAdmin();
   const [filas, personasCorto, hrItems] = await Promise.all([
-    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, orden").is("archivado_at", null)
+    leerFilas(db.from("tableros").select("id, categoria, monday_board_id, nombre, codigo, orden, oculto_at").is("archivado_at", null)
       .in("categoria", ["estrategia", "iniciativas", "pml", "proyecto"])),
     listarPersonasCorto(),
     leerHrItems(),
@@ -84,7 +84,8 @@ export async function leerFuenteTableros(opciones: OpcionesFuente = {}): Promise
   const porCarpeta = (a: { id: string; name: string }, b: { id: string; name: string }) =>
     (posicion.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (posicion.get(b.id) ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name, "es");
   const proyectosMeta = filas.filter((f) => f.categoria === "proyecto")
-    .map((f) => ({ id: idBoard(f), name: nombreBoard(f), deApp: !f.monday_board_id }))
+    // `archivado`: oculto de la lista de /tableros (sigue en las métricas); lo usa «Por enviar» de /encuestas (2026-12-30).
+    .map((f) => ({ id: idBoard(f), name: nombreBoard(f), deApp: !f.monday_board_id, ...(f.oculto_at ? { archivado: true } : {}) }))
     .sort(porCarpeta);
   const aLeer = soloProyecto
     ? filas.filter((f) => f.categoria === "iniciativas" || (f.categoria === "proyecto" && idBoard(f) === soloProyecto))

@@ -536,7 +536,7 @@ function resolverIniDeBoard(
  * (A = HardSaving, B/C = SoftSaving; regla del 2026-12-29), no de la Iniciativa; los que vienen de Monday siguen con la Iniciativa.
  */
 export function projEnrichBoards(
-  boards: { id: string; name: string; deApp?: boolean }[],
+  boards: { id: string; name: string; deApp?: boolean; archivado?: boolean }[],
   projData: ProjItem[],
   iniLookup: IniLookup = { byId: new Map(), byName: new Map() },
   clases: Record<string, ClaseEntry> = {},
