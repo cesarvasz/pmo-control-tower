@@ -354,6 +354,28 @@ describe("buildStatusReportData — Fase 3: los entregables salen en orden alfab
   });
 });
 
+// Un solo entregable en Fase 3: el Status Card normal no lo abre (repetiría la fila de la fase); /cpm sí (siempreEntregables),
+// porque ahí el CKU ve solo el suyo y sin esa fila no se ve el entregable ni se abren sus actividades.
+describe("buildStatusReportData — Fase 3 con un solo entregable", () => {
+  const items = [item({ id: "e1", name: "E1 POC", grupo: "Lanzamiento", status: "Working on it",
+    subitems: [sub({ id: "a1", status: "Working on it", deadline: daysFromToday(10) })] })];
+  const build = (siempreEntregables?: boolean) => buildStatusReportData({
+    board: board({}), code: "PM-Y", name: "Y proyecto",
+    summary: buildProjectSummary(items), health: deriveBoardHealth(calcBoardMetrics(items, {})),
+    atrasos: [], atrasoDetalles: {}, responsabilidadAtraso: [],
+    avancePlanificado: 50, valorProyecto: null, roi: null, payback: null,
+    now: today().getTime(), siempreEntregables,
+  }).phases.filter((p) => p.indent === 1);
+
+  it("por defecto no saca la fila del entregable", () => {
+    expect(build()).toEqual([]);
+  });
+
+  it("con siempreEntregables sale el entregable, con su item para abrir las actividades", () => {
+    expect(build(true)).toMatchObject([{ name: "E1 POC", itemId: "e1", status: "current" }]);
+  });
+});
+
 // Valor generado y ROI: salen de Costo $ y del Beneficio $ declarado. PM-015 no los muestra (decisión del usuario).
 describe("buildStatusReportDataForBoard — Valor generado y ROI", () => {
   // Business Case validado por el VPA con Beneficio $1,000 y Costo $100, más $200 de costo en Launch: Costo total $300.

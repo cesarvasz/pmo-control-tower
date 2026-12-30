@@ -125,7 +125,9 @@ const HEALTH_TONE: Record<string, Tone> = { "on-track": "good", "in-risk": "warn
 // cada item del grupo es un entregable con sus actividades.
 interface GRow { grupo: string; total: number; done: number; offTrack: boolean; started: boolean; isCurrent: boolean; indent: 0 | 1; units: WorkUnit[] }
 
-function buildGanttRows(phases: PhaseSummary[], units: WorkUnit[]): GRow[] {
+/** `siempreEntregables`: abre la Fase 3 aunque tenga UN solo entregable (en el Status Card normal esa fila repetiría la de la fase;
+ *  en /cpm, donde un CKU ve solo el suyo, sin ella no se ve el entregable ni se pueden abrir sus actividades). */
+function buildGanttRows(phases: PhaseSummary[], units: WorkUnit[], siempreEntregables = false): GRow[] {
   const curPhaseIdx = currentPhaseIndex(phases);
   const rows: GRow[] = [];
   phases.forEach((p, i) => {
@@ -134,7 +136,7 @@ function buildGanttRows(phases: PhaseSummary[], units: WorkUnit[]): GRow[] {
     // Los entregables salen ordenados alfabéticamente (A→Z, números en orden natural).
     const groups = [...groupFase3Units(units, p.grupo)].sort((a, b) =>
       a.name.localeCompare(b.name, "es", { numeric: true, sensitivity: "base" }));
-    if (groups.length <= 1) return;
+    if (groups.length === 0 || (groups.length === 1 && !siempreEntregables)) return;
     const stepPhases = groups.map((g) => ({
       grupo: g.name,
       total: g.units.length,
@@ -257,6 +259,8 @@ export interface StatusReportInput {
   alcance?: string;
   /** "hoy" fijado (Date.now del montaje) — para que el reporte no cambie entre renders. */
   now?: number;
+  /** Muestra la fila del entregable aunque la Fase 3 tenga uno solo (ver buildGanttRows). Solo /cpm. */
+  siempreEntregables?: boolean;
 }
 
 export function buildStatusReportData(input: StatusReportInput): StatusReportData {
@@ -273,7 +277,7 @@ export function buildStatusReportData(input: StatusReportInput): StatusReportDat
   // y las filas de Fase 3 (ver rowRange/fase3EntregableStatus abajo), y también
   // el dominio temporal del eje de meses (ver abajo: por qué no usa `units` crudo).
   const isOldTemplate = units.some((u) => isFase3(u.grupo) && isDesarrolloPorIteracionesStep(u.stepName));
-  const gRows = buildGanttRows(phases, units);
+  const gRows = buildGanttRows(phases, units, input.siempreEntregables);
 
   // ── dominio temporal ──
   // El eje cubre SOLO lo que de verdad se dibuja (rowRange de cada fila), más hoy y la fecha planificada: nada de
@@ -439,10 +443,12 @@ export interface BuildStatusReportForBoardInput {
   atrasoDetalles?: Record<string, AtrasoDetalle>;
   alcance?: string;
   now?: number;
+  /** Ver StatusReportInput.siempreEntregables. */
+  siempreEntregables?: boolean;
 }
 
 export function buildStatusReportDataForBoard(input: BuildStatusReportForBoardInput): StatusReportData {
-  const { board, items, baselines = {}, atrasoDetalles, alcance = "", now } = input;
+  const { board, items, baselines = {}, atrasoDetalles, alcance = "", now, siempreEntregables } = input;
 
   const summary = buildProjectSummary(items);
   const m = buildProjectMetrics({ board, items, baselines });
@@ -499,6 +505,6 @@ export function buildStatusReportDataForBoard(input: BuildStatusReportForBoardIn
 
   return buildStatusReportData({
     board, code, name, summary, health, atrasos, atrasoDetalles,
-    responsabilidadAtraso, avancePlanificado, valorProyecto, roi, payback, alcance, now,
+    responsabilidadAtraso, avancePlanificado, valorProyecto, roi, payback, alcance, now, siempreEntregables,
   });
 }

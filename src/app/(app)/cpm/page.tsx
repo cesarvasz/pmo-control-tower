@@ -4,7 +4,9 @@
 // decide el servidor (/api/cpm, features/tableros/datos/cpm.ts): Admin, todos; Sponsor, los proyectos de sus prioridades completos;
 // CKU, solo los entregables donde es el Responsable. Aquí solo se elige el proyecto y se dibuja el mismo Status Card de la ventana
 // (solo lectura), con los items que le toquen. Los datos del dashboard vienen completos para cualquier sesión (como en Players): el
-// recorte es de pantalla, no una barrera de datos.
+// recorte es de pantalla, no una barrera de datos. Se usa `dataCompleto` (sin el recorte del rol Sponsor de DataContext): qué
+// proyectos ve lo decide el servidor, y un Sponsor que además es Responsable de entregables de otros proyectos debe verlos.
+// Donde ve solo sus entregables, la Fase 3 se abre aunque tenga uno solo (siempreEntregables): si no, no se ve el entregable.
 
 import { useMemo, useState } from "react";
 import { useDashboardEnVivo, useData } from "@/context/DataContext";
@@ -18,7 +20,7 @@ import { useCarga } from "@/features/tableros/ui/comun";
 import { itemsVisiblesCpm, type AlcanceCpm } from "@/features/tableros/dominio/cpm-vista";
 
 export default function CpmPage() {
-  const { data } = useData();
+  const { dataCompleto: data } = useData();
   useDashboardEnVivo();
   const { data: alcance, error } = useCarga<AlcanceCpm>("/api/cpm");
   const [elegido, setElegido] = useState<string | null>(null);
@@ -40,7 +42,7 @@ export default function CpmPage() {
   );
   const reporte = useMemo(() => (data && actual ? buildStatusReportDataForBoard({
     board: actual.board, items, baselines: data.projItemBaselines, atrasoDetalles: data.atrasoDetalles,
-    alcance: data.boardAlcance[actual.board.id]?.alcance ?? "", now,
+    alcance: data.boardAlcance[actual.board.id]?.alcance ?? "", now, siempreEntregables: !actual.permiso.completo,
   }) : null), [data, actual, items, now]);
 
   if (error) return <ErrorBox msg={error} />;
