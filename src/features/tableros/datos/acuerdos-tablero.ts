@@ -175,6 +175,28 @@ export async function registrarAcuerdo(
   }
 }
 
+/**
+ * Lleva al tablero un acuerdo «en curso» que se registró ANTES de que los acuerdos fueran items (2026-12-30, pedido del usuario: el
+ * acuerdo de Aduana no salía en el tablero ni en el CPM). Va al proyecto que se pide o, si no se pide, al único ligado a su prioridad;
+ * a nombre de quien lo registró. Sin aviso del bot (decisión mía: el acuerdo ya era conocido). Devuelve el id del item, o null si
+ * no hay nada que hacer (ya tiene item, ya se cerró, o el tablero no tiene Lanzamiento).
+ */
+export async function llevarAcuerdoAlTablero(acuerdoId: string, proyecto?: string): Promise<string | null> {
+  const a = unwrap(await db().from("prioridad_acuerdos").select("*").eq("id", acuerdoId).maybeSingle());
+  if (!a) throw new ErrorTablero(404, "Ese acuerdo no existe");
+  if (a.elemento_id || a.estado !== "en curso") return null;
+  let elegido = proyecto;
+  if (!elegido) {
+    const p = (await leerPrioridades(null, a.estrategia_id)).prioridades.find((x) => x.id === a.estrategia_id);
+    if (p?.proyectos.length !== 1) throw new ErrorTablero(400, "La prioridad no tiene un solo proyecto ligado: di a cuál va.");
+    elegido = p.proyectos[0];
+  }
+  const destino = await destinoDe(a.estrategia_id, elegido);
+  if (!destino) return null;
+  const me: AutorAcuerdo = { uid: a.creado_por, displayName: a.creado_nombre };
+  return agregarAlTablero(destino.tablero, me, { acuerdo: a.acuerdo, fecha: a.fecha, responsable: a.responsable_persona_id ?? RESPONSABLE_GG }, a.id);
+}
+
 /** Cierra el acuerdo (sin vuelta atrás) y lleva el cierre a su item del tablero, si tiene. `nota` = qué pasó en el tablero. */
 export async function cerrarAcuerdoYTablero(id: string, estado: CierreAcuerdo, me: AutorAcuerdo): Promise<{ nota: string | null }> {
   const elementoId = await cerrarAcuerdo(id, estado, me);
