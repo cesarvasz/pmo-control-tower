@@ -2,7 +2,8 @@
 
 // «Actualizar a la plantilla»: un tablero creado desde una plantilla es una copia, y lo que cambie después en la plantilla no le llega solo.
 // Este popup (opcional) muestra qué le falta respecto a la versión más reciente y, si se confirma, lo agrega (grupos, columnas, elementos, etiquetas
-// nuevas de un Status o Lista, igualadas a la plantilla) y acomoda las columnas en el orden de la plantilla: no borra columnas ni elementos. La lógica de qué falta está en dominio/actualizar-desde-plantilla.ts.
+// nuevas de un Status o Lista, igualadas a la plantilla), acomoda las columnas en el orden de la plantilla y deja los pasos de los entregables que ya
+// existen en el orden de su lista, con su Fase si no tenían (2026-12-30): no borra columnas, elementos ni pasos. La lógica de qué falta está en dominio/actualizar-desde-plantilla.ts.
 
 import { useEffect, useState } from "react";
 import Modal from "@/components/Modal";
@@ -48,6 +49,10 @@ export function seccionesResumen(r: Resumen, hecho: boolean): { titulo: string; 
     ...(r.items ? [`${plural(r.items, "elemento", "elementos")}${r.ejemplos.length ? `: ${r.ejemplos.join(", ")}${r.items > r.ejemplos.length ? "…" : ""}` : ""}`] : []),
     ...(r.subelementos ? [plural(r.subelementos, "subelemento", "subelementos")] : []),
   ];
+  const lineasPasos = (r.pasos ?? []).map((x) => `${x.entregable}: ${[
+    x.movidos ? plural(x.movidos, hecho ? "paso cambió de lugar" : "paso cambia de lugar", hecho ? "pasos cambiaron de lugar" : "pasos cambian de lugar") : null,
+    x.conFase ? plural(x.conFase, hecho ? "paso recibió su Fase" : "paso recibe su Fase", hecho ? "pasos recibieron su Fase" : "pasos reciben su Fase") : null,
+  ].filter(Boolean).join(" · ")}`);
 
   return [
     { titulo: hecho ? "Grupos agregados" : "Grupos nuevos", lineas: r.grupos },
@@ -58,6 +63,7 @@ export function seccionesResumen(r: Resumen, hecho: boolean): { titulo: string; 
     { titulo: "Columnas que cambian de nombre", lineas: lineasRenombres },
     { titulo: "Roles para las métricas", lineas: lineasRoles },
     { titulo: hecho ? "Elementos agregados" : "Elementos nuevos", lineas: elementos },
+    { titulo: hecho ? "Pasos de los entregables" : "Pasos de los entregables (orden de la plantilla y su Fase si no tienen)", lineas: lineasPasos },
     { titulo: "Avisos (no se tocan)", lineas: r.avisos },
   ].filter((x) => x.lineas.length);
 }
@@ -111,7 +117,7 @@ export default function ActualizarPlantillaModal({ url, onActualizado, onCerrar 
               ? <Nota tono="ok">Listo: el tablero ya tiene lo que le faltaba de la plantilla.</Nota>
               : r.vacio
                 ? <Nota tono="ok">El tablero ya está al día con la plantilla: no le falta nada.</Nota>
-                : <Nota>Se va a <strong>agregar</strong> lo siguiente, igualar las etiquetas y acomodar las columnas como en la plantilla. Los elementos y sus valores no se borran: una etiqueta que algún elemento usa no se quita.</Nota>}
+                : <Nota>Se va a <strong>agregar</strong> lo siguiente, igualar las etiquetas y acomodar las columnas y los pasos de los entregables como en la plantilla. Los elementos y sus valores no se borran: una etiqueta que algún elemento usa no se quita, y un paso solo recibe la Fase de la plantilla si no tiene ninguna.</Nota>}
             <div className="max-h-[50vh] overflow-y-auto">
               {secciones.map((x) => <Lista key={x.titulo} titulo={x.titulo} lineas={x.lineas} />)}
             </div>

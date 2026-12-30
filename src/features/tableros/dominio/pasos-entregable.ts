@@ -12,6 +12,10 @@ export type FasePaso = "L" | "O" | "R";
 export const FASES_PASO: readonly FasePaso[] = ["L", "O", "R"];
 const esFasePaso = (v: unknown): v is FasePaso => typeof v === "string" && (FASES_PASO as readonly string[]).includes(v);
 
+/** ¿Es la columna «Fase» de los subelementos? Una Lista sin rol llamada «Fase»: la llenan los pasos al crearse y «Actualizar a la plantilla». */
+export const esColumnaFase = (c: { nivel: string; tipo: string; rol: string | null; titulo: string }): boolean =>
+  c.nivel === "sub" && c.tipo === "dropdown" && !c.rol && c.titulo.trim().toLowerCase() === "fase";
+
 /**
  * Un paso: el nombre del subelemento y, si lo tiene, la fase con la que nace (se llena en la columna «Fase», si el tablero la tiene) y su responsable:
  * un ROL del proyecto (`rol`: «pm» | «cku»; el paso queda marcado como responsable por rol, ver roles-proyecto.ts) o una persona fija (`persona`: su nombre en el Directorio,

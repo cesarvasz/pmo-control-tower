@@ -35,7 +35,7 @@ import { fechaInicioValida, MENSAJE_CPM_BLOQUEADO } from "../dominio/cpm";
 import { rolesDelProyecto } from "./roles-proyecto";
 import { moverA, renumerar } from "../dominio/reordenar";
 import { guardarCostosSoftware } from "./costos-software";
-import { admiteEntregable, eligioEntregable, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, midePorCierre, paqueteDe, type PasoEntregable } from "../dominio/pasos-entregable";
+import { admiteEntregable, eligioEntregable, esColumnaFase, ITEMS_CIERRE_ENTREGABLE, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH, midePorCierre, paqueteDe, type PasoEntregable } from "../dominio/pasos-entregable";
 import {
   esRolAtraso, leerDetalle, leerSolicitud, MENSAJE_DETALLE, MENSAJE_NUEVA_FECHA_CON_APROBACION, nuevaFechaConAprobacion, pideDetalle,
 } from "../dominio/nueva-fecha";
@@ -457,7 +457,8 @@ const OPERACIONES: OperacionDef[] = [
     },
   },
 
-  // Actualizar a la plantilla más reciente (opcional): solo AGREGA lo que la plantilla tiene y el tablero no; no borra ni cambia nada de lo que hay.
+  // Actualizar a la plantilla más reciente (opcional): solo AGREGA lo que la plantilla tiene y el tablero no; no borra ni cambia nada de lo que hay,
+  // salvo acomodar columnas y pasos de los entregables en el orden de la plantilla y llenar la Fase vacía de un paso (2026-12-30).
   {
     clave: "tablero.plantilla_revisar",
     async ejecutar(ctx) {
@@ -475,6 +476,7 @@ const OPERACIONES: OperacionDef[] = [
           plantilla: r.plantilla.nombre, version: r.plantilla.version, grupos: r.resumen.grupos, gruposRenombrados: r.resumen.gruposRenombrados,
           columnas: r.resumen.columnas.map((c) => c.titulo),
           roles: r.resumen.roles.map((x) => x.titulo), items: r.resumen.items, subelementos: r.resumen.subelementos,
+          pasos: r.resumen.pasos.map((x) => x.entregable),
         });
       }
       return { plantilla: r.plantilla, resumen: r.resumen };
@@ -642,7 +644,7 @@ const OPERACIONES: OperacionDef[] = [
       const listas = await pasosDelTablero(ctx.tablero);
       const pasos = listas[paquete];
       // La columna «Fase» de los subelementos (lista sin rol; si el tablero no la tiene, los pasos nacen sin fase).
-      const colFase = (await columnas(ctx)).find((c) => c.nivel === "sub" && c.tipo === "dropdown" && !c.rol && c.titulo.trim().toLowerCase() === "fase");
+      const colFase = (await columnas(ctx)).find(esColumnaFase);
       const opcionesFase = new Set(((colFase?.config as { opciones?: { id: unknown }[] } | null)?.opciones ?? []).map((o) => String(o.id)));
       // El Responsable de cada paso: un rol del proyecto (PM, CKU) o una persona fija del Directorio (por su nombre). Sin columna Responsable, nacen sin él.
       const colResp = (await columnas(ctx)).find((c) => c.nivel === "sub" && c.rol === "responsable" && c.tipo === "persona");

@@ -7,16 +7,19 @@
 // También traslada dos cambios de las columnas que ya existen: las ETIQUETAS de un Status o una Lista (quedan como las de la plantilla: se agregan
 // las nuevas, se renombran o recolorean las que cambiaron y se quitan las que ya no están, pero una etiqueta que algún elemento usa nunca se quita)
 // y el ORDEN de las columnas (las que están en la plantilla se acomodan como en ella; las que el equipo agregó por su cuenta conservan su lugar).
-// Nunca borra columnas ni elementos ni cambia los valores de nadie, y lo que el equipo archivó a propósito no se vuelve a traer.
+// Nunca borra columnas ni elementos ni cambia los valores de nadie (solo llena la Fase de un paso que no tiene ninguna), y lo que el equipo archivó
+// a propósito no se vuelve a traer.
 // Se emparejan por NOMBRE (sin tildes ni mayúsculas): grupo por título, columna por nivel + título, elemento por grupo + nombre
 // (subelemento: por su item + nombre), porque al crear el tablero se asignan ids nuevos y no queda la clave de la plantilla.
 // Una columna que la plantilla RENOMBRÓ no tiene pareja por título: si tiene rol, se empareja por nivel + rol + tipo (un rol es de una sola columna
 // por nivel) y el tablero la renombra, en lugar de agregar una repetida con el nombre nuevo (2026-12-11).
 // Lo mismo con un GRUPO renombrado: si tiene Fase (V, A, L, O, R) y es el único de esa fase en la plantilla, se empareja con el único grupo activo
 // del tablero de esa fase que no tuvo pareja por título, y el tablero lo renombra (2026-12-10; antes agregaba un grupo nuevo con elementos repetidos).
+// Y los PASOS de los entregables que ya existen (2026-12-30): su orden y su Fase, como en la lista de la plantilla (ver `planPasos`).
 
 import type { ColumnaDef, DefinicionTablero, ElementoDef, GrupoDef } from "./definicion";
-import type { Nivel } from "./tablero";
+import { pasosDelPaquete, type FasePaso, type PaqueteEntregable } from "./pasos-entregable";
+import { porOrden, type Nivel } from "./tablero";
 
 export interface GrupoTablero {
   id: string; titulo: string; archivado: boolean;
@@ -30,10 +33,31 @@ export interface ColumnaTablero {
 }
 export interface ElementoTablero { id: string; grupoId: string | null; parentId: string | null; nombre: string; archivado: boolean }
 
+/** Un paso (subelemento vigente) de un entregable. `fase`: el id de su opción en la columna «Fase» (null = sin Fase). */
+export interface PasoTablero { id: string; nombre: string; orden: number; fase: string | null }
+/** Un entregable vigente del tablero (Tipo «Entregable»), con el paquete con que se marcó y sus pasos vigentes. */
+export interface EntregableTablero { id: string; nombre: string; paquete: PaqueteEntregable; pasos: PasoTablero[] }
+
 export interface EstadoTablero {
   grupos: GrupoTablero[]; columnas: ColumnaTablero[]; elementos: ElementoTablero[];
   /** Cuántos elementos (también archivados) usan cada etiqueta de un Status o una Lista: { columnaId: { etiquetaId: cantidad } }. Sin esto, ninguna etiqueta cuenta como usada. */
   uso?: Record<string, Record<string, number>>;
+  /** Los entregables que ya existen, para dejar sus pasos como en la plantilla. Sin esto no se miran los pasos. */
+  entregables?: EntregableTablero[];
+  /** Los ids de las opciones de la columna «Fase» de los subelementos. Sin la columna (null) no se llena la Fase. */
+  opcionesFase?: string[] | null;
+}
+
+/** Lo que cambia en los pasos de un entregable que ya existe. */
+export interface CambioPasos {
+  elementoId: string;
+  entregable: string;
+  /** Cuántos pasos quedan en otro lugar. */
+  movidos: number;
+  /** El `orden` nuevo de los pasos que lo cambian. */
+  orden: { id: string; orden: number }[];
+  /** Los pasos sin Fase que reciben la de la plantilla. */
+  fase: { id: string; nombre: string; fase: FasePaso }[];
 }
 
 /** Cambios a las etiquetas de un Status o una Lista que ya existe. */
@@ -71,6 +95,8 @@ export interface PlanActualizacion {
   /** Columnas que cambian de lugar para quedar como en la plantilla (`orden` nuevo). */
   orden: { columnaId: string; nivel: Nivel; titulo: string; orden: number }[];
   elementos: ElementoNuevo[];
+  /** Entregables que ya existen cuyos pasos cambian de orden o reciben su Fase. */
+  pasos: CambioPasos[];
   /** Cosas que no se pueden aplicar tal cual (un tipo distinto, un rol ya ocupado): se avisan y no se tocan. */
   avisos: string[];
   /** Para cada clave de columna de la plantilla, la columna del tablero que le corresponde (la que ya existía). */
@@ -289,9 +315,46 @@ export function planActualizacion(def: DefinicionTablero, t: EstadoTablero): Pla
     // Si el item ya existía pero no se emparejó (o su grupo se archivó), no se le agrega nada.
   }
 
+  const pasos = planPasos(def, t.entregables ?? [], t.opcionesFase);
+
   const vacio = !grupos.length && !gruposRenombrados.length && !columnas.length && !roles.length && !renombradas.length && !etiquetas.length
-    && !orden.length && !elementos.length;
-  return { grupos, gruposRenombrados, columnas, roles, etiquetas, renombradas, orden, elementos, avisos, columnaExistente, vacio };
+    && !orden.length && !elementos.length && !pasos.length;
+  return { grupos, gruposRenombrados, columnas, roles, etiquetas, renombradas, orden, elementos, pasos, avisos, columnaExistente, vacio };
+}
+
+/**
+ * Los PASOS de los entregables que ya existen, como en la plantilla (2026-12-30, pedido del usuario). Los pasos se copian de la lista del paquete
+ * (desarrollo, innovación u otro) UNA vez, al marcar el item como «Entregable»: lo que se edita después en esa lista no les llegaba. Ahora, en cada
+ * entregable vigente (también los que ya arrancaron):
+ *   · ORDEN: los pasos que conservan el nombre de un paso de la plantilla (sin tildes ni mayúsculas) quedan en el orden de la plantilla, en los
+ *     mismos lugares que ocupan hoy; los que el equipo agregó o renombró no se mueven (como las columnas);
+ *   · FASE: la del paso en la plantilla, solo en los pasos que no tienen ninguna (la que eligió el equipo se respeta) y si la columna tiene esa opción.
+ * No agrega ni quita pasos (uno que el PM renombró volvería repetido) ni toca status, fechas, CPM ni responsables. Devuelve solo los que cambian.
+ */
+export function planPasos(def: DefinicionTablero, entregables: readonly EntregableTablero[], opcionesFase: readonly string[] | null | undefined): CambioPasos[] {
+  const fases = new Set(opcionesFase ?? []);
+  return entregables.flatMap((e) => {
+    const actuales = [...e.pasos].sort(porOrden); // como se ven en pantalla
+    // Pareja de cada paso de la plantilla: el primero del entregable con su nombre que aún no se emparejó.
+    const tomados = new Set<string>();
+    const parejas: { fase?: FasePaso; paso: PasoTablero }[] = [];
+    for (const p of pasosDelPaquete(def, e.paquete)) {
+      const x = actuales.find((y) => !tomados.has(y.id) && normalizar(y.nombre) === normalizar(p.nombre));
+      if (x) { tomados.add(x.id); parejas.push({ fase: p.fase, paso: x }); }
+    }
+    // Los emparejados ocupan los mismos lugares que hoy, pero en el orden de la plantilla.
+    let k = 0;
+    const deseado = actuales.map((y) => (tomados.has(y.id) ? parejas[k++].paso : y));
+    const movidos = deseado.filter((y, i) => y.id !== actuales[i].id).length;
+    // Se reparten los mismos valores de `orden` (así solo cambian los que se mueven); si alguno está repetido, se numeran 0, 1, 2…
+    const valores = actuales.map((y) => y.orden);
+    const repetidos = new Set(valores).size !== valores.length;
+    const orden = movidos
+      ? deseado.flatMap((y, i) => { const n = repetidos ? i : valores[i]; return y.orden === n ? [] : [{ id: y.id, orden: n }]; })
+      : [];
+    const fase = parejas.flatMap(({ fase: f, paso }) => (f && !paso.fase && fases.has(f) ? [{ id: paso.id, nombre: paso.nombre, fase: f }] : []));
+    return orden.length || fase.length ? [{ elementoId: e.id, entregable: e.nombre, movidos, orden, fase }] : [];
+  });
 }
 
 export interface ResumenPlan {
@@ -307,6 +370,8 @@ export interface ResumenPlan {
   reordenadas: { item: number; sub: number };
   items: number;
   subelementos: number;
+  /** Entregables cuyos pasos cambian: cuántos pasos cambian de lugar y cuántos reciben su Fase. */
+  pasos: { entregable: string; movidos: number; conFase: number }[];
   /** Algunos nombres, para que quien confirma vea qué se va a agregar. */
   ejemplos: string[];
   avisos: string[];
@@ -325,6 +390,7 @@ export function resumenPlan(p: PlanActualizacion): ResumenPlan {
     reordenadas: { item: p.orden.filter((o) => o.nivel === "item").length, sub: p.orden.filter((o) => o.nivel === "sub").length },
     items: items.length,
     subelementos: p.elementos.length - items.length,
+    pasos: p.pasos.map((x) => ({ entregable: x.entregable, movidos: x.movidos, conFase: x.fase.length })),
     ejemplos: items.slice(0, 6).map((e) => e.def.nombre),
     avisos: p.avisos,
     vacio: p.vacio,

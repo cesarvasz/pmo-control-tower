@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ColumnaDef, DefinicionTablero, ElementoDef, GrupoDef } from "./definicion";
-import { planActualizacion, resumenPlan, type EstadoTablero } from "./actualizar-desde-plantilla";
+import { planActualizacion, resumenPlan, type EntregableTablero, type EstadoTablero, type PasoTablero } from "./actualizar-desde-plantilla";
+import type { PasoEntregable } from "./pasos-entregable";
 
 const g = (clave: string, titulo: string): GrupoDef => ({ clave, titulo, color: null, fase: null });
 const c = (clave: string, titulo: string, tipo = "texto", rol: string | null = null, nivel: "item" | "sub" = "item"): ColumnaDef =>
@@ -309,5 +310,104 @@ describe("planActualizacion · grupos que la plantilla renombró", () => {
   it("un grupo que el equipo archivó (con el nombre de la plantilla) y sin otro activo de su fase no se vuelve a traer", () => {
     const p = planActualizacion(def({ grupos: [gf("r", "R | Beneficio", "R")] }), estado({ grupos: [grupoT("GR", "R | Beneficio", "R", true)] }));
     expect(p.vacio).toBe(true);
+  });
+});
+
+describe("planActualizacion · pasos de los entregables que ya existen (2026-12-30)", () => {
+  // La lista de Innovación de la plantilla Clase A después del cambio del 2026-12-30 (los primeros pasos y el final).
+  const innovacion: PasoEntregable[] = [
+    { nombre: "Alcance del requerimiento (¿Qué se quiere lograr?)", fase: "L" },
+    { nombre: "Socializar la solución (Presentación)", fase: "L" },
+    { nombre: "Presentación Prototipo", fase: "L" },
+    { nombre: "Cierre del entregable", fase: "R", rol: "pm" },
+  ];
+  const desarrollo: PasoEntregable[] = [{ nombre: "Requerimiento terminado", fase: "L" }, { nombre: "Salida en vivo", fase: "L" }, { nombre: "HyperCare / Estabilización", fase: "O" }];
+  const conPasos = def({ pasosEntregable: desarrollo, pasosEntregableInnovacion: innovacion, pasosEntregableOtro: [{ nombre: "Lecciones aprendidas con el equipo", fase: "O" }] });
+  const paso = (id: string, nombre: string, orden: number, fase: string | null = "L"): PasoTablero => ({ id, nombre, orden, fase });
+  const entregable = (id: string, paquete: EntregableTablero["paquete"], pasos: PasoTablero[]): EntregableTablero => ({ id, nombre: `Entregable ${id}`, paquete, pasos });
+  const FASES = ["L", "O", "R"];
+
+  it("el caso real (E8 de PM-2704): «Alcance» pasa antes de «Socializar» y los dos reciben la Fase L", () => {
+    const e8 = entregable("E8", "innovacion", [
+      paso("S1", "Socializar la solución (Presentación)", 0, null), paso("S2", "Alcance del requerimiento (¿Qué se quiere lograr?)", 1, null),
+      paso("S3", "Presentación Prototipo", 2), paso("S4", "Cierre del entregable", 3, "R"),
+    ]);
+    const p = planActualizacion(conPasos, estado({ entregables: [e8], opcionesFase: FASES }));
+    expect(p.vacio).toBe(false);
+    expect(p.pasos).toEqual([{
+      elementoId: "E8", entregable: "Entregable E8", movidos: 2,
+      orden: [{ id: "S2", orden: 0 }, { id: "S1", orden: 1 }],
+      fase: [{ id: "S2", nombre: "Alcance del requerimiento (¿Qué se quiere lograr?)", fase: "L" }, { id: "S1", nombre: "Socializar la solución (Presentación)", fase: "L" }],
+    }]);
+    expect(resumenPlan(p).pasos).toEqual([{ entregable: "Entregable E8", movidos: 2, conFase: 2 }]);
+  });
+
+  it("un entregable que ya está como la plantilla no cambia (E7, que se acomodó a mano), aunque cambien tildes o mayúsculas", () => {
+    const e7 = entregable("E7", "innovacion", [
+      paso("S1", "alcance del requerimiento (¿que se quiere lograr?)", 0), paso("S2", "Socializar la solución (Presentación)", 1),
+      paso("S3", "Presentación Prototipo", 2), paso("S4", "Cierre del entregable", 3, "R"),
+    ]);
+    const p = planActualizacion(conPasos, estado({ entregables: [e7], opcionesFase: FASES }));
+    expect(p.pasos).toEqual([]);
+    expect(p.vacio).toBe(true);
+  });
+
+  it("los pasos que agregó o renombró el equipo no se mueven: los de la plantilla toman los mismos lugares, en su orden", () => {
+    // Pasos propios arriba y en medio (como «Prototipo de tablero de resultados» en PM-2702) y uno renombrado («… REQ-2026-0053»).
+    const e = entregable("E1", "innovacion", [
+      paso("P1", "Prototipo de tablero de resultados", 0),
+      paso("S2", "Socializar la solución (Presentación)", 1),
+      paso("P2", "Requerimiento terminado REQ-2026-0053", 2),
+      paso("S1", "Alcance del requerimiento (¿Qué se quiere lograr?)", 3),
+      paso("S4", "Cierre del entregable", 4, "R"),
+    ]);
+    const [x] = planActualizacion(conPasos, estado({ entregables: [e], opcionesFase: FASES })).pasos;
+    // Los de la plantilla ocupan los lugares 1, 3 y 4: Alcance, Socializar, Cierre. P1 y P2 se quedan donde estaban.
+    expect(x.orden).toEqual([{ id: "S1", orden: 1 }, { id: "S2", orden: 3 }]);
+    expect(x.movidos).toBe(2);
+    expect(x.fase).toEqual([]); // no agrega pasos: «Presentación Prototipo» no está y no se crea
+  });
+
+  it("la Fase que eligió el equipo se respeta; solo se llena la vacía, y solo si la columna tiene esa opción", () => {
+    const e = entregable("E2", "desarrollo", [
+      paso("A", "Requerimiento terminado", 0, null), paso("B", "Salida en vivo", 1, "O"), paso("C", "HyperCare / Estabilización", 2, null),
+    ]);
+    const [x] = planActualizacion(conPasos, estado({ entregables: [e], opcionesFase: FASES })).pasos;
+    expect(x.orden).toEqual([]);
+    expect(x.fase.map((f) => [f.id, f.fase])).toEqual([["A", "L"], ["C", "O"]]); // «Salida en vivo» se queda en O
+    // Si la columna «Fase» no tiene la opción, o el tablero no tiene la columna, no se llena nada.
+    expect(planActualizacion(conPasos, estado({ entregables: [e], opcionesFase: ["L"] })).pasos[0].fase.map((f) => f.id)).toEqual(["A"]);
+    expect(planActualizacion(conPasos, estado({ entregables: [e], opcionesFase: null })).pasos).toEqual([]);
+  });
+
+  it("cada entregable se compara con la lista de su paquete (desarrollo, innovación u otro)", () => {
+    const otro = entregable("O1", "otro", [paso("X", "Lecciones aprendidas con el equipo", 0, null)]);
+    const dev = entregable("D1", "desarrollo", [paso("Y", "Salida en vivo", 0), paso("Z", "Requerimiento terminado", 1)]);
+    const p = planActualizacion(conPasos, estado({ entregables: [otro, dev], opcionesFase: FASES }));
+    expect(p.pasos.map((x) => [x.elementoId, x.orden, x.fase.map((f) => f.fase)])).toEqual([
+      ["O1", [], ["O"]],
+      ["D1", [{ id: "Z", orden: 0 }, { id: "Y", orden: 1 }], []],
+    ]);
+  });
+
+  it("solo cambian los `orden` de los que se mueven; si hay `orden` repetidos se numeran 0, 1, 2…", () => {
+    const huecos = entregable("E", "desarrollo", [paso("A", "Salida en vivo", 3), paso("B", "Extra", 7), paso("C", "Requerimiento terminado", 9)]);
+    expect(planActualizacion(conPasos, estado({ entregables: [huecos], opcionesFase: FASES })).pasos[0].orden)
+      .toEqual([{ id: "C", orden: 3 }, { id: "A", orden: 9 }]);
+    // Con un empate (se ven por id), se numera todo de nuevo para que el orden quede fijo.
+    const empate = entregable("E", "desarrollo", [paso("b", "Salida en vivo", 0), paso("a", "Extra", 0), paso("c", "Requerimiento terminado", 1)]);
+    // Hoy se ven: a (Extra), b (Salida), c (Requerimiento). Queda: a 0, c 1, b 2 (c ya tenía el 1).
+    expect(planActualizacion(conPasos, estado({ entregables: [empate], opcionesFase: FASES })).pasos[0].orden)
+      .toEqual([{ id: "b", orden: 2 }]);
+  });
+
+  it("un nombre repetido se empareja una sola vez y sin entregables no se mira nada", () => {
+    const e = entregable("E", "desarrollo", [
+      paso("A", "Salida en vivo", 0), paso("B", "Requerimiento terminado", 1), paso("C", "Salida en vivo", 2),
+    ]);
+    // El primer «Salida en vivo» es el de la plantilla; el segundo es del equipo y se queda al final.
+    expect(planActualizacion(conPasos, estado({ entregables: [e], opcionesFase: FASES })).pasos[0].orden)
+      .toEqual([{ id: "B", orden: 0 }, { id: "A", orden: 1 }]);
+    expect(planActualizacion(conPasos, estado({})).pasos).toEqual([]);
   });
 });

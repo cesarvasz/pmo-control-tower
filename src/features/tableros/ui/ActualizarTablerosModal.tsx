@@ -3,8 +3,9 @@
 // «Actualizar los tableros» de una plantilla (Tableros → Plantillas, 2026-12-28): el «Actualizar a la plantilla» de cada tablero, para todos
 // los tableros vigentes que nacieron de ella (también los archivados de la lista, que siguen en las métricas).
 // Primero REVISA cada uno (no guarda nada) y lista qué le agregaría; los que ya están al día no se tocan. Se desmarcan los que no se quieran
-// y, al confirmar, se aplica a cada tablero la misma operación del botón individual (tablero.plantilla_actualizar: solo agrega, no borra ni
-// cambia valores, y queda en su historial). Va de uno en uno, así que si se corta, volver a abrirlo trae lo que faltó (la operación es idempotente).
+// y, al confirmar, se aplica a cada tablero la misma operación del botón individual (tablero.plantilla_actualizar: agrega, acomoda columnas y
+// pasos de los entregables, llena la Fase vacía de un paso; no borra ni cambia otros valores, y queda en su historial). Va de uno en uno, así que
+// si se corta, volver a abrirlo trae lo que faltó (la operación es idempotente).
 // Ojo: un item de la plantilla que el equipo BORRÓ (no archivó) vuelve a aparecer; por eso se revisa antes.
 
 import { useEffect, useState } from "react";
@@ -33,6 +34,7 @@ function resumenCorto(r: Resumen): string {
     r.columnas.length ? plural(r.columnas.length, "columna", "columnas") : null,
     r.items ? plural(r.items, "elemento", "elementos") : null,
     r.subelementos ? plural(r.subelementos, "subelemento", "subelementos") : null,
+    r.pasos?.length ? `pasos de ${plural(r.pasos.length, "entregable", "entregables")}` : null,
     etiquetas ? `etiquetas en ${plural(etiquetas, "columna", "columnas")}` : null,
     renombres ? plural(renombres, "nombre", "nombres") : null,
     r.roles.length ? plural(r.roles.length, "rol", "roles") : null,
@@ -129,8 +131,9 @@ export default function ActualizarTablerosModal({ plantilla, onCerrar }: {
         <h2 className="text-base font-semibold text-[var(--text-primary)]">Actualizar los tableros de «{plantilla.nombre}»</h2>
         <p className="mt-1 text-[0.8rem] text-[var(--text-muted)]">
           Cada tablero creado desde esta plantilla es una copia. Aquí se le trae a cada uno lo nuevo de la versión {plantilla.version}, igual que
-          con «Actualizar a la plantilla» en el tablero: se agregan grupos, columnas y elementos que le faltan, se igualan las etiquetas y se
-          acomodan las columnas. No se borra nada ni se cambian valores.
+          con «Actualizar a la plantilla» en el tablero: se agregan grupos, columnas y elementos que le faltan, se igualan las etiquetas, se
+          acomodan las columnas y los pasos de los entregables quedan en el orden de la plantilla (con su Fase, si no tenían). No se borra nada
+          ni se cambian otros valores.
         </p>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-5">
