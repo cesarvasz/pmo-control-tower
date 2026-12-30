@@ -12,7 +12,7 @@ import { tipoDeExtremos } from "@/lib/tipoDia";
 import { barraTimeline, type BarraTimeline as BarraDelCpm } from "../../dominio/barra-timeline";
 import { hoyLocal } from "../../dominio/formulas";
 import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
-import { fueraDelMarco, textoRango } from "../../dominio/reglas-cpm";
+import { fueraDelMarco } from "../../dominio/reglas-cpm";
 
 const claseInput = "w-full rounded border px-2 py-1 text-[0.82rem] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]";
 const estiloInput = { borderColor: "var(--border)", background: "var(--bg-base)" };
@@ -151,8 +151,11 @@ export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno,
   const marco = reglas?.marco ?? null;
   const aviso = reglas?.aviso ?? null;
   const barra = valor ? barraTimeline(valor, hoyLocal(), status) : null;
+  // Un elemento con subelementos con CPM: el suyo se calcula de ellos (no se edita).
+  const calculado = marco?.calculado ? "Se calcula de sus subelementos: del primer inicio al último fin" : "";
   const titulo = valor && barra ? [
     aviso ? `⚠ ${aviso}` : "",
+    calculado,
     timeline.valor.texto(valor, {}),
     status ? status.texto : "Sin Status",
     barra.modo === "progreso"
@@ -171,13 +174,6 @@ export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno,
     onCambiar(v);
   };
   const guardar = () => guardarRango(timeline.valor.validar({ desde, hasta: hasta || desde }, {}));
-  /** Días que se pueden elegir: un subelemento, dentro del CPM de su entregable; un entregable, sin dejar fuera a sus subelementos. */
-  const limites = marco?.dentroDe
-    ? { min: marco.dentroDe.desde, max: marco.dentroDe.hasta }
-    : marco?.cubrir ? (paso === "desde" ? { max: marco.cubrir.desde } : { min: marco.cubrir.hasta }) : undefined;
-  const pista = marco?.dentroDe
-    ? `Dentro del CPM del entregable: ${textoRango(marco.dentroDe)}`
-    : marco?.cubrir ? `Debe cubrir sus subelementos: ${textoRango(marco.cubrir)}` : null;
   const vaciar = <button type="button" className="text-[0.75rem] text-[var(--text-muted)] hover:underline" onClick={() => guardarRango(null)}>Vaciar</button>;
   const avisoError = error && <p className="mb-2 rounded-md px-2 py-1.5 text-[0.75rem] font-medium" style={{ background: "var(--bad-bg)", color: "var(--bad)" }} role="alert">{error}</p>;
   return (
@@ -188,27 +184,15 @@ export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno,
       {aviso && <><span className="cpm-mal__icono" aria-hidden>!</span><span className="sr-only">{aviso}</span></>}
       {ancla && (
         <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={304} alto={ALTO_CALENDARIO + 80}>
-          {marco?.faltaPadre ? (
-            // Un subelemento cuyo entregable no tiene CPM: primero se le pone al entregable.
-            <>
-              <p className="mb-3 text-[0.8rem] text-[var(--text-primary)]">
-                Ponle primero el CPM a <strong>«{marco.faltaPadre}»</strong>: el CPM de sus subelementos debe quedar dentro del suyo.
-              </p>
-              <div className="flex justify-between">
-                {valor ? vaciar : <span />}
-                <button type="button" className="rounded px-2 py-0.5 text-[0.75rem] font-semibold text-white" style={{ background: "var(--accent)" }} onClick={() => setAbierto(false)}>Entendido</button>
-              </div>
-            </>
-          ) : marco?.unDia ? (
+          {marco?.unDia ? (
             // Un Hito: un solo día (se guarda al elegirlo).
             <>
               <p className="mb-2 text-[0.75rem] text-[var(--text-secondary)]">
                 <strong className="text-[var(--text-primary)]">Hito:</strong> un solo día. {valor && valor.desde !== valor.hasta ? "Hoy dura varios días: elige el día del Hito." : "Elige el día."}
               </p>
-              {pista && <p className="mb-2 text-[0.72rem] text-[var(--text-muted)]">{pista}</p>}
               {avisoError}
               <Calendario
-                valor={valor?.hasta ?? null} mesInicial={marco.dentroDe?.desde ?? null} limites={limites} sinPie
+                valor={valor?.hasta ?? null} mesInicial={null} sinPie
                 onElegir={(iso) => guardarRango({ desde: iso, hasta: iso })}
               />
               <div className="flex justify-start">{valor && vaciar}</div>
@@ -227,12 +211,11 @@ export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno,
                   </button>
                 ))}
               </div>
-              {pista && <p className="mb-2 text-[0.72rem] text-[var(--text-muted)]">{pista}</p>}
               {avisoError}
               <Calendario
                 key={paso} valor={paso === "desde" ? desde || null : hasta || null}
-                mesInicial={paso === "hasta" ? hasta || desde || null : marco?.dentroDe?.desde ?? null}
-                rango={{ desde: desde || null, hasta: hasta || null }} sinPie limites={limites}
+                mesInicial={paso === "hasta" ? hasta || desde || null : null}
+                rango={{ desde: desde || null, hasta: hasta || null }} sinPie
                 onElegir={(iso) => { setError(null); if (paso === "desde") { setDesde(iso); setPaso("hasta"); } else setHasta(iso); }}
               />
               <div className="flex justify-between">

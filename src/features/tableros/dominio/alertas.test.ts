@@ -62,16 +62,16 @@ describe("calcularTablero · columna Alertas", () => {
     col("sf", "sub", "Fecha límite", "fecha", "fecha_limite"),
   ];
 
-  it("avisa en el subelemento cuyo CPM se sale del padre y deja sin avisos al que cumple", () => {
+  it("con el CPM del padre calculado (2026-12-30) ningún subelemento se sale: el padre va del primer inicio al último fin", () => {
     const elementos = [
-      el("padre", null, { ip: r("2026-12-10", "2026-12-20"), is: "2" }),
+      el("padre", null, { ip: r("2026-12-10", "2026-12-20"), is: "2" }), // lo guardado (viejo) ya no cuenta
       el("bien", "padre", { sp: r("2026-12-11", "2026-12-12"), ss: "1" }),
-      el("mal", "padre", { sp: r("2026-12-18", "2026-12-25"), ss: "1" }),
+      el("tarde", "padre", { sp: r("2026-12-18", "2026-12-25"), ss: "1" }),
     ];
     const c = calcularTablero({ columnas, elementos }, { personas: new Map(), hoy: "2026-12-10" });
-    expect(c.valores.get("padre")?.ia).toBeNull();
-    expect(c.valores.get("bien")?.sa).toBeNull();
-    expect((c.valores.get("mal")?.sa as string[])).toHaveLength(1);
+    expect(c.valores.get("padre")?.ip).toEqual(r("2026-12-11", "2026-12-25"));
+    expect(c.derivadas.has("padre:ip")).toBe(true); // no se edita a mano
+    for (const id of ["padre", "bien", "tarde"]) expect(c.alertas.has(id)).toBe(false);
   });
 
   it("avisa la fecha límite vencida con status «En curso» y no con «Listo»", () => {
@@ -88,13 +88,13 @@ describe("calcularTablero · columna Alertas", () => {
   it("las alertas de cada elemento salen aunque el tablero no tenga columna «Alertas» (botón general)", () => {
     const sinColumna = columnas.filter((x) => x.tipo !== "alertas");
     const elementos = [
-      el("padre", null, { ip: r("2026-12-10", "2026-12-20"), is: "2" }),
-      el("bien", "padre", { sp: r("2026-12-11", "2026-12-12"), ss: "1" }),
-      el("mal", "padre", { sp: r("2026-12-18", "2026-12-25"), ss: "1" }),
+      el("padre", null, { ip: r("2026-11-01", "2026-12-30"), is: "2" }),
+      el("bien", "padre", { sf: "2026-12-20", ss: "1" }),
+      el("mal", "padre", { sf: "2026-12-01", ss: "1" }),
     ];
     const c = calcularTablero({ columnas: sinColumna, elementos }, { personas: new Map(), hoy: "2026-12-10" });
     expect([...c.alertas.keys()]).toEqual(["mal"]);
-    expect(c.alertas.get("mal")![0]).toMatch(/se sale del CPM del elemento padre/);
+    expect(c.alertas.get("mal")![0]).toMatch(/ya pasó/);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avisoCpm, errorCpm, esHito, fueraDelMarco, marcoCpm, rangoQueCubre, valorEsHito } from "./reglas-cpm";
+import { avisoCpm, cambiosCpmCalculado, cpmCalculado, errorCpm, esHito, fueraDelMarco, marcoCpm, rangoQueCubre, valorEsHito } from "./reglas-cpm";
 import type { Columna, Elemento } from "./tablero";
 
 const col = (id: string, nivel: "item" | "sub", tipo: string, rol: string | null, config: unknown = {}): Columna =>
@@ -45,66 +45,81 @@ describe("Hito", () => {
   });
 });
 
-describe("CPM de un subelemento dentro del de su entregable", () => {
-  it("dentro, en la orilla o igual: se guarda", () => {
-    expect(errorCpm(columnas, sub, planSub, r("2027-01-04", "2027-01-15"), { padre })).toBeNull();
-    expect(errorCpm(columnas, sub, planSub, r("2027-01-10", "2027-01-12"), { padre })).toBeNull();
+describe("CPM de un subelemento: va libre (2026-12-30, ya no tiene que quedar dentro del de su entregable)", () => {
+  it("se guarda aunque se salga del CPM que hoy tiene el entregable, o el entregable no tenga", () => {
+    expect(errorCpm(columnas, sub, planSub, r("2027-01-03", "2027-01-20"), { padre })).toBeNull();
+    expect(errorCpm(columnas, sub, planSub, r("2027-01-05", "2027-01-09"), { padre: el("e", {}) })).toBeNull();
+    expect(errorCpm(columnas, sub, planSub, null, {})).toBeNull();
   });
-  it("se sale por cualquier lado: se rechaza con las fechas del entregable", () => {
-    expect(errorCpm(columnas, sub, planSub, r("2027-01-03", "2027-01-08"), { padre })).toMatch(/se sale del de su entregable/);
-    expect(errorCpm(columnas, sub, planSub, r("2027-01-05", "2027-01-16"), { padre })).toMatch(/se sale del de su entregable/);
-  });
-  it("si el entregable no tiene CPM, primero se le pone a él", () => {
-    expect(errorCpm(columnas, sub, planSub, r("2027-01-05", "2027-01-09"), { padre: el("e", {}) })).toMatch(/Ponle primero el CPM a «E»/);
-  });
-  it("vaciarlo siempre se puede", () => {
-    expect(errorCpm(columnas, sub, planSub, null, { padre })).toBeNull();
-  });
-  it("si no cambia nada no se rechaza, aunque ya estuviera fuera", () => {
-    const fuera = el("s", { ps: r("2027-01-01", "2027-01-08") }, "e");
-    expect(errorCpm(columnas, fuera, planSub, r("2027-01-01", "2027-01-08"), { padre })).toBeNull();
+  it("un subelemento Hito sigue siendo de un solo día", () => {
+    const hito = el("h", { ts: ["2"] }, "e");
+    expect(errorCpm(columnas, hito, planSub, r("2027-01-05", "2027-01-06"), {})).toMatch(/Hito: su CPM es de un solo día/);
   });
 });
 
-describe("CPM de un entregable que cubre a sus subelementos", () => {
+describe("CPM calculado de un elemento con subelementos", () => {
   const subs = [sub, el("s2", { ps: r("2027-01-11", "2027-01-14") }, "e"), el("s3", {}, "e")];
-  it("cubrir del primer inicio al último fin de los subelementos", () => {
+  it("del primer inicio al último fin de los CPM de sus subelementos", () => {
     expect(rangoQueCubre([r("2027-01-05", "2027-01-08"), null, r("2027-01-11", "2027-01-14")])).toEqual(r("2027-01-05", "2027-01-14"));
     expect(rangoQueCubre([null])).toBeNull();
-    expect(errorCpm(columnas, padre, planItem, r("2027-01-05", "2027-01-14"), { subs })).toBeNull();
-    expect(errorCpm(columnas, padre, planItem, r("2027-01-01", "2027-01-31"), { subs })).toBeNull();
+    expect(cpmCalculado(columnas, padre, subs)).toEqual(r("2027-01-05", "2027-01-14"));
   });
-  it("achicarlo dejando alguno afuera: se rechaza", () => {
-    expect(errorCpm(columnas, padre, planItem, r("2027-01-06", "2027-01-14"), { subs })).toMatch(/debe cubrir el de sus subelementos/);
-    expect(errorCpm(columnas, padre, planItem, r("2027-01-05", "2027-01-13"), { subs })).toMatch(/debe cubrir el de sus subelementos/);
+  it("no se calcula: subelemento, sin subelementos, ninguno con CPM o sin columna de CPM en un nivel", () => {
+    expect(cpmCalculado(columnas, sub, subs)).toBeUndefined();
+    expect(cpmCalculado(columnas, padre, [])).toBeUndefined();
+    expect(cpmCalculado(columnas, padre, undefined)).toBeUndefined();
+    expect(cpmCalculado(columnas, padre, [el("s3", {}, "e")])).toBeUndefined();
+    expect(cpmCalculado(columnas.filter((c) => c !== planSub), padre, subs)).toBeUndefined();
   });
-  it("no se vacía mientras sus subelementos tengan CPM", () => {
-    expect(errorCpm(columnas, padre, planItem, null, { subs })).toMatch(/no puede quedar sin CPM/);
-    expect(errorCpm(columnas, padre, planItem, null, { subs: [el("s3", {}, "e")] })).toBeNull();
-  });
-  it("sin subelementos (o sin columna de CPM en ellos) va libre", () => {
+  it("no se edita a mano mientras se calcula; sin subelementos con CPM, sí", () => {
+    expect(errorCpm(columnas, padre, planItem, r("2027-01-01", "2027-01-31"), { subs })).toMatch(/se calcula de sus subelementos/);
+    expect(errorCpm(columnas, padre, planItem, null, { subs })).toMatch(/se calcula de sus subelementos/);
+    expect(errorCpm(columnas, padre, planItem, r("2027-02-01", "2027-02-02"), { subs: [el("s3", {}, "e")] })).toBeNull();
     expect(errorCpm(columnas, padre, planItem, r("2027-02-01", "2027-02-02"), { subs: [] })).toBeNull();
-    expect(errorCpm(columnas.filter((c) => c !== planSub), padre, planItem, r("2027-02-01", "2027-02-02"), { subs })).toBeNull();
+    // Escribir lo que ya tiene no cambia nada: no se rechaza.
+    expect(errorCpm(columnas, padre, planItem, padre.valores.pi, { subs })).toBeNull();
+  });
+  it("no se marca Hito un elemento cuyo CPM calculado dura varios días", () => {
+    expect(errorCpm(columnas, el("e", {}), tipoItem, ["1"], { subs })).toMatch(/déjalo en un solo día antes de marcarlo Hito/);
+  });
+});
+
+describe("cambiosCpmCalculado (lo que el servidor vuelve a escribir)", () => {
+  const s2 = el("s2", { ps: r("2027-01-11", "2027-01-14") }, "e");
+  it("solo los elementos con subelementos con CPM cuyo CPM guardado no coincide", () => {
+    const sinSubs = el("x", { pi: r("2027-03-01", "2027-03-05") });
+    const alDia = el("y", { pi: r("2027-01-05", "2027-01-08") });
+    const subY = el("sy", { ps: r("2027-01-05", "2027-01-08") }, "y");
+    const sinCpmEnSubs = el("z", { pi: r("2027-04-01", "2027-04-02") });
+    const subZ = el("sz", {}, "z");
+    expect(cambiosCpmCalculado(columnas, [padre, sub, s2, sinSubs, alDia, subY, sinCpmEnSubs, subZ])).toEqual([
+      { elementoId: "e", columnaId: "pi", antes: r("2027-01-04", "2027-01-15"), valor: r("2027-01-05", "2027-01-14") },
+    ]);
+  });
+  it("un elemento sin CPM toma el de sus subelementos; `soloPadres` limita a esos", () => {
+    const vacio = el("v", {});
+    const subV = el("sv", { ps: r("2027-02-01", "2027-02-03") }, "v");
+    expect(cambiosCpmCalculado(columnas, [vacio, subV])).toEqual([{ elementoId: "v", columnaId: "pi", antes: null, valor: r("2027-02-01", "2027-02-03") }]);
+    expect(cambiosCpmCalculado(columnas, [padre, sub, s2, vacio, subV], new Set(["v"])).map((c) => c.elementoId)).toEqual(["v"]);
+  });
+  it("sin columna de CPM en los elementos, nada", () => {
+    expect(cambiosCpmCalculado(columnas.filter((c) => c !== planItem), [padre, sub])).toEqual([]);
   });
 });
 
 describe("marco y aviso (lo que ve la celda)", () => {
-  it("el marco de un subelemento es el CPM de su entregable; el de un entregable, lo que cubren sus subelementos", () => {
-    expect(marcoCpm(columnas, sub, { padre })).toEqual({ dentroDe: padre.valores.pi, faltaPadre: null, cubrir: null, unDia: false });
-    expect(marcoCpm(columnas, sub, { padre: el("e", {}) }).faltaPadre).toBe("E");
-    expect(marcoCpm(columnas, padre, { subs: [sub] }).cubrir).toEqual(sub.valores.ps);
+  it("el marco dice si es Hito y si el CPM se calcula", () => {
+    expect(marcoCpm(columnas, sub, { padre })).toEqual({ unDia: false, calculado: null });
+    expect(marcoCpm(columnas, padre, { subs: [sub] })).toEqual({ unDia: false, calculado: sub.valores.ps });
+    expect(marcoCpm(columnas, el("h", { ti: ["1"] }), {})).toEqual({ unDia: true, calculado: null });
   });
   it("sin nombre, el aviso habla de «este CPM»", () => {
-    expect(fueraDelMarco(r("2027-01-01", "2027-01-02"), marcoCpm(columnas, sub, { padre }))).toMatch(/^Este CPM/);
+    expect(fueraDelMarco(r("2027-01-01", "2027-01-02"), marcoCpm(columnas, padre, { subs: [sub] }))).toMatch(/^Este CPM se calcula/);
   });
-  it("marca lo que ya estaba mal", () => {
+  it("marca un Hito de varios días (también si su CPM es el calculado)", () => {
     expect(avisoCpm(columnas, sub, { padre })).toBeNull();
-    expect(avisoCpm(columnas, el("s", { ps: r("2027-01-01", "2027-01-08") }, "e"), { padre })).toMatch(/Se sale del CPM de su entregable/);
-    expect(avisoCpm(columnas, el("s", { ps: r("2027-01-05", "2027-01-08") }, "e"), { padre: el("e", {}) })).toMatch(/no tiene CPM/);
-    expect(avisoCpm(columnas, el("h", { ts: ["2"], ps: r("2027-01-05", "2027-01-06") }, "e"), { padre })).toMatch(/Es un Hito/);
-    // El entregable dice cuántos se salen (se ve aunque los subelementos estén cerrados).
-    expect(avisoCpm(columnas, padre, { subs: [sub, el("s2", { ps: r("2027-01-14", "2027-01-20") }, "e")] })).toMatch(/^1 subelemento se sale de este CPM/);
-    expect(avisoCpm(columnas, el("e", {}), { subs: [sub] })).toMatch(/No tiene CPM y sus subelementos sí/);
+    expect(avisoCpm(columnas, el("h", { ts: ["2"], ps: r("2027-01-05", "2027-01-06") }, "e"), {})).toMatch(/Es un Hito/);
+    expect(avisoCpm(columnas, el("h", { ti: ["1"] }), { subs: [sub] })).toMatch(/Es un Hito/);
     expect(avisoCpm(columnas, padre, { subs: [sub] })).toBeNull();
   });
 });

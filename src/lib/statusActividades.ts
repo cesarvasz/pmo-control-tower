@@ -1,8 +1,9 @@
 // src/lib/statusActividades.ts
 // Las actividades (subitems) de un entregable de la Fase 3 como filas del Gantt del Status Card (indent 2), para
-// mostrarlas al expandir el entregable en pantalla: nombre, su estado (Completada · En curso · Atrasada · A futuro)
+// mostrarlas al expandir el entregable en pantalla: nombre, su estado (el status del tablero, ver estadoCpm)
 // y su propia barra de tiempo. Módulo PURO.
 
+import { estaFueraDeMedicion } from "@/lib/proj";
 import { responsablesDe } from "@/lib/responsablesCku";
 import type { StatusPhase } from "@/lib/statusReportData";
 import type { ProjItem, ProjSubitem } from "@/types";
@@ -10,12 +11,31 @@ import type { ProjItem, ProjSubitem } from "@/types";
 const ymd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Atrasada = Stuck, o con fecha límite vencida sin haber cerrado; En curso = Working on it; el resto, A futuro. */
+/**
+ * El estado que el CPM muestra de un entregable o de una actividad: el MISMO status del tablero (2026-12-30, pedido del usuario:
+ * «debe coincidir»), en las palabras del CPM. Done → Completada · Working on it → En curso · Future Steps o vacío → A futuro ·
+ * Stuck → Atrasada. Lo que está fuera de medición (On Hold, No Viable, Out Of Scope) y cualquier otra etiqueta salen con su texto,
+ * en gris. Lo único que no viene del status (propuesta mía, igual que antes): lo abierto con la fecha límite ya vencida se pinta
+ * en rojo y dice «· vencida» junto a su status. Sin distinguir mayúsculas («Working On It» de las plantillas de la app).
+ */
+export function estadoCpm(status: string | null | undefined, limite: Date | null, now: number): Pick<StatusPhase, "status" | "state"> {
+  const texto = (status ?? "").trim();
+  const k = texto.toLowerCase();
+  if (k === "done") return { status: "done", state: "Completada" };
+  if (k.startsWith("stuck")) return { status: "late", state: "Atrasada" };
+  if (estaFueraDeMedicion(texto)) return { status: "pending", state: texto };
+  const base: Pick<StatusPhase, "status" | "state"> = k === "working on it" ? { status: "current", state: "En curso" }
+    : k === "" || k === "future steps" ? { status: "future", state: "A futuro" }
+    : { status: "pending", state: texto };
+  // Vencida = su límite es ANTES de hoy (el día del límite todavía está a tiempo).
+  const hoy = new Date(now);
+  hoy.setHours(0, 0, 0, 0);
+  return limite && limite.getTime() < hoy.getTime() ? { status: "late", state: `${base.state} · vencida` } : base;
+}
+
+/** El estado de una actividad en el CPM: su status del tablero (ver estadoCpm). */
 export function estadoActividad(s: ProjSubitem, now: number): Pick<StatusPhase, "status" | "state"> {
-  if (s.status === "Done") return { status: "done", state: "Completada" };
-  if (s.status === "Stuck" || (s.deadline && s.deadline.getTime() < now)) return { status: "late", state: "Atrasada" };
-  if (s.status === "Working on it") return { status: "current", state: "En curso" };
-  return { status: "future", state: "A futuro" };
+  return estadoCpm(s.status, s.deadline, now);
 }
 
 /** Una fila por actividad. Con inicio y límite (inicio < límite) lleva barra; con solo límite, un rombo; sin fechas,

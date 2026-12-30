@@ -11,6 +11,7 @@ import { categoriaValida, limpiarTexto, MAX_NOMBRE } from "../dominio/tablero";
 import type { ColumnaDef, DefinicionTablero } from "../dominio/definicion";
 import { ROL_ID_ELEMENTO } from "../dominio/id-elemento";
 import { asegurarIdsElementos } from "./ids-elemento";
+import { recalcularCpmCalculado } from "./cpm-calculado";
 
 export interface DatosTableroNuevo {
   nombre: unknown;
@@ -108,6 +109,8 @@ export async function crearDesdeDefinicion(def: DefinicionTablero, datos: DatosT
     unwrap(await db.rpc("tablero_recalcular_responsables", { p_tablero: tableroId }));
     // Un proyecto que no viene de Monday nace con su «ID» (PM-024-001) en cada entregable y actividad.
     await asegurarIdsElementos(tableroId);
+    // Si la plantilla trae CPM en los subelementos, el de su elemento nace calculado (datos/cpm-calculado.ts).
+    await recalcularCpmCalculado(tableroId, { uid: me.uid, email: null });
     // La plantilla puede pedir esa columna «ID» oculta (en el nivel que el tablero origen la tenía oculta).
     if (def.idsOcultos?.length) {
       unwrap(await db.from("tablero_columnas").update({ oculta: true }).eq("tablero_id", tableroId).eq("rol", ROL_ID_ELEMENTO).in("nivel", def.idsOcultos));

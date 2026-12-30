@@ -10,7 +10,7 @@ import type { ConfigFormula } from "./tipos-columna/formula";
 import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
 import { alertasDe } from "./alertas";
-import { avisoCpm, esHito } from "./reglas-cpm";
+import { avisoCpm, cpmCalculado, esHito } from "./reglas-cpm";
 import { faltaPeriodo, textoTarea, traslapesDe, type Asignacion, type Traslape } from "./carga";
 import { costoPorHoras } from "./costo-horas";
 import { calcularCronograma, diasHabiles, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
@@ -151,7 +151,16 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
   const ROLES_SUMA = ["esfuerzo_real", "esfuerzo_plan"];
   /** La columna de un rol en un nivel (la primera viva). */
   const colDeRol = (nivel: Nivel, rol: string) => t.columnas.find((c) => c.nivel === nivel && c.rol === rol);
+  // El CPM de un elemento con subelementos con CPM se calcula de ellos (2026-12-30, dominio/reglas-cpm.ts · cpmCalculado): la celda lo
+  // muestra sin dejar editarlo, y «Days» y el costo por CPM usan ese, aunque lo guardado todavía no esté al día.
+  const cpmDeSubs = new Map<string, Rango>();
+  for (const x of t.elementos) {
+    if (x.parentId) continue;
+    const calculado = cpmCalculado(t.columnas, x, subsDe.get(x.id));
+    if (calculado) cpmDeSubs.set(x.id, calculado);
+  }
   const planDe = (x: Elemento | undefined, nivel: Nivel): Rango | null => {
+    if (x && nivel === "item" && cpmDeSubs.has(x.id)) return cpmDeSubs.get(x.id)!;
     const c = colDeRol(nivel, "plan");
     return x && c ? timeline.valor.validar(x.valores[c.id], {}) : null;
   };
@@ -198,6 +207,11 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
     /** Valor "crudo" de una columna (guardado o calculado). */
     const valor = (c: Columna): unknown => {
       if (!tipoColumna(c.tipo)?.calculado) {
+        if (c.rol === "plan" && c.tipo === "timeline" && c.nivel === "item" && cpmDeSubs.has(e.id)) {
+          derivadas.add(`${e.id}:${c.id}`);
+          hechos[c.id] = cpmDeSubs.get(e.id);
+          return hechos[c.id];
+        }
         const dias = diasDelCpm(c);
         if (dias !== undefined) {
           derivadas.add(`${e.id}:${c.id}`);
@@ -400,7 +414,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
       return partes.length === 1 && typeof partes[0] === "number" ? partes[0] : partes.join(", ");
     };
 
-    for (const c of cols) if (tipoColumna(c.tipo)?.calculado || (c.rol && (ROLES_SUMA.includes(c.rol) || c.rol === "horas_dia" || c.rol === "dias_plan"))) valor(c);
+    for (const c of cols) if (tipoColumna(c.tipo)?.calculado || (c.rol && (ROLES_SUMA.includes(c.rol) || c.rol === "horas_dia" || c.rol === "dias_plan" || c.rol === "plan"))) valor(c);
     valores.set(e.id, hechos);
 
     const avisosE = alertasDelElemento();

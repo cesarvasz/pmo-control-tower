@@ -38,17 +38,19 @@ export function tituloParaMetricas(c: Pick<Columna, "rol" | "nivel" | "titulo">)
   return typeof t === "string" ? t : t[c.nivel];
 }
 
-/** Textos de status que projProcess ya entiende (los de Monday). Una etiqueta propia de la app
- *  ("Listo", "Bloqueado"…) se traduce por su categoría. */
-const STATUS_CONOCIDOS = new Set([
-  "done", "working on it", "stuck", "stuck interno", "stuck externo", "future steps", "on hold", "out of scope", "no viable",
-]);
+/** Textos de status que projProcess ya entiende (los de Monday), con la mayúscula que esperan las métricas. Una etiqueta propia
+ *  de la app ("Listo", "Bloqueado"…) se traduce por su categoría. Desde el 2026-12-30 se devuelve SIEMPRE con esa mayúscula: las
+ *  plantillas de la app dicen «Working On It» y el CPM, el EVM y las métricas comparan con «Working on it» (el CPM mostraba
+ *  «A futuro» en una actividad en curso). */
+const STATUS_CONOCIDOS = new Map([
+  "Done", "Working on it", "Stuck", "Stuck Interno", "Stuck Externo", "Future Steps", "On Hold", "Out Of Scope", "No Viable",
+].map((t) => [t.toLowerCase(), t]));
 const STATUS_POR_CATEGORIA: Record<string, string> = {
   hecho: "Done", en_curso: "Working on it", atascado: "Stuck", pausa: "On Hold", fuera: "No Viable", sin_iniciar: "Future Steps",
 };
 
 export function textoStatusParaMetricas(texto: string, categoria: string): string {
-  return STATUS_CONOCIDOS.has(texto.trim().toLowerCase()) ? texto : STATUS_POR_CATEGORIA[categoria] ?? texto;
+  return STATUS_CONOCIDOS.get(texto.trim().toLowerCase()) ?? STATUS_POR_CATEGORIA[categoria] ?? texto;
 }
 
 /** La etiqueta de status que /proyectos manda (su texto: el de Monday si la columna vino de allá; si no, «Done», «Working on it»…). */
@@ -96,7 +98,7 @@ function textoDeCelda(c: Columna, valor: unknown, personas: Map<string, PersonaM
 /** Una columna de status importada de Monday conserva sus textos (Iniciativas y PML usan los suyos:
  *  "Meeting 1", "Go Live"…); las etiquetas propias de la app se traducen por su categoría. */
 function textoStatus(c: Columna, e: { texto: string; categoria: string }): string {
-  return c.mondayColumnId ? e.texto : textoStatusParaMetricas(e.texto, e.categoria);
+  return c.mondayColumnId ? STATUS_CONOCIDOS.get(e.texto.trim().toLowerCase()) ?? e.texto : textoStatusParaMetricas(e.texto, e.categoria);
 }
 
 function settingsStatus(c: Columna): string {

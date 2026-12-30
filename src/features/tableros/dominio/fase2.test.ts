@@ -33,6 +33,9 @@ describe("adaptador de métricas", () => {
     expect(tituloParaMetricas({ rol: "plan", nivel: "sub", titulo: "x" })).toBe("Timeline");
     expect(textoStatusParaMetricas("Listo", "hecho")).toBe("Done");
     expect(textoStatusParaMetricas("Stuck Interno", "atascado")).toBe("Stuck Interno");
+    // Las plantillas de la app dicen «Working On It»: sale con la mayúscula que esperan las métricas y el CPM (2026-12-30).
+    expect(textoStatusParaMetricas("Working On It", "en_curso")).toBe("Working on it");
+    expect(textoStatusParaMetricas("future steps", "sin_iniciar")).toBe("Future Steps");
     const [item] = tableroABoardItems(tablero, personas);
     const por = (t: string) => item.column_values.find((c) => c.column?.title === t);
     expect(item.id).toBe("900"); // conserva el id de Monday

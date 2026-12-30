@@ -25,13 +25,15 @@ describe("columna «Days» (días hábiles del CPM, 2026-12-21)", () => {
     expect(c.derivadas.has("a:d")).toBe(true); // no se edita a mano
   });
 
-  it("un item con subelementos y cada subelemento: los días de su propio CPM", () => {
+  it("un item con subelementos y cada subelemento: los días de su propio CPM (el del item, calculado de sus subelementos)", () => {
     const elementos = [
-      el("padre", null, { p: { desde: "2026-01-05", hasta: "2026-01-16" } }),
+      el("padre", null, { p: { desde: "2026-01-05", hasta: "2026-01-16" } }), // lo guardado: desde el 2026-12-30 manda el de los subelementos
       el("hijo", "padre", { ps: { desde: "2026-01-07", hasta: "2026-01-07" }, ds: 40 }),
+      el("hija", "padre", { ps: { desde: "2026-01-08", hasta: "2026-01-13" } }),
     ];
     const c = calcularTablero({ columnas: cols, elementos }, { personas });
-    expect(c.valores.get("padre")?.d).toBe(10);
+    expect(c.valores.get("padre")?.p).toEqual({ desde: "2026-01-07", hasta: "2026-01-13" });
+    expect(c.valores.get("padre")?.d).toBe(5); // mié 7 → mar 13: 5 días hábiles
     expect(c.valores.get("hijo")?.ds).toBe(1); // empieza y termina el mismo día = 1
     expect(c.derivadas.has("hijo:ds")).toBe(true);
   });

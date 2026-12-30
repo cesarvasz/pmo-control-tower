@@ -28,6 +28,7 @@ import { esRolProyecto, planReasignar, rolesDeIniciativa, type PersonasPorRol, t
 import { etiquetaStatus, type ConfigStatus } from "../dominio/tipos-columna/status";
 import { aColumna, aElemento, aGrupo, aTablero, leerTablero, listarPersonasCorto, type Acceso } from "./tableros";
 import { ErrorTablero } from "./errores";
+import { recalcularCpmCalculado } from "./cpm-calculado";
 import { claseDePlantilla, cpmBloqueadoDelTablero, guardarComoPlantilla, pasosDelTablero } from "./plantillas";
 import { aplicarActualizacion, revisarActualizacion } from "./actualizar-plantilla";
 import { crearProyectoDeIniciativa, proyectoDeIniciativa } from "./proyecto-iniciativa";
@@ -119,9 +120,10 @@ async function historial(ctx: Ctx, elementoId: string | null, campo: string, ant
   }));
 }
 
-/** El padre de un subelemento, o los subelementos de un elemento: con ellos se revisan las reglas de su CPM (dominio/reglas-cpm.ts). */
+/** Los subelementos de un elemento: con ellos se revisan las reglas de su CPM (dominio/reglas-cpm.ts). Un subelemento no los necesita: desde
+ *  el 2026-12-30 su CPM ya no depende del de su elemento. */
 async function parientesCpm(ctx: Ctx, e: Elemento): Promise<Parientes> {
-  if (e.parentId) return { padre: await elemento(ctx, e.parentId) };
+  if (e.parentId) return {};
   const subs = unwrap(await db().from("elementos").select("*").eq("tablero_id", ctx.tablero.id).eq("parent_id", e.id).is("archivado_at", null)) ?? [];
   return { subs: subs.map(aElemento) };
 }
@@ -148,10 +150,10 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown, 
     const fase = grupoId ? unwrap(await db().from("tablero_grupos").select("fase").eq("id", grupoId).maybeSingle())?.fase : null;
     if (!admiteEntregable(fase)) throw new ErrorTablero(400, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH);
   }
-  // Reglas del CPM (2026-12-30, dominio/reglas-cpm.ts): el de un subelemento dentro del de su entregable, el de un entregable cubre a sus
-  // subelementos, un Hito es de un solo día.
+  // Reglas del CPM (2026-12-30, dominio/reglas-cpm.ts): el de un elemento con subelementos con CPM se calcula de ellos (no se escribe a mano;
+  // lo escribe datos/cpm-calculado.ts) y un Hito es de un solo día.
   if ((c.rol === "plan" && c.tipo === "timeline") || c.rol === "tipo_elemento") {
-    const [cols, parientes] = await Promise.all([columnas(ctx), c.rol === "plan" ? parientesCpm(ctx, e) : Promise.resolve({})]);
+    const [cols, parientes] = await Promise.all([columnas(ctx), parientesCpm(ctx, e)]);
     const problema = errorCpm(cols, e, c, valor, parientes);
     if (problema) throw new ErrorTablero(400, problema);
   }
@@ -168,6 +170,18 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown, 
 
 /** Un cambio que la app hizo sola por otro (la pantalla lo pinta sin volver a leer el tablero). */
 interface CambioAutomatico { elementoId: string; columnaId: string; valor: unknown }
+
+/** Vuelve a calcular el CPM de un elemento con subelementos (datos/cpm-calculado.ts) a nombre de quien hizo el cambio. Si falla, el cambio
+ *  que lo provocó ya quedó: se registra y la próxima vez que cambie un subelemento se corrige. */
+async function cpmDelPadre(ctx: Ctx, padreId: string): Promise<CambioAutomatico[]> {
+  try {
+    const cambios = await recalcularCpmCalculado(ctx.tablero.id, { uid: ctx.me.uid, email: ctx.me.email }, [padreId]);
+    return cambios.map((x) => ({ elementoId: x.elementoId, columnaId: x.columnaId, valor: x.valor }));
+  } catch (err) {
+    console.error("No se recalculó el CPM del elemento", padreId, err);
+    return [];
+  }
+}
 
 /**
  * Al ponerle Done a `e` (2026-12-30, dominio/reglas-status.ts): el que le sigue en su grupo (o en su entregable) pasa a «Working on it» si no
@@ -761,6 +775,8 @@ const OPERACIONES: OperacionDef[] = [
       exigir(ctx, "editar_valor", { elemento: e });
       soloAdminElimina(ctx, e);
       await archivarElemento(ctx, e);
+      // Sin ese subelemento, el CPM calculado de su elemento puede cambiar (datos/cpm-calculado.ts).
+      if (e.parentId) return { tambien: await cpmDelPadre(ctx, e.parentId) };
     },
   },
   // Iniciativas: «Eliminar» (solo un Admin). Es el archivado de siempre: la iniciativa y sus subelementos dejan de verse en toda la app, pero
@@ -791,6 +807,8 @@ const OPERACIONES: OperacionDef[] = [
       const [tambien] = hecho
         ? await Promise.all([arrancarSiguiente(ctx, e), e.parentId ? null : cumplirAcuerdoDeElemento(e.id, ctx.me)])
         : [[] as CambioAutomatico[]];
+      // El CPM de un subelemento cambia el de su elemento, que se calcula de ellos (2026-12-30, datos/cpm-calculado.ts).
+      if (e.parentId && c.rol === "plan" && c.tipo === "timeline") tambien.push(...await cpmDelPadre(ctx, e.parentId));
       return { valor, tambien };
     },
   },

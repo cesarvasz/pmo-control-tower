@@ -16,6 +16,7 @@ import type { Tablero } from "../dominio/tablero";
 import { ErrorTablero } from "./errores";
 import { configConIds, valoresConIds } from "./materializar";
 import { asegurarIdsElementos } from "./ids-elemento";
+import { recalcularCpmCalculado } from "./cpm-calculado";
 
 export interface RevisionPlantilla {
   plantilla: { id: string; nombre: string; version: number };
@@ -220,6 +221,8 @@ export async function aplicarActualizacion(
   unwrap(await db.rpc("tablero_recalcular_responsables", { p_tablero: tablero.id }));
   // Lo que la plantilla agregó recibe su «ID» (PM-024-0XX), y si el proyecto aún no tenía esa columna, se crea.
   await asegurarIdsElementos(tablero.id);
+  // Subelementos nuevos con CPM cambian el CPM calculado de su elemento (datos/cpm-calculado.ts).
+  await recalcularCpmCalculado(tablero.id, { uid: usuario.id, email: usuario.email });
   unwrap(await db.from("tableros").update({ actualizado_at: ahora }).eq("id", tablero.id));
   return { plantilla, resumen, plan };
 }

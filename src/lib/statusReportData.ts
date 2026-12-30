@@ -20,6 +20,7 @@ import { atrasoRespSlot, type Tone } from "@/lib/reportTheme";
 import { calcBoardMetrics, splitBoardName, type BoardHealthData } from "@/lib/proj";
 import { buildProjectMetrics, boardHealthFromMetrics } from "@/lib/projectMetrics";
 import { responsablesDe, type ResponsableFila } from "@/lib/responsablesCku";
+import { estadoCpm } from "@/lib/statusActividades";
 import type { AtrasoDetalle, ProjBoard, ProjItem, ProjItemBaseline } from "@/types";
 
 export type StatusBand = "V" | "A" | "L" | "O" | "R";
@@ -307,14 +308,15 @@ export function buildStatusReportData(input: StatusReportInput): StatusReportDat
   const statusPhases: StatusPhase[] = gRows.map((r) => {
     const range = rowRange(r, isOldTemplate);
     // indent 1 = siempre un entregable/step/hito de Fase 3 (ver buildGanttRows) —
-    // plantilla vieja: color por status crudo del hito; plantilla nueva: "En
-    // curso" para cualquier step con avance real (parallelPhaseStatus), no solo
-    // el que bloquea Fase 3. La fila de Fase 4 (Operación, indent 0) usa el
+    // plantilla vieja: color por status crudo del hito; plantilla nueva: el status
+    // del entregable en el tablero (estadoCpm, 2026-12-30: «debe coincidir»; antes
+    // salía de sus actividades y un Future Steps con una actividad en curso decía
+    // «En curso»). La fila de Fase 4 (Operación, indent 0) usa el
     // mismo criterio paralelo que Fase 3 — Valuación/Aprobación/Revisión siguen
     // siendo secuenciales ("solo la que bloquea = En curso").
     const isFase4Row = r.indent === 0 && valorStageOf(r.grupo) === 3;
     const { status, state } = r.indent === 1
-      ? (isOldTemplate ? fase3EntregableStatus(r.units[0]) : parallelPhaseStatus(r))
+      ? (isOldTemplate ? fase3EntregableStatus(r.units[0]) : estadoCpm(r.units[0]?.stepStatus, r.units[0]?.stepDeadline ?? null, nowDate.getTime()))
       : isFase4Row
         ? parallelPhaseStatus(r)
         : { status: phaseStatusOf(r), state: phaseStateLabel(r) };

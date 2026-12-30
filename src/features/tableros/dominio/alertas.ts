@@ -3,7 +3,8 @@
 //
 // Hoy son cinco:
 //   1. El CPM de un SUBELEMENTO debe quedar dentro del CPM de su elemento padre (y el padre debe tener CPM para poder compararlo).
-//      Desde el 2026-12-30 ya no se puede GUARDAR así (dominio/reglas-cpm.ts): la alerta queda para lo que ya estaba mal.
+//      Desde el 2026-12-30 el CPM del padre se CALCULA de sus subelementos (dominio/reglas-cpm.ts · cpmCalculado), así que siempre
+//      los cubre: la alerta queda solo de resguardo (p. ej. un tablero con columna de CPM en los subelementos y no en los items).
 //   2. Fecha límite vencida: la fecha límite ya pasó (antes de hoy) y el status sigue en «Working on it» / «Future Steps».
 //   3. Tiene Responsable y sigue abierto, pero no tiene CPM: no se le puede revisar la carga (2026-12-23, dominio/carga.ts).
 //   4. Riesgo por sobrecarga: alguno de sus Responsables tiene OTRAS tareas en el mismo periodo (2026-12-23, dominio/carga.ts).

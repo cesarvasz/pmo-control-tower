@@ -79,8 +79,9 @@ describe("buildStatusReportData", () => {
     expect(top.map((p) => p.name)).toContain("Valuación");
     expect(top.find((p) => p.name === "Launch")?.band).toBe("L");
     expect(steps.map((p) => p.name)).toEqual(expect.arrayContaining(["MESA 2 · GT", "DucaFast · HN"]));
-    // MESA 2 tiene un hito en Stuck → status "late"
-    expect(steps.find((p) => p.name === "MESA 2 · GT")?.status).toBe("late");
+    // Desde el 2026-12-30 la fila del entregable muestra SU status del tablero, no uno deducido de sus actividades: MESA 2
+    // no tiene status (A futuro) aunque una actividad esté en Stuck (esa sale Atrasada al expandirlo y en Causas de atraso).
+    expect(steps.find((p) => p.name === "MESA 2 · GT")).toMatchObject({ status: "future", state: "A futuro" });
   });
 
   it("Causas de atraso: usa 'actividad(es)', nunca 'hito'", () => {
