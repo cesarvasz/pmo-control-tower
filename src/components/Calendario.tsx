@@ -32,9 +32,11 @@ export interface PropsCalendario {
   mesInicial?: string | null;
   /** Oculta los botones «Hoy» / «Vaciar» (cuando quien lo usa ya tiene los suyos). */
   sinPie?: boolean;
+  /** Solo se eligen días dentro de estos límites (yyyy-mm-dd, incluidos); los de fuera se ven apagados y no se pueden elegir. */
+  limites?: { min?: string | null; max?: string | null };
 }
 
-export default function Calendario({ valor, onElegir, onVaciar, rango, mesInicial, sinPie }: PropsCalendario) {
+export default function Calendario({ valor, onElegir, onVaciar, rango, mesInicial, sinPie, limites }: PropsCalendario) {
   const hoy = aIso(new Date());
   const base = deIso(valor) ?? deIso(mesInicial) ?? new Date();
   const [vista, setVista] = useState({ a: base.getFullYear(), m: base.getMonth() });
@@ -74,6 +76,7 @@ export default function Calendario({ valor, onElegir, onVaciar, rango, mesInicia
     }
   }
 
+  const fuera = (iso: string) => (!!limites?.min && iso < limites.min) || (!!limites?.max && iso > limites.max);
   const desde = rango?.desde ?? null;
   const hasta = rango?.hasta ?? null;
   const celdas: (number | null)[] = [...Array<null>(vacios).fill(null), ...Array.from({ length: diasMes }, (_, i) => i + 1)];
@@ -107,15 +110,16 @@ export default function Calendario({ valor, onElegir, onVaciar, rango, mesInicia
           const asueto = ASUETOS.get(iso);
           const elegido = iso === valor;
           const enRango = !!desde && !!hasta && iso >= desde && iso <= hasta;
+          const bloqueado = fuera(iso);
           const nombre = asueto ? (asueto.note ? `${asueto.name} · ${asueto.note}` : asueto.name) : null;
           return (
             <button
               key={iso} type="button" className="cal-dia" data-iso={iso}
               data-finde={finde ? "" : undefined} data-festivo={asueto && !asueto.medioDia ? "" : undefined} data-hoy={iso === hoy ? "" : undefined} data-enrango={enRango ? "" : undefined}
               data-borde={col <= 1 ? "izq" : col >= 5 ? "der" : undefined}
-              aria-pressed={elegido} tabIndex={iso === tabulable ? 0 : -1}
+              aria-pressed={elegido} tabIndex={iso === tabulable ? 0 : -1} disabled={bloqueado}
               aria-label={`${SEMANA_LARGA[col]} ${dia} de ${nombreMes(primero)} de ${vista.a}${nombre ? `, ${asueto?.medioDia ? "medio día" : "festivo"}: ${nombre}` : finde ? ", fin de semana" : ""}${iso === hoy ? ", hoy" : ""}`}
-              onClick={() => { setFoco(iso); onElegir(iso); }} onKeyDown={(e) => teclado(e, iso)} onFocus={() => setFoco(iso)}
+              onClick={() => { if (bloqueado) return; setFoco(iso); onElegir(iso); }} onKeyDown={(e) => teclado(e, iso)} onFocus={() => setFoco(iso)}
             >
               {dia}
               {nombre && <span className="cal-tip" role="tooltip">{nombre}</span>}

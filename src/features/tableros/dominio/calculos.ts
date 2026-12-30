@@ -10,6 +10,7 @@ import type { ConfigFormula } from "./tipos-columna/formula";
 import type { ConfigEspejo } from "./tipos-columna/espejo";
 import type { ConfigRelacion } from "./tipos-columna/relacion";
 import { alertasDe } from "./alertas";
+import { avisoCpm, esHito } from "./reglas-cpm";
 import { faltaPeriodo, textoTarea, traslapesDe, type Asignacion, type Traslape } from "./carga";
 import { costoPorHoras } from "./costo-horas";
 import { calcularCronograma, diasHabiles, faltantesDeCosto, sobrecosto, sumarCronogramas, type Cronograma, type EntradaCronograma } from "./costo-cronograma";
@@ -76,6 +77,8 @@ export interface Calculados {
   cronogramas: Map<string, Cronograma>;
   /** Con ctx.carga: los Responsables de cada elemento que tienen OTRAS tareas en su mismo periodo (solo los que tienen alguno). */
   traslapes: Map<string, Traslape[]>;
+  /** Lo que hoy está mal en el CPM de cada elemento (dominio/reglas-cpm.ts · avisoCpm; se pinta en rojo en su celda): solo los que tienen algo. */
+  avisosCpm: Map<string, string>;
   errores: Map<string, string>;
 }
 
@@ -139,6 +142,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
   const alertas = new Map<string, string[]>();
   const faltanCosto = new Map<string, string[]>();
   const traslapes = new Map<string, Traslape[]>();
+  const avisosCpm = new Map<string, string>();
   const tareaPorElemento = new Map((ctx.carga ?? []).map((a) => [a.elementoId, a]));
   const cronogramas = new Map<string, Cronograma>(); // horas y costo por CPM de cada elemento (los subelementos se calculan antes que su item)
   const subsDe = new Map<string, Elemento[]>();
@@ -272,6 +276,7 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
         planPadre: e.parentId ? planDe(elementoPorId.get(e.parentId), "item") : null,
         fechaLimite: (typeof limite === "string" && limite) || plan?.hasta || null,
         status: etiqueta?.texto ?? null, hoy,
+        esHito: esHito(t.columnas, e),
         ...(ctx.carga ? revisarCarga(ctx.carga) : {}),
       });
       return avisos;
@@ -400,13 +405,15 @@ export function calcularTablero(t: Pick<TableroCompleto, "columnas" | "elementos
 
     const avisosE = alertasDelElemento();
     if (avisosE.length) alertas.set(e.id, avisosE);
+    const cpmMal = avisoCpm(t.columnas, e, { padre: e.parentId ? elementoPorId.get(e.parentId) ?? null : null, subs: subsDe.get(e.id) ?? [] });
+    if (cpmMal) avisosCpm.set(e.id, cpmMal);
     // Faltantes del costo: solo donde hay costo por cronograma y el elemento lleva el suyo propio (un item con subelementos suma los de ellos).
     if (cols.some((c) => c.tipo === "costo_cpm" || c.tipo === "horas_plan") && !(!e.parentId && subsDe.get(e.id)?.length)) {
       const faltas = faltantesDelCosto();
       if (faltas.length) faltanCosto.set(e.id, faltas);
     }
   }
-  return { valores, errores, derivadas, sobrecostos, alertas, faltanCosto, cronogramas, traslapes };
+  return { valores, errores, derivadas, sobrecostos, alertas, faltanCosto, cronogramas, traslapes, avisosCpm };
 }
 
 /** El valor de una celda: el calculado si la columna es calculada, si no el guardado. */

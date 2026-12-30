@@ -43,6 +43,9 @@ import { fechaValida } from "../dominio/tipos-columna/tipo";
 import { cancelarSolicitud, crearSolicitud, resolverSolicitud } from "./nueva-fecha";
 import { saveClase } from "@/lib/store";
 import { esPrioridad } from "./prioridades";
+import { errorCpm, type Parientes } from "../dominio/reglas-cpm";
+import { arranqueDelSiguiente, conReglasDeStatus, estuvoEnWorkingOnIt, mensajeSinWorkingOnIt, pasaAHecho, pideHaberTrabajado } from "../dominio/reglas-status";
+import { columnaFechaAutomatica } from "../dominio/fechas-automaticas";
 
 /** Quién hace el cambio: un usuario de la app, o alguien sin cuenta (uid null) por quien actúa el sistema — p. ej. un CKU que
  *  da de alta una iniciativa desde el bot de Google Chat. Lo que queda a su nombre (historial, bitácora) lleva su correo. */
@@ -69,6 +72,8 @@ interface OperacionDef {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const db = () => getSupabaseAdmin();
 const ahora = () => new Date().toISOString();
+/** Hoy en Guatemala (UTC-6, sin horario de verano), AAAA-MM-DD. */
+const hoyGuatemala = () => new Date(Date.now() - 6 * 3600_000).toISOString().slice(0, 10);
 
 function id(datos: Datos, campo: string): string {
   const v = datos[campo];
@@ -113,10 +118,20 @@ async function historial(ctx: Ctx, elementoId: string | null, campo: string, ant
   }));
 }
 
-/** Cambia el valor de UNA celda con todas las reglas (nivel, permiso, convivencia con Monday, tipo) y deja su historial. Devuelve el valor guardado. */
-async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown): Promise<unknown> {
+/** El padre de un subelemento, o los subelementos de un elemento: con ellos se revisan las reglas de su CPM (dominio/reglas-cpm.ts). */
+async function parientesCpm(ctx: Ctx, e: Elemento): Promise<Parientes> {
+  if (e.parentId) return { padre: await elemento(ctx, e.parentId) };
+  const subs = unwrap(await db().from("elementos").select("*").eq("tablero_id", ctx.tablero.id).eq("parent_id", e.id).is("archivado_at", null)) ?? [];
+  return { subs: subs.map(aElemento) };
+}
+
+/**
+ * Cambia el valor de UNA celda con todas las reglas (nivel, permiso, convivencia con Monday, tipo) y deja su historial. Devuelve el valor guardado.
+ * `automatico`: lo cambia la app sola por otro cambio (al poner Done, el siguiente arranca): no pide el permiso de quien hizo el primero.
+ */
+async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown, opciones: { automatico?: boolean } = {}): Promise<unknown> {
   if (c.nivel !== (e.parentId ? "sub" : "item")) throw new ErrorTablero(400, "La columna no es de ese nivel");
-  exigir(ctx, "editar_valor", { elemento: e, columna: c });
+  if (!opciones.automatico) exigir(ctx, "editar_valor", { elemento: e, columna: c });
   if (!esEditable(c.tipo)) throw new ErrorTablero(400, esCalculado(c.tipo) ? "Esa columna se calcula sola" : "Esa columna la llena la app");
   // «Days» muestra los días hábiles del CPM del elemento (dominio/calculos.ts): se cambia editando el CPM, no a mano.
   if (c.rol === "dias_plan") throw new ErrorTablero(400, "«Days» se calcula de las fechas CPM: cambia el CPM del elemento");
@@ -132,10 +147,50 @@ async function escribirValor(ctx: Ctx, e: Elemento, c: Columna, crudo: unknown):
     const fase = grupoId ? unwrap(await db().from("tablero_grupos").select("fase").eq("id", grupoId).maybeSingle())?.fase : null;
     if (!admiteEntregable(fase)) throw new ErrorTablero(400, MENSAJE_ENTREGABLE_FUERA_DE_LAUNCH);
   }
+  // Reglas del CPM (2026-12-30, dominio/reglas-cpm.ts): el de un subelemento dentro del de su entregable, el de un entregable cubre a sus
+  // subelementos, un Hito es de un solo día.
+  if ((c.rol === "plan" && c.tipo === "timeline") || c.rol === "tipo_elemento") {
+    const [cols, parientes] = await Promise.all([columnas(ctx), c.rol === "plan" ? parientesCpm(ctx, e) : Promise.resolve({})]);
+    const problema = errorCpm(cols, e, c, valor, parientes);
+    if (problema) throw new ErrorTablero(400, problema);
+  }
+  // «Done» solo si está o estuvo en «Working on it» (2026-12-30, dominio/reglas-status.ts): si no lo está ahora, se mira su historial.
+  if (pideHaberTrabajado(ctx.tablero, c, e.valores[c.id], valor)) {
+    const antes = unwrap(await db().from("tablero_historial").select("despues").eq("elemento_id", e.id).eq("columna_id", c.id)) ?? [];
+    if (!estuvoEnWorkingOnIt(c, antes.map((x) => x.despues))) throw new ErrorTablero(400, mensajeSinWorkingOnIt(c, e.nombre, valor));
+  }
   unwrap(await db().rpc("tablero_cambiar_valor", {
     p_elemento: e.id, p_columna: c.id, p_valor: valor as Json, p_usuario: ctx.me.uid as string, p_email: ctx.me.email, // null = alguien sin cuenta (la función lo acepta)
   }));
   return valor;
+}
+
+/** Un cambio que la app hizo sola por otro (la pantalla lo pinta sin volver a leer el tablero). */
+interface CambioAutomatico { elementoId: string; columnaId: string; valor: unknown }
+
+/**
+ * Al ponerle Done a `e` (2026-12-30, dominio/reglas-status.ts): el que le sigue en su grupo (o en su entregable) pasa a «Working on it» si no
+ * había empezado, y se le llena su Inicio real (como al ponerlo a mano). Si algo falla, el Done ya quedó: solo no arranca el siguiente.
+ */
+async function arrancarSiguiente(ctx: Ctx, e: Elemento): Promise<CambioAutomatico[]> {
+  if (!e.parentId && !e.grupoId) return [];
+  try {
+    const hermanos = db().from("elementos").select("*").eq("tablero_id", ctx.tablero.id).is("archivado_at", null);
+    const [cols, filas] = await Promise.all([
+      columnas(ctx),
+      (async () => unwrap(await (e.parentId ? hermanos.eq("parent_id", e.parentId) : hermanos.eq("grupo_id", e.grupoId!).is("parent_id", null))) ?? [])(),
+    ]);
+    const arranque = arranqueDelSiguiente(ctx.tablero, cols, filas.map(aElemento), e);
+    if (!arranque) return [];
+    const { elemento: sig, columna: c } = arranque;
+    const cambios: CambioAutomatico[] = [{ elementoId: sig.id, columnaId: c.id, valor: await escribirValor(ctx, sig, c, arranque.valor, { automatico: true }) }];
+    const colFecha = columnaFechaAutomatica(cols, sig, c, arranque.valor);
+    if (colFecha) cambios.push({ elementoId: sig.id, columnaId: colFecha.id, valor: await escribirValor(ctx, sig, colFecha, hoyGuatemala(), { automatico: true }) });
+    return cambios;
+  } catch (err) {
+    console.error("No arrancó el siguiente tras el Done", e.id, err);
+    return [];
+  }
 }
 
 /** Marca el elemento como responsable por ROL y, si ya se sabe quién tiene ese rol, pone a esa persona en el Responsable. Devuelve cuántas personas quedaron. */
@@ -727,7 +782,9 @@ const OPERACIONES: OperacionDef[] = [
       // Elegir a mano al Responsable de un elemento marcado con un rol lo saca del rol (si no, «Reasignar roles» le pisaría lo que eligieron).
       // Cambiar solo a los secundarios no lo saca del rol: solo cuenta el principal.
       if (c.rol === "responsable" && e.responsableRol && cambioElPrincipal(e.valores[c.id], valor)) unwrap(await db().from("elementos").update({ responsable_rol: null }).eq("id", e.id));
-      return { valor };
+      // Al ponerle Done, el que sigue arranca solo («Working on it»): la pantalla recibe esos cambios en `tambien`.
+      const tambien = conReglasDeStatus(ctx.tablero) && pasaAHecho(c, e.valores[c.id], valor) ? await arrancarSiguiente(ctx, e) : [];
+      return { valor, tambien };
     },
   },
 

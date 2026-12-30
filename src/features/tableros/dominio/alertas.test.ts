@@ -97,3 +97,12 @@ describe("calcularTablero · columna Alertas", () => {
     expect(c.alertas.get("mal")![0]).toMatch(/se sale del CPM del elemento padre/);
   });
 });
+
+describe("alertasDe · Hito de varios días", () => {
+  it("un Hito con CPM de varios días avisa; de un día o sin CPM, no", () => {
+    expect(alertasDe({ ...base, esHito: true, plan: r("2026-12-14", "2026-12-16") })[0]).toMatch(/Es un Hito y su CPM dura varios días/);
+    expect(alertasDe({ ...base, esHito: true, plan: r("2026-12-14", "2026-12-14") })).toEqual([]);
+    expect(alertasDe({ ...base, esHito: true, plan: null })).toEqual([]);
+    expect(alertasDe({ ...base, esHito: false, plan: r("2026-12-14", "2026-12-16") })).toEqual([]);
+  });
+});

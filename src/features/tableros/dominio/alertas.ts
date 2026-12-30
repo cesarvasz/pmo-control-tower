@@ -1,11 +1,13 @@
 // Las ALERTAS de un elemento (pedido 2026-12-09): lo que está mal y hay que mirar. Lógica PURA; la columna «Alertas» las muestra
 // (tipos-columna/alertas.ts) y calculos.ts las calcula con los valores del elemento y de su padre.
 //
-// Hoy son cuatro:
+// Hoy son cinco:
 //   1. El CPM de un SUBELEMENTO debe quedar dentro del CPM de su elemento padre (y el padre debe tener CPM para poder compararlo).
+//      Desde el 2026-12-30 ya no se puede GUARDAR así (dominio/reglas-cpm.ts): la alerta queda para lo que ya estaba mal.
 //   2. Fecha límite vencida: la fecha límite ya pasó (antes de hoy) y el status sigue en «Working on it» / «Future Steps».
 //   3. Tiene Responsable y sigue abierto, pero no tiene CPM: no se le puede revisar la carga (2026-12-23, dominio/carga.ts).
 //   4. Riesgo por sobrecarga: alguno de sus Responsables tiene OTRAS tareas en el mismo periodo (2026-12-23, dominio/carga.ts).
+//   5. Un HITO con un CPM de varios días (2026-12-30): un Hito dura un solo día (dominio/reglas-cpm.ts); ya no se puede guardar así.
 //   La 3 y la 4 solo salen donde se revisa la carga: el tablero abierto en pantalla, que conoce las tareas de todos los proyectos.
 // Agregar una alerta = agregar una regla a `alertasDe`.
 
@@ -36,6 +38,8 @@ export interface EntradaAlertas {
   faltaPeriodo?: boolean;
   /** Responsables con otras tareas en su mismo periodo: nombre de la persona y el texto de cada tarea (dominio/carga.ts · traslapesDe). */
   traslapes?: { persona: string; tareas: string[] }[];
+  /** Es un Hito (su Tipo). */
+  esHito?: boolean;
 }
 
 /** Cuántas tareas se nombran en el aviso de sobrecarga; las demás se resumen en «y N más». */
@@ -49,6 +53,10 @@ export function alertasDe(e: EntradaAlertas): string[] {
     else if (e.plan.desde < e.planPadre.desde || e.plan.hasta > e.planPadre.hasta) {
       avisos.push(`El CPM del subelemento (${rango(e.plan)}) se sale del CPM del elemento padre (${rango(e.planPadre)}).`);
     }
+  }
+
+  if (e.esHito && e.plan && e.plan.desde !== e.plan.hasta) {
+    avisos.push(`Es un Hito y su CPM dura varios días (${rango(e.plan)}): un Hito es de un solo día.`);
   }
 
   if (e.fechaLimite && e.fechaLimite < e.hoy && e.status && STATUS_QUE_ALERTAN.includes(clave(e.status))) {

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { posicionPopover } from "./posicion-popover";
 import type { Columna } from "../../dominio/tablero";
 import type { Traslape } from "../../dominio/carga";
+import type { MarcoCpm } from "../../dominio/reglas-cpm";
 
 export interface PersonaCorta { id: string; nombre: string; activo: boolean; rol?: string | null }
 
@@ -21,6 +22,9 @@ export interface EntornoCelda {
   sobrecostos?: Map<string, number>;
   /** Para la barra del CPM: la etiqueta del Status del elemento (su color y su categoría), o null si no tiene. */
   statusDe?(elementoId: string): { texto: string; color: string; categoria: string } | null;
+  /** Reglas del CPM del elemento (dominio/reglas-cpm.ts): entre qué fechas puede ir (el calendario no deja salirse) y lo que hoy está mal
+   *  (`aviso`, se pinta en rojo). Solo la columna con rol «plan». */
+  cpmDe?(elementoId: string): { aviso: string | null; marco: MarcoCpm } | null;
   /** Carga de los Responsables (dominio/carga.ts): solo en los tableros de proyecto, cuando ya llegaron las tareas de todos. */
   carga?: {
     /** Sus Responsables con OTRAS tareas en su mismo periodo (vacío = sin riesgo). */

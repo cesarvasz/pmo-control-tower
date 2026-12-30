@@ -12,6 +12,7 @@ import { tipoDeExtremos } from "@/lib/tipoDia";
 import { barraTimeline, type BarraTimeline as BarraDelCpm } from "../../dominio/barra-timeline";
 import { hoyLocal } from "../../dominio/formulas";
 import { anclaDe, BotonCelda, Popover, vacio, type PropsCelda } from "./comun";
+import { fueraDelMarco, textoRango } from "../../dominio/reglas-cpm";
 
 const claseInput = "w-full rounded border px-2 py-1 text-[0.82rem] text-[var(--text-primary)] outline-none focus:border-[var(--accent)]";
 const estiloInput = { borderColor: "var(--border)", background: "var(--bg-base)" };
@@ -136,57 +137,110 @@ function BarraTimeline({ barra }: { barra: BarraDelCpm }) {
   );
 }
 
-export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno }: PropsCelda<Rango>) {
+export function CeldaTimeline({ valor, editable, onCambiar, elementoId, entorno, columna }: PropsCelda<Rango>) {
   const [ancla, setAncla] = useState<DOMRect | null>(null);
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [paso, setPaso] = useState<"desde" | "hasta">("desde"); // cuál de las dos fechas se está eligiendo
+  /** Por qué no se guardó lo elegido (se sale de las reglas del CPM); se muestra en el mismo calendario. */
+  const [error, setError] = useState<string | null>(null);
   const tono = valor ? tipoDeExtremos(valor.desde, valor.hasta) : null; // festivo (rojo) manda sobre fin de semana (azul)
   const status = (elementoId && entorno?.statusDe?.(elementoId)) || null;
+  // Reglas del CPM (dominio/reglas-cpm.ts, 2026-12-30): solo la columna del CPM (rol «plan»).
+  const reglas = columna.rol === "plan" && elementoId ? entorno?.cpmDe?.(elementoId) ?? null : null;
+  const marco = reglas?.marco ?? null;
+  const aviso = reglas?.aviso ?? null;
   const barra = valor ? barraTimeline(valor, hoyLocal(), status) : null;
   const titulo = valor && barra ? [
+    aviso ? `⚠ ${aviso}` : "",
     timeline.valor.texto(valor, {}),
     status ? status.texto : "Sin Status",
     barra.modo === "progreso"
       ? (barra.progreso === 0 ? "aún no empieza" : `${Math.round(barra.progreso * 100)} % del tiempo transcurrido${barra.progreso === 1 && valor.hasta < hoyLocal() ? " (ya pasó el fin)" : ""}`)
       : "",
     tono === "festivo" ? "El inicio o el fin cae en un día festivo" : tono === "finde" ? "El inicio o el fin cae en fin de semana" : "",
-  ].filter(Boolean).join(" · ") : undefined;
+  ].filter(Boolean).join(" · ") : aviso ? `⚠ ${aviso}` : undefined;
   const setAbierto = (v: false) => setAncla(v || null);
-  const abrir = (e: MouseEvent<HTMLElement>) => { setDesde(valor?.desde ?? ""); setHasta(valor?.hasta ?? ""); setPaso("desde"); setAncla(anclaDe(e)); };
-  const guardar = () => {
+  const abrir = (e: MouseEvent<HTMLElement>) => { setDesde(valor?.desde ?? ""); setHasta(valor?.hasta ?? ""); setPaso("desde"); setError(null); setAncla(anclaDe(e)); };
+  /** Guarda si cumple las reglas del CPM; si no, deja el calendario abierto con el porqué. */
+  const guardarRango = (v: Rango | null) => {
+    if (JSON.stringify(v) === JSON.stringify(valor)) { setAbierto(false); return; }
+    const motivo = marco ? fueraDelMarco(v, marco) : null;
+    if (motivo) { setError(motivo); return; }
     setAbierto(false);
-    const v = timeline.valor.validar({ desde, hasta: hasta || desde }, {});
-    if (JSON.stringify(v) !== JSON.stringify(valor)) onCambiar(v);
+    onCambiar(v);
   };
+  const guardar = () => guardarRango(timeline.valor.validar({ desde, hasta: hasta || desde }, {}));
+  /** Días que se pueden elegir: un subelemento, dentro del CPM de su entregable; un entregable, sin dejar fuera a sus subelementos. */
+  const limites = marco?.dentroDe
+    ? { min: marco.dentroDe.desde, max: marco.dentroDe.hasta }
+    : marco?.cubrir ? (paso === "desde" ? { max: marco.cubrir.desde } : { min: marco.cubrir.hasta }) : undefined;
+  const pista = marco?.dentroDe
+    ? `Dentro del CPM del entregable: ${textoRango(marco.dentroDe)}`
+    : marco?.cubrir ? `Debe cubrir sus subelementos: ${textoRango(marco.cubrir)}` : null;
+  const vaciar = <button type="button" className="text-[0.75rem] text-[var(--text-muted)] hover:underline" onClick={() => guardarRango(null)}>Vaciar</button>;
+  const avisoError = error && <p className="mb-2 rounded-md px-2 py-1.5 text-[0.75rem] font-medium" style={{ background: "var(--bad-bg)", color: "var(--bad)" }} role="alert">{error}</p>;
   return (
-    <div>
+    <div className={aviso ? "cpm-mal" : undefined}>
       <BotonCelda editable={editable} onClick={abrir} tono={tono} title={titulo}>
         {barra ? <BarraTimeline barra={barra} /> : vacio}
       </BotonCelda>
+      {aviso && <><span className="cpm-mal__icono" aria-hidden>!</span><span className="sr-only">{aviso}</span></>}
       {ancla && (
-        <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={304} alto={ALTO_CALENDARIO + 50}>
-          <div className="mb-2 grid grid-cols-2 gap-1.5" role="tablist" aria-label="Fecha que se elige">
-            {([["desde", "Desde", desde], ["hasta", "Hasta", hasta]] as const).map(([clave, titulo, v]) => (
-              <button
-                key={clave} type="button" role="tab" aria-selected={paso === clave} onClick={() => setPaso(clave)}
-                className="rounded-lg border px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
-                style={{ borderColor: paso === clave ? "var(--accent)" : "var(--border)", background: paso === clave ? "var(--bg-accent-soft)" : undefined }}
-              >
-                <span className="block text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{titulo}</span>
-                <span className="block text-[0.82rem] font-medium text-[var(--text-primary)]">{v ? fecha.valor.texto(v, {}) : vacio}</span>
-              </button>
-            ))}
-          </div>
-          <Calendario
-            key={paso} valor={paso === "desde" ? desde || null : hasta || null} mesInicial={paso === "hasta" ? hasta || desde || null : null}
-            rango={{ desde: desde || null, hasta: hasta || null }} sinPie
-            onElegir={(iso) => { if (paso === "desde") { setDesde(iso); setPaso("hasta"); } else setHasta(iso); }}
-          />
-          <div className="flex justify-between">
-            <button type="button" className="text-[0.75rem] text-[var(--text-muted)] hover:underline" onClick={() => { setAbierto(false); if (valor) onCambiar(null); }}>Vaciar</button>
-            <button type="button" className="rounded px-2 py-0.5 text-[0.75rem] font-semibold text-white" style={{ background: "var(--accent)" }} onClick={guardar}>Listo</button>
-          </div>
+        <Popover ancla={ancla} onCerrar={() => setAbierto(false)} ancho={304} alto={ALTO_CALENDARIO + 80}>
+          {marco?.faltaPadre ? (
+            // Un subelemento cuyo entregable no tiene CPM: primero se le pone al entregable.
+            <>
+              <p className="mb-3 text-[0.8rem] text-[var(--text-primary)]">
+                Ponle primero el CPM a <strong>«{marco.faltaPadre}»</strong>: el CPM de sus subelementos debe quedar dentro del suyo.
+              </p>
+              <div className="flex justify-between">
+                {valor ? vaciar : <span />}
+                <button type="button" className="rounded px-2 py-0.5 text-[0.75rem] font-semibold text-white" style={{ background: "var(--accent)" }} onClick={() => setAbierto(false)}>Entendido</button>
+              </div>
+            </>
+          ) : marco?.unDia ? (
+            // Un Hito: un solo día (se guarda al elegirlo).
+            <>
+              <p className="mb-2 text-[0.75rem] text-[var(--text-secondary)]">
+                <strong className="text-[var(--text-primary)]">Hito:</strong> un solo día. {valor && valor.desde !== valor.hasta ? "Hoy dura varios días: elige el día del Hito." : "Elige el día."}
+              </p>
+              {pista && <p className="mb-2 text-[0.72rem] text-[var(--text-muted)]">{pista}</p>}
+              {avisoError}
+              <Calendario
+                valor={valor?.hasta ?? null} mesInicial={marco.dentroDe?.desde ?? null} limites={limites} sinPie
+                onElegir={(iso) => guardarRango({ desde: iso, hasta: iso })}
+              />
+              <div className="flex justify-start">{valor && vaciar}</div>
+            </>
+          ) : (
+            <>
+              <div className="mb-2 grid grid-cols-2 gap-1.5" role="tablist" aria-label="Fecha que se elige">
+                {([["desde", "Desde", desde], ["hasta", "Hasta", hasta]] as const).map(([clave, titulo, v]) => (
+                  <button
+                    key={clave} type="button" role="tab" aria-selected={paso === clave} onClick={() => setPaso(clave)}
+                    className="rounded-lg border px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)]"
+                    style={{ borderColor: paso === clave ? "var(--accent)" : "var(--border)", background: paso === clave ? "var(--bg-accent-soft)" : undefined }}
+                  >
+                    <span className="block text-[0.62rem] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">{titulo}</span>
+                    <span className="block text-[0.82rem] font-medium text-[var(--text-primary)]">{v ? fecha.valor.texto(v, {}) : vacio}</span>
+                  </button>
+                ))}
+              </div>
+              {pista && <p className="mb-2 text-[0.72rem] text-[var(--text-muted)]">{pista}</p>}
+              {avisoError}
+              <Calendario
+                key={paso} valor={paso === "desde" ? desde || null : hasta || null}
+                mesInicial={paso === "hasta" ? hasta || desde || null : marco?.dentroDe?.desde ?? null}
+                rango={{ desde: desde || null, hasta: hasta || null }} sinPie limites={limites}
+                onElegir={(iso) => { setError(null); if (paso === "desde") { setDesde(iso); setPaso("hasta"); } else setHasta(iso); }}
+              />
+              <div className="flex justify-between">
+                {vaciar}
+                <button type="button" className="rounded px-2 py-0.5 text-[0.75rem] font-semibold text-white" style={{ background: "var(--accent)" }} onClick={guardar}>Listo</button>
+              </div>
+            </>
+          )}
         </Popover>
       )}
     </div>

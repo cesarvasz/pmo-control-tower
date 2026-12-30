@@ -75,6 +75,8 @@ import StatusCardVentana from "@/components/StatusCardVentana";
 import { idBoardDeTablero } from "@/lib/reporteProyecto";
 import { tieneAccionTableros } from "../../dominio/acciones";
 import type { CampoDirectorio } from "../../dominio/directorio-campos";
+import { errorCpm, marcoCpm, type Parientes } from "../../dominio/reglas-cpm";
+import { pideHaberTrabajado } from "../../dominio/reglas-status";
 
 interface Datos extends TableroCompleto {
   personas: (PersonaCorta & PersonaCalc)[];
@@ -265,26 +267,40 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     guardarValor(e, c, valor).catch(() => {});
   }
 
-  /** Igual que cambiarValor, pero se puede esperar: rechaza si el servidor no lo guardó. */
-  async function guardarValor(e: Elemento, c: Columna, valor: unknown) {
-    setFallo(null);
-    // Pasar el Status a «en curso» llena el Inicio real y a «hecho» la Fecha Done (si estaban vacías y se pueden editar): con ellas se calcula el costo real.
-    const fechaSola = data ? columnaFechaAutomatica(data.columnas, e, c, valor) : null;
-    if (fechaSola && editableCelda(e, fechaSola)) void guardarValor(e, fechaSola, hoyLocal()).catch(() => {});
+  /** Pone un valor en pantalla sin esperar al servidor. */
+  function ponerEnPantalla(elementoId: string, columnaId: string, valor: unknown) {
     setData((d) => d && {
       ...d,
       elementos: d.elementos.map((x) => {
-        if (x.id !== e.id) return x;
+        if (x.id !== elementoId) return x;
+        const rol = d.columnas.find((y) => y.id === columnaId)?.rol;
         const valores = { ...x.valores };
-        if (valor === null) delete valores[c.id]; else valores[c.id] = valor;
+        if (valor === null) delete valores[columnaId]; else valores[columnaId] = valor;
         // Elegir a mano al Responsable lo saca del rol (lo mismo que hace el servidor).
-        return { ...x, valores, ...(c.rol === "responsable" && x.responsableRol && cambioElPrincipal(x.valores[c.id], valor) ? { responsableRol: null } : {}) };
+        return { ...x, valores, ...(rol === "responsable" && x.responsableRol && cambioElPrincipal(x.valores[columnaId], valor) ? { responsableRol: null } : {}) };
       }),
     });
+  }
+
+  /** Igual que cambiarValor, pero se puede esperar: rechaza si el servidor no lo guardó. */
+  async function guardarValor(e: Elemento, c: Columna, valor: unknown) {
+    setFallo(null);
+    // Reglas del CPM (dominio/reglas-cpm.ts): lo que el servidor rechazaría ni se intenta.
+    const problema = data ? errorCpm(data.columnas, e, c, valor, parientesDe(e)) : null;
+    if (problema) { setFallo(problema); throw new Error(problema); }
+    // «Done» sin estar ahora en «Working on it» (dominio/reglas-status.ts): solo el servidor ve su historial, así que se espera su respuesta
+    // antes de pintarlo (y de llenar la Fecha Done).
+    const esperar = !!data && pideHaberTrabajado(data.tablero, c, e.valores[c.id], valor);
+    // Pasar el Status a «en curso» llena el Inicio real y a «hecho» la Fecha Done (si estaban vacías y se pueden editar): con ellas se calcula el costo real.
+    const fechaSola = data ? columnaFechaAutomatica(data.columnas, e, c, valor) : null;
+    const llenarFecha = () => { if (fechaSola && editableCelda(e, fechaSola)) void guardarValor(e, fechaSola, hoyLocal()).catch(() => {}); };
+    if (!esperar) { llenarFecha(); ponerEnPantalla(e.id, c.id, valor); }
     try {
-      await conActividad("guardado", async () => {
-        await enviar(url, "POST", { op: "valor.cambiar", elementoId: e.id, columnaId: c.id, valor });
-      });
+      const r = await conActividad("guardado", () =>
+        enviar<{ tambien?: { elementoId: string; columnaId: string; valor: unknown }[] }>(url, "POST", { op: "valor.cambiar", elementoId: e.id, columnaId: c.id, valor }));
+      if (esperar) { ponerEnPantalla(e.id, c.id, valor); llenarFecha(); }
+      // Lo que el servidor cambió solo con este cambio (al poner Done, el siguiente pasa a «Working on it» y se le llena su Inicio real).
+      for (const x of r.tambien ?? []) ponerEnPantalla(x.elementoId, x.columnaId, x.valor);
     } catch (err) {
       setFallo(err instanceof Error ? err.message : "Error");
       void recargar();
@@ -336,6 +352,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
   const VistaElegida = VISTAS.find((v) => v.clave === vistaActual)?.Componente;
 
   const porId = new Map(data.elementos.map((e) => [e.id, e]));
+  /** El elemento padre y los subelementos de un elemento: con ellos se revisan las reglas de su CPM (dominio/reglas-cpm.ts). */
+  const parientesDe = (e: Elemento): Parientes => ({ padre: e.parentId ? porId.get(e.parentId) ?? null : null, subs: subsPorPadre.get(e.id) ?? [] });
   const grupoPorId = new Map(data.grupos.map((g) => [g.id, g]));
   /** El grupo de un elemento (un subelemento, el de su elemento padre). */
   const grupoDe = (e: Elemento) => grupoPorId.get(((e.parentId ? porId.get(e.parentId) : undefined) ?? e).grupoId ?? "");
@@ -351,6 +369,11 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     statusDe(elementoId) {
       const e = porId.get(elementoId);
       return e ? statusDelElemento(data!.columnas, e) : null;
+    },
+    // Reglas del CPM (2026-12-30): el calendario no deja elegir fuera de ellas y la celda se pinta en rojo si hoy no las cumple.
+    cpmDe(elementoId) {
+      const e = porId.get(elementoId);
+      return e ? { aviso: calc.avisosCpm.get(elementoId) ?? null, marco: marcoCpm(data!.columnas, e, parientesDe(e)) } : null;
     },
     carga: carga ? {
       traslapes: (elementoId) => calc.traslapes.get(elementoId) ?? [],
@@ -516,9 +539,13 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
 
   /** Cambio desde una celda de la tabla: si el elemento está marcado (y hay varios marcados de su mismo nivel), el mismo valor se aplica a todos. */
   function cambiarEnTabla(e: Elemento, c: Columna, valor: unknown) {
-    revisarCargaTras(e, c, valor);
     const mismoNivel = e.parentId ? marcadosSub : marcados;
     const lote = mismoNivel.length > 1 && seleccion.has(e.id) ? mismoNivel.filter((x) => editableCelda(x, c)) : [e];
+    // Un CPM o un Tipo que no cumple sus reglas (dominio/reglas-cpm.ts) no se guarda: solo el aviso, sin revisar la carga. En un lote,
+    // guardarValor revisa cada uno (los que sí cumplen se guardan).
+    const problema = errorCpm(columnas, e, c, valor, parientesDe(e));
+    if (problema && lote.length <= 1) { setAvisoLote(null); setFallo(problema); return; }
+    if (!problema) revisarCargaTras(e, c, valor);
     if (lote.length <= 1) {
       cambiarValor(e, c, valor);
       // Elegir el Tipo «Entregable» en un item sin subelementos pregunta si es de desarrollo (para agregarle los pasos de la plantilla).
@@ -528,8 +555,11 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
     setAvisoLote(null);
     const nombre = e.parentId ? "subelementos" : "elementos";
     void Promise.allSettled(lote.map((x) => guardarValor(x, c, valor))).then((r) => {
-      const fallaron = r.filter((x) => x.status === "rejected").length;
-      if (fallaron) setFallo(`${fallaron} de ${lote.length} ${nombre} no se pudieron cambiar`);
+      const fallos = r.filter((x): x is PromiseRejectedResult => x.status === "rejected");
+      const fallaron = fallos.length;
+      // Con el porqué del primero (un CPM fuera de su entregable, un Done sin Working on it…).
+      const motivo = fallos[0]?.reason instanceof Error ? ` (${fallos[0].reason.message})` : "";
+      if (fallaron) setFallo(`${fallaron} de ${lote.length} ${nombre} no se pudieron cambiar${motivo}`);
       else setAvisoLote(`«${c.titulo}» se cambió en ${lote.length} ${nombre}`);
     });
   }
@@ -705,7 +735,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
             {subs.map((s, i) => (
               <tr
                 key={s.id} {...(asas ? arrastrar.filaProps(`p:${padre.id}`, s.id) : {})}
-                style={{ ...(seleccion.has(s.id) ? { background: "var(--bg-accent-soft)" } : {}), ...(arrastrar.arrastre?.id === s.id ? { opacity: 0.4 } : {}) }}
+                className={seleccion.has(s.id) ? "fila-marcada" : undefined}
+                style={arrastrar.arrastre?.id === s.id ? { opacity: 0.4 } : undefined}
               >
                 {conMarcas && (
                   <td style={{ padding: "2px 4px", textAlign: "center" }}>
@@ -791,7 +822,30 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
         </Nota>
       )}
       {conElementos && soloLoMio && <Nota>Solo ves los elementos donde eres responsable (y su contexto).</Nota>}
-      {fallo && <Nota tono="mal">{fallo}</Nota>}
+      {/* Reglas del CPM (2026-12-30): lo que ya estaba mal se ve de entrada, aunque los subelementos estén cerrados. */}
+      {!VistaElegida && vistaActual === "tabla" && calc.avisosCpm.size > 0 && (
+        <Nota tono="mal">
+          <span className="font-semibold">⚠ {calc.avisosCpm.size} {calc.avisosCpm.size === 1 ? "CPM marcado" : "CPM marcados"} en rojo:</span>{" "}
+          subelementos que se salen del CPM de su entregable, entregables que no cubren a sus subelementos o Hitos de más de un día.
+          Pasa el mouse por la celda para ver qué corregir.
+          {conAlertas && <> <button type="button" className="font-semibold underline" onClick={() => { setModal("alertas"); if (conRevision) void revisarDeNuevo(); }}>Ver alertas</button></>}
+        </Nota>
+      )}
+      {/* Lo que no se pudo guardar (un CPM fuera de su entregable, un Done sin Working on it…): flotando abajo, para que se vea aunque
+          la fila esté lejos de arriba de la página (2026-12-30). Se cierra con ✕ o se va con el siguiente cambio que sí se guarda. */}
+      {fallo && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex justify-center px-4">
+          <div
+            role="alert"
+            className="pointer-events-auto flex max-w-2xl items-start gap-3 rounded-lg border px-4 py-2.5 text-[0.84rem] font-medium text-[var(--text-primary)] shadow-lg"
+            style={{ borderColor: "var(--bad)", background: "color-mix(in srgb, var(--bad) 12%, var(--bg-surface))" }}
+          >
+            <span aria-hidden className="font-bold text-[var(--bad)]">⚠</span>
+            <span className="flex-1">{fallo}</span>
+            <button type="button" className="rounded px-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]" onClick={() => setFallo(null)} aria-label="Cerrar aviso">✕</button>
+          </div>
+        </div>
+      )}
 
       {/* Barra */}
       <div className="flex flex-wrap items-center gap-2">
@@ -934,7 +988,8 @@ export default function TableroVista({ id, onVolver = () => {}, pagina = false }
                         <Fragment key={e.id}>
                           <tr
                             {...(asas ? arrastrar.filaProps(`g:${g.id}`, e.id) : {})}
-                            style={{ ...(seleccion.has(e.id) ? { background: "var(--bg-accent-soft)" } : {}), ...(arrastrar.arrastre?.id === e.id ? { opacity: 0.4 } : {}) }}
+                            className={seleccion.has(e.id) ? "fila-marcada" : undefined}
+                            style={arrastrar.arrastre?.id === e.id ? { opacity: 0.4 } : undefined}
                           >
                             {conMarcas && (
                               <td style={{ padding: "2px 4px", textAlign: "center" }}>

@@ -360,6 +360,15 @@ table.pmo tbody td { padding: 11px 14px; vertical-align: middle; background: var
 table.pmo:not(.grouped) tbody tr:nth-child(even) td { background: var(--bg-hover); }
 table.pmo:not(.grouped) tbody tr:hover td { background: var(--bg-accent-soft); }
 table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
+/* Fila SELECCIONADA (casilla de la izquierda en los tableros, 2026-12-30): sombreado del color de acento, más fuerte que el hover y que la
+   banda zebra, con una franja a la izquierda. Va en cada celda (> td): el fondo de las celdas tapa el de la fila. Los selectores repiten
+   :not(.grouped) / .grouped para ganarle en especificidad al zebra y al hover de arriba. */
+table.pmo tbody tr.fila-marcada > td,
+table.pmo:not(.grouped) tbody tr.fila-marcada > td,
+table.pmo.grouped tbody tr.fila-marcada > td { background: color-mix(in srgb, var(--accent) 16%, var(--bg-surface)); }
+table.pmo:not(.grouped) tbody tr.fila-marcada:hover > td,
+table.pmo.grouped tbody tr.fila-marcada:hover > td { background: color-mix(in srgb, var(--accent) 24%, var(--bg-surface)); }
+table.pmo tbody tr.fila-marcada > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .ini-id { font-family: monospace; font-size: 0.8rem; color: var(--text-secondary); white-space: nowrap; }
 .ini-name { font-weight: 500; color: var(--text-primary); }
 .pm-name { color: var(--accent-light); white-space: nowrap; }
@@ -552,6 +561,15 @@ table.pmo.grouped tbody tr:hover td { background: var(--bg-hover); }
 .cal-celda[data-tono="finde"]:is(button):hover { background: var(--cal-finde-hover); }
 .cal-celda[data-tono="festivo"] { background: var(--cal-fest-bg); color: var(--cal-fest-fg); }
 .cal-celda[data-tono="festivo"]:is(button):hover { background: var(--cal-fest-hover); }
+/* Día que no se puede elegir (fuera del CPM permitido, ver Calendario · limites). */
+.cal-dia:disabled { opacity: 0.28; cursor: not-allowed; transform: none; }
+.cal-dia:disabled:hover { background: transparent; transform: none; }
+.cal-dia[data-finde]:disabled:hover { background: var(--cal-finde-bg); }
+.cal-dia[data-festivo]:disabled:hover { background: var(--cal-fest-bg); }
+/* CPM que no cumple sus reglas (dominio/reglas-cpm.ts: se sale de su entregable, no cubre sus subelementos, Hito de varios días): aro rojo y ⚠. */
+.cpm-mal { position: relative; border-radius: 6px; outline: 2px solid var(--bad); outline-offset: -2px; background: var(--bad-bg); }
+.cpm-mal__icono { position: absolute; top: -6px; right: -4px; z-index: 1; display: flex; height: 15px; width: 15px; align-items: center; justify-content: center;
+  border-radius: 999px; background: var(--bad); color: #fff; font-size: 0.62rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 1.5px var(--bg-surface); pointer-events: none; }
 
 /* ── BARRA DEL CPM (como la de Monday; ui/celdas/basicas.tsx · BarraTimeline) ──
    Píldora con texto blanco y el color del Status del elemento: llena con cualquier Status (Done con ✓); en «Working On It» se pinta
