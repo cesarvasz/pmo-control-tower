@@ -4,7 +4,7 @@
 // puro: buscar la prioridad por el texto del enlace, la forma de los datos que viajan al navegador y el paso de las fechas que
 // se calculan en el servidor (UTC en Vercel) a la hora de Guatemala. El armado vive en prioridadPublicaServidor.ts.
 
-import type { AvanceVsPlan, HitoPrioridad, MetasKpi, MetaSemana } from "@/lib/prioridades";
+import type { AvanceVsPlan, HitoPrioridad, MetasKpi, ResumenSemana } from "@/lib/prioridades";
 import type { StatusPhase } from "@/lib/statusReportData";
 import type { Clase } from "@/lib/claseProyecto";
 import type { TipoPortafolio } from "@/lib/portafolio";
@@ -140,12 +140,12 @@ export interface VistaPublica {
   /** Lo que da esa salud: cada Proyecto/PML ligado con su EVM (lo usa el enlace de datos). */
   ligados: LigadoPublico[];
   avance: AvanceVsPlan | null;
-  resumen: string | null;
+  /** El «Resumen de la semana» (solo números), con los riesgos ya contados. Hasta el 2026-12-30 era un texto y estos números iban
+   *  en «metaSemana». */
+  resumen: ResumenSemana;
   metas: MetasKpi | null;
-  /** La «Meta de la semana» (solo números), con los riesgos ya contados. */
-  metaSemana: MetaSemana;
   hitos: HitoPrioridad[];
-  /** Los riesgos de los proyectos ligados, en todos sus estados (la tabla muestra los abiertos). */
+  /** Los riesgos de los proyectos que cuentan (Proyectos Clase A), en todos sus estados (los filtros los abren por estado y responsable). */
   riesgos: RiesgoPrioridad[];
   /** Hoy en Guatemala (AAAA-MM-DD): marca los vencidos y el trimestre de la meta. */
   hoyIso: string;

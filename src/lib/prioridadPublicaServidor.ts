@@ -16,8 +16,8 @@ import { aplicarOnHold } from "@/lib/onHold";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio } from "@/lib/portafolio";
 import {
-  avancePrioridad, avanceVsPlanPrioridad, cerradosEnTiempoSemana, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe,
-  pmsDePrioridad, resumenSemana, riesgosSemana, saludPrioridad, sinAtrasosComoCien,
+  avanceVsPlanPrioridad, cerradosEnTiempoSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad, prioridadesConClaseA, riesgosDeLigados,
+  riesgosSemana, saludPrioridad, sinAtrasosComoCien,
 } from "@/lib/prioridades";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { leerPrioridades } from "@/features/tableros/datos/prioridades";
@@ -47,17 +47,29 @@ const dashboard = () => conCache({ clave: "prioridad-publica:dashboard", ...COPI
 const prioridadesDe = (anio: number | null) =>
   conCache<PrioridadesAnio>({ clave: `prioridad-publica:prioridades:${anio ?? "defecto"}`, ...COPIA, traer: () => leerPrioridades(anio, null, VER_TODAS) });
 
+/** Salud y fase de cada Proyecto/PML: lo mismo que el Control Tower (y que /prioridades). */
+function elementosDe(data: DashboardData) {
+  const { boardHealthMap } = buildBoardMaps(data.proj, data.projBoards, data.projItemBaselines);
+  return sinAtrasosComoCien(elementosPortafolio(data, boardHealthMap), boardHealthMap, data.proj);
+}
+
+/** Las prioridades de un año que se muestran: solo las que tienen algún proyecto Clase A (2026-12-30, como en /prioridades). */
+async function prioridadesVisiblesDe(anio: number | null): Promise<PrioridadesAnio> {
+  const [lista, data] = await Promise.all([prioridadesDe(anio), dashboard()]);
+  return { ...lista, prioridades: prioridadesConClaseA(lista.prioridades, elementosDe(data)) };
+}
+
 /** Lo que pinta la vista, con las mismas cuentas que VistaPrioridad de /prioridades. */
 async function armarVista(p: Prioridad): Promise<VistaPublica> {
-  const [data, riesgos] = await Promise.all([dashboard(), riesgosDeProyectos(p.proyectos)]);
+  // Los riesgos se piden a la vez que el dashboard, de todos los proyectos ligados; después quedan solo los de los que cuentan.
+  const [data, riesgosLigados] = await Promise.all([dashboard(), riesgosDeProyectos(p.proyectos)]);
   const ahora = ahoraGuatemalaLocal();
   const hoy = new Date(ahora);
   hoy.setHours(0, 0, 0, 0);
 
-  // Salud y fase de cada Proyecto/PML: lo mismo que el Control Tower (y que /prioridades).
-  const { boardHealthMap } = buildBoardMaps(data.proj, data.projBoards, data.projItemBaselines);
-  const elementos = sinAtrasosComoCien(elementosPortafolio(data, boardHealthMap), boardHealthMap, data.proj);
+  const elementos = elementosDe(data);
   const ligados = elementosDePrioridad(p, elementos).elementos;
+  const riesgos = riesgosDeLigados(riesgosLigados, ligados);
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados);
 
   // El CPM de cada proyecto ligado: el cronograma del Status Card, solo fases y entregables (lo que dibuja CpmGantt).
@@ -82,9 +94,8 @@ async function armarVista(p: Prioridad): Promise<VistaPublica> {
       tipo: e.tipo, codigo: e.codigo, nombre: e.nombre, pm: e.pm, clase: e.clase, evm: e.healthIndex, fase: e.fase, completo: e.completo,
     })),
     avance: avanceVsPlanPrioridad(ligados, data.proj),
-    resumen: resumenSemana(completadasSemana(ligados, data.proj, hoy), avancePrioridad(ligados, data.proj, hoy)),
+    resumen: { cerradosEnTiempo: cerradosEnTiempoSemana(ligados, data.proj, hoy), riesgos: riesgosSemana(riesgos, isoLocal(hoy)) },
     metas: metasKpiDe(p.corto, p.anio),
-    metaSemana: { cerradosEnTiempo: cerradosEnTiempoSemana(ligados, data.proj, hoy), riesgos: riesgosSemana(riesgos, isoLocal(hoy)) },
     hitos: hitosPrioridad(ligados, data.proj, hoy),
     riesgos,
     hoyIso: isoLocal(hoy),
@@ -99,11 +110,11 @@ export async function vistaPublicaDePrioridad(texto: string, anio: number | null
   // El dashboard es lo más lento: se empieza a armar ya, a la vez que se busca la prioridad (la copia une las dos llamadas).
   dashboard().catch(() => { /* el error, si lo hay, sale al armar la vista */ });
 
-  const lista = await prioridadesDe(anio);
+  const lista = await prioridadesVisiblesDe(anio);
   let busqueda = buscarPrioridadPorNombre(lista.prioridades, texto);
   if (!busqueda.prioridad && busqueda.motivo === "no-existe" && anio === null) {
     for (const otro of lista.anios.filter((a) => a !== lista.anio)) {
-      const enOtro = buscarPrioridadPorNombre((await prioridadesDe(otro)).prioridades, texto);
+      const enOtro = buscarPrioridadPorNombre((await prioridadesVisiblesDe(otro)).prioridades, texto);
       if (enOtro.prioridad) { busqueda = enOtro; break; }
     }
   }
@@ -116,9 +127,10 @@ export async function vistaPublicaDePrioridad(texto: string, anio: number | null
   }
   const p = busqueda.prioridad;
   // Los acuerdos se editan desde la vista: siempre de la base (una consulta), nunca de la copia de la vista. La clave lleva la
-  // versión de la forma de VistaPublica (2 = con metaSemana, 2026-12-30): una copia vieja en memoria no llega a la página nueva.
+  // versión de la forma de VistaPublica (2 = con metaSemana; 3 = resumen en números y solo Clase A, 2026-12-30): una copia vieja
+  // en memoria no llega a la página nueva.
   const [vista, acuerdos] = await Promise.all([
-    conCache({ clave: `prioridad-publica:vista:v2:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
+    conCache({ clave: `prioridad-publica:vista:v3:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
     listarAcuerdos(p.id),
   ]);
   return { tipo: "ok", vista, acuerdos };

@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import Modal from "@/components/Modal";
 import { healthStatusFromIndex, type HealthStatus } from "@/lib/health";
 import {
-  avanceDeMeta, pctDeMeta, type AvanceVsPlan, type EstadoHito, type HitoPrioridad, type MetaKpi, type MetasKpi, type MetaSemana,
+  avanceDeMeta, pctDeMeta, type AvanceVsPlan, type EstadoHito, type HitoPrioridad, type MetaKpi, type MetasKpi, type ResumenSemana,
 } from "@/lib/prioridades";
 import { spiTone, TONE, type Tone } from "@/lib/reportTheme";
 import {
@@ -32,7 +32,8 @@ const CLASE_SEM: Record<Semaforo, string> = { verde: s.sVerde, amarillo: s.sAmar
 const DE_SALUD: Record<HealthStatus, Semaforo> = { "on-track": "verde", "in-risk": "amarillo", "off-track": "rojo" };
 const EST_HITO: Record<EstadoHito, Semaforo> = { Completado: "verde", "En curso": "verde", Pendiente: "nd", Atrasado: "rojo" };
 const semaforoDe = (indice: number | null): Semaforo => { const h = healthStatusFromIndex(indice); return h ? DE_SALUD[h] : "nd"; };
-/** El SPI con los umbrales del Status Card (spiTone: < 0.8 rojo, < 0.9 amarillo). */
+/** El color del Avance real / Plan: el SPI (real ÷ plan) con los umbrales del Status Card (spiTone: < 0.8 rojo, < 0.9 amarillo).
+ *  Desde el 2026-12-30 el SPI ya no se escribe en la tarjeta (pedido del usuario): solo los dos %. */
 const DE_SPI = { good: "verde", warn: "amarillo", crit: "rojo", neutral: "nd" } as const satisfies Record<string, Semaforo>;
 
 function Icono({ k }: { k: Semaforo }) {
@@ -116,8 +117,8 @@ export const SinPrioridades = ({ anio, soloSponsor }: { anio: number; soloSponso
   <section className={s.card}>
     <p className={s.vacio}>
       {soloSponsor
-        ? "Aquí ves las prioridades donde eres el Sponsor, y todavía no tienes ninguna. Si te falta alguna, pídele a la PMO que te ponga de Sponsor en el tablero Estrategia."
-        : `No hay prioridades para ${anio}: en el tablero Estrategia, pon el Año a los objetivos que la Gerencia General va a seguir.`}
+        ? "Aquí ves las prioridades donde eres el Sponsor y que tienen algún proyecto Clase A, y todavía no tienes ninguna. Si te falta alguna, pídele a la PMO que te ponga de Sponsor en el tablero Estrategia."
+        : `No hay prioridades para ${anio} con proyectos Clase A: en el tablero Estrategia, pon el Año a los objetivos que la Gerencia General va a seguir y liga sus proyectos.`}
     </p>
   </section>
 );
@@ -125,16 +126,15 @@ export const SinPrioridades = ({ anio, soloSponsor }: { anio: number; soloSponso
 // ── Vista de una prioridad ──────────────────────────────────────────────
 
 export function VistaTablero({
-  sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, metaSemana, anio, trimestre, hitos, riesgos, hoyIso, acuerdos, cpm,
+  sponsor, pms, pmDeLoLigado, salud, avance, resumen, metas, anio, trimestre, hitos, riesgos, hoyIso, acuerdos, cpm,
 }: {
   sponsor: string[]; pms: string[]; pmDeLoLigado: boolean; salud: number | null;
   /** El «Avance vs Plan» del Status Card de los proyectos ligados (null = ninguno tiene actividades). */
   avance: AvanceVsPlan | null;
-  resumen: string | null;
+  /** El «Resumen de la semana»: solo números (lib/prioridades.ts: cerradosEnTiempoSemana y riesgosSemana). */
+  resumen: ResumenSemana;
   /** Metas KPI de la prioridad (null = todavía no tiene; por ahora datos fijos, ver lib/prioridades.ts). */
   metas: MetasKpi | null;
-  /** La «Meta de la semana»: solo números (lib/prioridades.ts: cerradosEnTiempoSemana y riesgosSemana). */
-  metaSemana: MetaSemana;
   anio: number; trimestre: number;
   hitos: HitoPrioridad[];
   /** Los riesgos de los proyectos ligados, en todos sus estados (null mientras cargan); `hoyIso` (AAAA-MM-DD) para marcar los
@@ -157,29 +157,23 @@ export function VistaTablero({
           <div className={s.lbl}>Salud (EVM)</div>
           <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} status /></div>
         </div>
-        <div className={`${s.card} ${s.solida}`} style={estiloSolido(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del CPM: avance real y avance planificado a hoy (promedio de los proyectos ligados) y su SPI. SPI < 0.8 rojo, < 0.9 amarillo">
+        <div className={`${s.card} ${s.solida}`} style={estiloSolido(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del CPM: avance real y avance planificado a hoy (promedio de los proyectos ligados). El color sale de real ÷ plan: menos de 0.8 rojo, menos de 0.9 amarillo">
           <div className={s.lbl}>Avance real / Plan</div>
-          {avance ? (
-            <>
-              <div className={s.evm}><span className={s.pct} style={{ fontSize: 22 }}>{avance.real}% / {avance.plan}%</span></div>
-              <div className={s.evm}><Pill k={DE_SPI[spiTone(avance.spi)]} txt={avance.spi === null ? "SPI —" : `SPI ${avance.spi.toFixed(2)}`} status /></div>
-            </>
-          ) : <div className={s.val}>—</div>}
+          {avance
+            ? <div className={s.evm}><span className={s.pct} style={{ fontSize: 22 }}>{avance.real}% / {avance.plan}%</span></div>
+            : <div className={s.val}>—</div>}
         </div>
-        <div className={s.card} title="Actividades (items y subitems) cerradas en los últimos 7 días y «Avance real» (el del CPM) promedio de los proyectos ligados">
-          <div className={s.lbl}>Resumen de la semana</div>
-          <div className={`${s.val} ${s.valTexto}`}>{resumen ?? <span className={s.vacio}>Sin resumen esta semana.</span>}</div>
-        </div>
+        <ResumenSemanaCard m={resumen} />
       </section>
 
       <section className={`${s.card} ${s.mt}`}>
-        <h2>Metas: año, trimestre y semana</h2>
+        <h2>Metas: año, trimestre y beneficio</h2>
         {/* Con una segunda meta anual (Air & Sea) van cuatro tarjetas. */}
         <div className={`${s.grid} ${metas?.anual2 ? s.g4 : s.g3}`}>
           <MetaCard nivel={`Meta anual ${anio}`} m={metas?.anual ?? null} />
           {metas?.anual2 && <MetaCard nivel={`Meta anual ${anio}`} m={metas.anual2} />}
           <MetaCard nivel={`Meta Q${trimestre}`} m={metas?.trimestres[trimestre] ?? null} />
-          <MetaSemanaCard m={metaSemana} />
+          <MetaCard nivel="Beneficio $" m={metas?.beneficio ?? null} pendiente="Por definir" />
         </div>
       </section>
 
@@ -226,9 +220,9 @@ function MetaCard({ nivel, m, pendiente = "KPI por definir" }: { nivel: string; 
   );
 }
 
-/** «Meta de la semana» (2026-12-30, pedido del usuario): solo un número por renglón, de los últimos 7 días. «…» mientras
- *  cargan los riesgos. */
-function MetaSemanaCard({ m }: { m: MetaSemana }) {
+/** «Resumen de la semana» (2026-12-30, pedido del usuario): solo un número por renglón, de los últimos 7 días. Ese mismo día fue
+ *  primero la «Meta de la semana» del bloque de Metas, cuyo lugar ocupa ahora Beneficio $. «…» mientras cargan los riesgos. */
+function ResumenSemanaCard({ m }: { m: ResumenSemana }) {
   const r = m.riesgos;
   const filas = [
     { clave: "cerrados", n: m.cerradosEnTiempo, texto: m.cerradosEnTiempo === 1 ? "actividad o hito cerrado en tiempo" : "actividades e hitos cerrados en tiempo" },
@@ -237,13 +231,13 @@ function MetaSemanaCard({ m }: { m: MetaSemana }) {
   ];
   return (
     <div
-      className={s.meta}
+      className={s.card}
       title={"Últimos 7 días. Actividades e hitos: items y subitems en Done con su fecha de cierre a más tardar en su Limit Date. "
         + "Riesgos vencidos: abiertos con la fecha planificada de mitigación ya pasada y sin fecha real (hoy). "
         + "Riesgos cerrados en tiempo: Mitigados o Cerrados con su fecha real en la semana, a más tardar en la planificada."}
     >
-      <div className={s.lbl}>Meta de la semana</div>
-      <ul className={s.numeros}>
+      <div className={s.lbl}>Resumen de la semana</div>
+      <ul className={`${s.numeros} ${s.numerosResumen}`}>
         {filas.map((f) => (
           <li key={f.clave}>
             <span className={s.pct} style={f.alerta ? { color: "var(--critico)" } : undefined}>{f.n ?? "…"}</span>
@@ -333,16 +327,20 @@ function TablaDeRiesgos({ riesgos, hoy, completo = false }: { riesgos: RiesgoPri
   );
 }
 
-type FiltroRiesgos = { tipo: "pendientes" } | { tipo: "responsable"; nombre: string };
+type FiltroRiesgos = { tipo: "pendientes" } | { tipo: "cerrados" } | { tipo: "responsable"; nombre: string };
+
+/** Un riesgo resuelto: Mitigado o Cerrado (2026-12-30, decisión del usuario para el filtro «Cerrados»). */
+const riesgoResuelto = (e: EstadoRiesgo) => e === "Mitigado" || e === "Cerrado";
 
 /** Los riesgos de los proyectos ligados (pestaña «Riesgos» de cada tablero). Solo los botones-filtro (desde el 2026-12-30,
  *  pedido del usuario: ya no va la tabla con los abiertos más críticos); cada uno abre una ventana: «Pendientes» = los abiertos
- *  (aún sin resolver), y uno por responsable con TODOS sus riesgos (primero los pendientes; propuesta mía). El número del botón =
- *  las filas de su ventana. */
+ *  (aún sin resolver), «Cerrados» = los Mitigados y Cerrados (solo si hay alguno), y uno por responsable con TODOS sus riesgos
+ *  (primero los pendientes; propuesta mía). El número del botón = las filas de su ventana. */
 function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy: string }) {
   const [filtro, setFiltro] = useState<FiltroRiesgos | null>(null);
   if (!riesgos) return <p className={s.vacio}>Cargando riesgos…</p>;
   const abiertos = riesgos.filter((r) => riesgoAbierto(r.estado));
+  const cerrados = riesgos.filter((r) => riesgoResuelto(r.estado));
 
   // Por responsable, en el orden en que llegan (abiertos primero, del más crítico al menos).
   const porPersona = new Map<string, RiesgoPrioridad[]>();
@@ -353,10 +351,16 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
   const personas = [...porPersona.keys()]
     .sort((a, b) => (a === SIN_RESPONSABLE ? 1 : b === SIN_RESPONSABLE ? -1 : a.localeCompare(b, "es")));
 
-  const enVentana = !filtro ? [] : filtro.tipo === "pendientes" ? abiertos : porPersona.get(filtro.nombre) ?? [];
-  const titulo = !filtro ? "" : filtro.tipo === "pendientes" ? "Riesgos pendientes" : `Riesgos de ${filtro.nombre}`;
-  const explica = filtro?.tipo === "pendientes"
-    ? "Los que aún no se resuelven (Identificados o En mitigación), del más crítico al menos."
+  const enVentana = !filtro ? []
+    : filtro.tipo === "pendientes" ? abiertos
+    : filtro.tipo === "cerrados" ? cerrados
+    : porPersona.get(filtro.nombre) ?? [];
+  const titulo = !filtro ? ""
+    : filtro.tipo === "pendientes" ? "Riesgos pendientes"
+    : filtro.tipo === "cerrados" ? "Riesgos cerrados"
+    : `Riesgos de ${filtro.nombre}`;
+  const explica = filtro?.tipo === "pendientes" ? "Los que aún no se resuelven (Identificados o En mitigación), del más crítico al menos."
+    : filtro?.tipo === "cerrados" ? "Los ya resueltos: Mitigados o Cerrados."
     : "Todos sus riesgos en los proyectos ligados: primero los pendientes.";
   const cerrar = () => setFiltro(null);
 
@@ -368,6 +372,11 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
           <button type="button" aria-haspopup="dialog" title="Ver los riesgos que aún no se resuelven" onClick={() => setFiltro({ tipo: "pendientes" })}>
             Pendientes · {abiertos.length}
           </button>
+          {cerrados.length > 0 && (
+            <button type="button" aria-haspopup="dialog" title="Ver los riesgos ya resueltos (Mitigados o Cerrados)" onClick={() => setFiltro({ tipo: "cerrados" })}>
+              Cerrados · {cerrados.length}
+            </button>
+          )}
           {personas.map((p) => (
             <button key={p} type="button" aria-haspopup="dialog" title={`Ver los riesgos de ${p}`} onClick={() => setFiltro({ tipo: "responsable", nombre: p })}>
               {p} · {porPersona.get(p)!.length}

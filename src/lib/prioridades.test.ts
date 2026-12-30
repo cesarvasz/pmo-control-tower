@@ -4,8 +4,8 @@ import type { BoardHealthData } from "@/lib/proj";
 import type { ProjItem, ProjSubitem } from "@/types";
 import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import {
-  avanceDeMeta, avancePrioridad, avanceVsPlanPrioridad, cerradosEnTiempoSemana, completadasSemana, conteoHitos, elementosDePrioridad,
-  hitosPrioridad, metasKpiDe, pctDeMeta, pmsDePrioridad, resumenSemana, riesgosSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
+  avanceDeMeta, avanceVsPlanPrioridad, cerradosEnTiempoSemana, conteoHitos, cuentaEnPrioridad, elementosDePrioridad,
+  hitosPrioridad, metasKpiDe, pctDeMeta, pmsDePrioridad, PRIORIDADES_DE_PRUEBA, prioridadesConClaseA, riesgosDeLigados, riesgosSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
 } from "./prioridades";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
@@ -32,8 +32,45 @@ const ELEMENTOS = [
 describe("elementosDePrioridad", () => {
   it("proyectos por código (sin importar mayúsculas) y PML por id; lo que no está en los datos va a faltantes", () => {
     const r = elementosDePrioridad({ proyectos: ["pm-011", "PM-099"], pml: ["r1", "r9"] }, ELEMENTOS);
-    expect(r.elementos.map((e) => e.id)).toEqual(["b1", "r1"]);
+    expect(r.elementos.map((e) => e.id)).toEqual(["b1"]); // el PML r1 está, pero no cuenta (no es Proyecto Clase A)
     expect(r.faltantes).toEqual([{ tipo: "proyecto", id: "PM-099" }, { tipo: "pml", id: "r9" }]);
+  });
+  it("solo cuentan los Proyectos de Clase A: los B, C, sin clase y los PML quedan fuera, sin ser faltantes", () => {
+    const sinClase = elem({ id: "b4", codigo: "PM-040", clase: "Sin clasificar" });
+    const r = elementosDePrioridad({ proyectos: ["PM-011", "PM-003", "PM-030", "PM-040"], pml: ["r1"] }, [...ELEMENTOS, sinClase]);
+    expect(r.elementos.map((e) => e.codigo)).toEqual(["PM-011"]);
+    expect(r.faltantes).toEqual([]);
+  });
+  it("cuentaEnPrioridad", () => {
+    expect(cuentaEnPrioridad({ tipo: "proyecto", clase: "A" })).toBe(true);
+    expect(cuentaEnPrioridad({ tipo: "proyecto", clase: "B" })).toBe(false);
+    expect(cuentaEnPrioridad({ tipo: "pml", clase: "A" })).toBe(false);
+  });
+  it("prioridadesConClaseA: solo las prioridades con algún proyecto Clase A ligado", () => {
+    const els = [elem({ id: "a", codigo: "PM-2701" }), elem({ id: "b", codigo: "PM-2708", clase: "B" }), elem({ id: "c", codigo: "PM-2709", clase: "Sin clasificar" })];
+    const ps = [
+      { id: "1", proyectos: ["pm-2701", "PM-2708"], pml: [] },
+      { id: "2", proyectos: ["PM-2708"], pml: [] },
+      { id: "3", proyectos: ["PM-2709"], pml: [] },
+      { id: "4", proyectos: [], pml: [] },
+    ];
+    expect(prioridadesConClaseA(ps, els).map((p) => p.id)).toEqual(["1"]);
+  });
+  it("excepción de pruebas (PMO APP): sale siempre y en ella cuenta todo lo ligado, sin importar la Clase", () => {
+    const [id] = [...PRIORIDADES_DE_PRUEBA];
+    const els = [elem({ id: "t", codigo: "PM-2710", clase: "Sin clasificar" })];
+    const p = { id, proyectos: ["PM-2710"], pml: [] };
+    expect(elementosDePrioridad(p, els).elementos.map((e) => e.id)).toEqual(["t"]);
+    expect(prioridadesConClaseA([p, { ...p, id: "otra" }], els).map((x) => x.id)).toEqual([id]);
+    expect(prioridadesConClaseA([{ id, proyectos: [], pml: [] }], [])).toHaveLength(1);
+  });
+});
+
+describe("riesgosDeLigados", () => {
+  it("deja solo los riesgos de los proyectos que cuentan (por código, sin importar mayúsculas)", () => {
+    const riesgos = [{ id: "1", proyecto: "PM-011" }, { id: "2", proyecto: "PM-003" }, { id: "3", proyecto: "pm-011" }];
+    expect(riesgosDeLigados(riesgos, [ELEMENTOS[0], ELEMENTOS[3]]).map((r) => r.id)).toEqual(["1", "3"]);
+    expect(riesgosDeLigados(riesgos, [])).toEqual([]);
   });
 });
 
@@ -131,42 +168,6 @@ describe("hitosPrioridad", () => {
   });
 });
 
-describe("avancePrioridad", () => {
-  // Un solo grupo (Launch, plantilla nueva) → cada item de la fase pesa como una unidad del avance.
-  const proj = [
-    item("b1", "1", { status: "Done", endDate: d("2026-11-20") }),
-    item("b1", "2", { status: "Done", endDate: d("2026-12-07") }), // cerrado esta semana
-    item("b1", "3", { status: "Working on it" }),
-    item("b1", "4"),
-    item("b2", "5", { status: "Done", endDate: d("2026-12-08") }), // cerrado esta semana
-    item("b2", "6"),
-    item("b9", "7", { status: "Done" }), // de otro proyecto: no cuenta
-  ];
-  it("promedio del Avance real de los proyectos y cuánto era hace 7 días", () => {
-    // b1: hoy 2/4 = 50 %, antes 1/4 = 25 % · b2: hoy 1/2 = 50 %, antes 0 % → hoy 50 %, antes round(12.5) = 13 %
-    expect(avancePrioridad(ELEMENTOS.slice(0, 2), proj, HOY)).toEqual({ pct: 50, antes: 13 });
-  });
-  it("sin proyectos con actividades (o solo PML) → null", () => {
-    expect(avancePrioridad([ELEMENTOS[3]], proj, HOY)).toBeNull();
-    expect(avancePrioridad([ELEMENTOS[2]], proj, HOY)).toBeNull();
-  });
-});
-
-describe("resumenSemana", () => {
-  it("actividades cerradas y avance, en singular o plural", () => {
-    expect(resumenSemana(3, { pct: 42, antes: 36 })).toBe("Esta semana se completaron 3 actividades y el avance subió 6 pts, a 42 %.");
-    expect(resumenSemana(1, { pct: 42, antes: 42 })).toBe("Esta semana se completó 1 actividad; el avance va en 42 %.");
-  });
-  it("sin actividades cerradas: dice si el avance subió o se mantiene", () => {
-    expect(resumenSemana(0, { pct: 42, antes: 40 })).toBe("Esta semana no se cerraron actividades, pero el avance subió 2 pts, a 42 %.");
-    expect(resumenSemana(0, { pct: 42, antes: 42 })).toBe("Esta semana no se cerraron actividades; el avance se mantiene en 42 %.");
-  });
-  it("sin avance que medir", () => {
-    expect(resumenSemana(2, null)).toBe("Esta semana se completaron 2 actividades.");
-    expect(resumenSemana(0, null)).toBeNull();
-  });
-});
-
 describe("avanceVsPlanPrioridad (el Avance vs Plan del Status Card)", () => {
   // Fechas lejanas: el avance planificado se mide contra el día real (calcPlannedProgress usa today()).
   const proj = [
@@ -238,38 +239,7 @@ describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
   });
 });
 
-describe("actividades cerradas en la semana (items y subitems, sin importar el Type)", () => {
-  const sub = (id: string, o: Partial<ProjSubitem> = {}) => ({
-    id, name: `Sub ${id}`, pmsId: "", status: "Future Steps", person: "", responsible: "", developer: "", tld: "",
-    deadline: null, estado: "EN TIEMPO", startDate: null, actualEnd: null, newLimitDate: null, entrega: null, cost: 0, benefit: 0, ...o,
-  }) as ProjSubitem;
-  const proj = [
-    item("b1", "1", { status: "Done", deadline: d("2026-03-10"), endDate: d("2026-03-10") }),
-    item("b1", "2", { status: "Working on it", deadline: d("2026-11-30"), newLimitDate: d("2027-01-15") }), // movida: cuenta su Limit Date original
-    item("b1", "3", { status: "Done", deadline: d("2026-12-09"), endDate: d("2026-12-04") }), // vence hoy: todavía no es meta
-    item("b1", "4", {
-      deadline: d("2026-12-20"),
-      subitems: [
-        sub("4a", { status: "Done", deadline: d("2026-12-03"), actualEnd: d("2026-12-03") }),
-        sub("4b", { status: "Working on it", deadline: d("2026-12-05") }),
-        sub("4c", { deadline: d("2026-12-18") }),
-      ],
-    }),
-    item("b2", "5", { status: "Done", deadline: d("2026-06-01"), endDate: d("2026-12-08") }), // cerrado tarde, esta semana
-    item("b1", "6", { status: "Done", deadline: d("2025-12-31") }), // del año anterior: cuenta como arranque
-    item("b1", "7", { status: "Done" }), // sin Limit Date ni cierre
-    item("b1", "9", { deadline: d("2027-02-10") }), // del año siguiente
-    item("b9", "8", { status: "Done", deadline: d("2026-05-01"), endDate: d("2026-12-08") }), // de otro proyecto
-  ];
-  const DOS = ELEMENTOS.slice(0, 2);
-
-  it("actividades cerradas en la semana: items por End Date y subitems por Actual End", () => {
-    // 3 (04-dic), 4a (03-dic), 5 (08-dic); no 1 (marzo), ni 6/7 (sin cierre), ni 8 (otro proyecto)
-    expect(completadasSemana(DOS, proj, HOY)).toBe(3);
-  });
-});
-
-describe("meta de la semana: actividades e hitos cerrados a tiempo", () => {
+describe("resumen de la semana: actividades e hitos cerrados a tiempo", () => {
   const sub = (id: string, o: Partial<ProjSubitem> = {}) => ({
     id, name: `Sub ${id}`, pmsId: "", status: "Future Steps", person: "", responsible: "", developer: "", tld: "",
     deadline: null, estado: "EN TIEMPO", startDate: null, actualEnd: null, newLimitDate: null, entrega: null, cost: 0, benefit: 0, ...o,
@@ -296,7 +266,7 @@ describe("meta de la semana: actividades e hitos cerrados a tiempo", () => {
   });
 });
 
-describe("meta de la semana: riesgos vencidos y cerrados a tiempo", () => {
+describe("resumen de la semana: riesgos vencidos y cerrados a tiempo", () => {
   const r = (estado: RiesgoPrioridad["estado"], fechaPlan: string | null, fechaReal: string | null) => ({ estado, fechaPlan, fechaReal });
 
   it("vencidos: abiertos con la fecha planificada pasada y sin fecha real, aunque hayan vencido hace semanas", () => {

@@ -7,45 +7,66 @@
 //  · Hitos: los items y subitems de sus proyectos con Type «Hito» y Limit Date en la próxima semana (los 7 días que siguen;
 //    hasta el 2026-12-30 eran 4 semanas), los atrasados (regla de la app: Limit Date vencida sin Done) y lo cerrado en los
 //    últimos 7 días.
-//  · Avance vs Plan: el «Avance vs Plan» del Status Card (avance real / avance planificado y su SPI), promediado entre proyectos.
-//  · Metas (año y trimestre): KPIs de negocio de cada prioridad (2026-12-29). Su fuente aún no existe: por ahora son datos
-//    FIJOS de METAS_KPI_PROVISIONALES (Aduana, FI BackOffice y Air & Sea 2027); las demás quedan «por definir».
-//  · Meta de la semana (2026-12-30, pedido del usuario): solo números, de los últimos 7 días: actividades e hitos cerrados a
-//    tiempo, riesgos vencidos y riesgos cerrados a tiempo (cerradosEnTiempoSemana y riesgosSemana).
-//  · Resumen de la semana: las actividades (items y subitems) cerradas en esos 7 días y el «Avance real» del Status Card de sus proyectos.
+//  · Avance vs Plan: el «Avance vs Plan» del Status Card (avance real / avance planificado), promediado entre proyectos. Desde el
+//    2026-12-30 la página ya no muestra el SPI (pedido del usuario), solo real / plan; el SPI se sigue calculando para el color.
+//  · Metas (año, trimestre y Beneficio $): KPIs de negocio de cada prioridad (2026-12-29). Su fuente aún no existe: por ahora son
+//    datos FIJOS de METAS_KPI_PROVISIONALES (Aduana, FI BackOffice y Air & Sea 2027); las demás quedan «por definir».
+//  · Resumen de la semana (2026-12-30, pedido del usuario): solo números, de los últimos 7 días: actividades e hitos cerrados a
+//    tiempo, riesgos vencidos y riesgos cerrados a tiempo (cerradosEnTiempoSemana y riesgosSemana). Hasta ese día era un texto
+//    («Esta semana se completaron N actividades…») y estos números iban en la «Meta de la semana», que ahora es Beneficio $.
+// Solo cuentan los PROYECTOS de Clase A (2026-12-30, pedido del usuario): los de Clase B/C, los sin clase y los PML quedan fuera.
 // Módulo PURO. Recibe el `data` SIN lo que está en On Hold (ver aplicarOnHold).
 
 import { classifyDev } from "@/lib/devTimeline";
 import { sinLetraDeFase } from "@/lib/dashboard";
 import { healthStatusFromIndex, weightedEvm } from "@/lib/health";
 import type { BoardHealthData } from "@/lib/proj";
-import { buildProjectSummary, calcPlannedProgress, calcProgress } from "@/lib/projSummary";
+import { buildProjectSummary, calcPlannedProgress } from "@/lib/projSummary";
 import { partesEvmPortafolio, type ElementoPortafolio, type TipoPortafolio } from "@/lib/portafolio";
 import { mitigacionVencida, type RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import type { ProjItem } from "@/types";
 
 /** Lo ligado a una prioridad (viene del servidor). */
 export interface LigadosPrioridad {
+  /** Id de la prioridad (el objetivo del tablero Estrategia); solo hace falta para la excepción de pruebas. */
+  id?: string;
   proyectos: string[];
   pml: string[];
 }
 
-/** Los Proyectos y PML del portafolio ligados a la prioridad, y los códigos que no están en los datos (On Hold, o un
- *  proyecto que la app aún no mide). Proyectos por su código (PM-011), PML por su id. */
+/** Excepción (2026-12-30, pedido del usuario, «solo para nuestras pruebas»): la prioridad «PMO APP» (Estrategia Test, con PM-2710)
+ *  se muestra siempre y en ella cuenta TODO lo ligado, sin importar la Clase. Se reconoce por su id para que un cambio de nombre
+ *  no la deje fuera. */
+export const PRIORIDADES_DE_PRUEBA: ReadonlySet<string> = new Set(["39a25fd1-6f1f-4a59-87ed-e00e49b80653"]);
+const esDePrueba = (p: LigadosPrioridad) => !!p.id && PRIORIDADES_DE_PRUEBA.has(p.id);
+
+/** Lo que cuenta en Prioridades C807 (2026-12-30, pedido del usuario): solo los Proyectos de Clase A. */
+export const cuentaEnPrioridad = (e: Pick<ElementoPortafolio, "tipo" | "clase">): boolean => e.tipo === "proyecto" && e.clase === "A";
+
+/** Los Proyectos del portafolio ligados a la prioridad que cuentan (cuentaEnPrioridad: solo Clase A), y los códigos que no
+ *  están en los datos (On Hold, o un proyecto que la app aún no mide). Proyectos por su código (PM-011), PML por su id; un ligado
+ *  que está pero no es Proyecto Clase A no es faltante: queda fuera a propósito. */
 export function elementosDePrioridad(
   p: LigadosPrioridad, elementos: ElementoPortafolio[],
 ): { elementos: ElementoPortafolio[]; faltantes: { tipo: TipoPortafolio; id: string }[] } {
   const codigos = new Set(p.proyectos.map((c) => c.toUpperCase()));
   const pml = new Set(p.pml);
-  const out = elementos.filter((e) => (e.tipo === "proyecto" ? codigos.has(e.codigo.toUpperCase()) : pml.has(e.id)));
-  const vistos = new Set(out.map((e) => (e.tipo === "proyecto" ? e.codigo.toUpperCase() : e.id)));
+  const ligados = elementos.filter((e) => (e.tipo === "proyecto" ? codigos.has(e.codigo.toUpperCase()) : pml.has(e.id)));
+  const vistos = new Set(ligados.map((e) => (e.tipo === "proyecto" ? e.codigo.toUpperCase() : e.id)));
   return {
-    elementos: out,
+    elementos: esDePrueba(p) ? ligados : ligados.filter(cuentaEnPrioridad),
     faltantes: [
       ...p.proyectos.filter((c) => !vistos.has(c.toUpperCase())).map((id) => ({ tipo: "proyecto" as const, id })),
       ...p.pml.filter((id) => !vistos.has(id)).map((id) => ({ tipo: "pml" as const, id })),
     ],
   };
+}
+
+/** Las prioridades que se muestran (2026-12-30, pedido del usuario): solo las que tienen al menos un proyecto Clase A ligado. Las
+ *  que solo tienen proyectos B/C, sin clasificar, PML o nada no salen ni en /prioridades ni en la vista pública. Excepción: las
+ *  de PRIORIDADES_DE_PRUEBA salen siempre. */
+export function prioridadesConClaseA<P extends LigadosPrioridad>(prioridades: P[], elementos: ElementoPortafolio[]): P[] {
+  return prioridades.filter((p) => esDePrueba(p) || elementosDePrioridad(p, elementos).elementos.length > 0);
 }
 
 /** Solo para Prioridades C807 (2026-12-29, pedido del usuario): un Proyecto sin EVM todavía (aún no vence ni se entrega nada, así que
@@ -236,10 +257,13 @@ export function avanceDeMeta(m: MetaKpi): number {
 
 export interface MetasKpi {
   anual: MetaKpi | null;
-  /** Segunda meta anual (2026-12-29, Air & Sea): ocupa el lugar de la tarjeta «Meta de la semana», que entonces no se muestra. */
+  /** Segunda meta anual (2026-12-29, Air & Sea): una tarjeta más, junto a la anual. */
   anual2?: MetaKpi | null;
   /** Por trimestre (1–4). */
   trimestres: Partial<Record<number, MetaKpi>>;
+  /** Beneficio $ de la prioridad (2026-12-30, pedido del usuario: tarjeta en todas, donde iba la «Meta de la semana»). Dato fijo
+   *  como las demás metas; sin él la tarjeta dice «Por definir». Aún no hay ningún monto: el de Aduana está pendiente. */
+  beneficio?: MetaKpi | null;
 }
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
@@ -281,22 +305,6 @@ export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> =
 /** Las metas KPI de una prioridad (por su nombre corto) en el año del tablero; null = todavía no tiene. */
 export function metasKpiDe(corto: string, anio: number): MetasKpi | null {
   return METAS_KPI_PROVISIONALES[sinTildes(corto)]?.[anio] ?? null;
-}
-
-/** Actividades (items y subitems, sin importar su Type) cerradas en los últimos DIAS_COMPLETADOS días: Done con su fecha
- *  de cierre (End Date del item, Actual End del subitem) en ese rango. */
-export function completadasSemana(elementos: ElementoPortafolio[], proj: ProjItem[], hoy: Date): number {
-  const ids = new Set(elementos.filter((e) => e.tipo === "proyecto").map((e) => e.id));
-  const desde = inicioDelDia(masDias(hoy, -DIAS_COMPLETADOS));
-  const hasta = finDelDia(hoy);
-  const enSemana = (status: string, fin: Date | null) => status === "Done" && fin !== null && fin >= desde && fin <= hasta;
-  let n = 0;
-  for (const it of proj) {
-    if (!ids.has(it.boardId)) continue;
-    if (enSemana(it.status, it.endDate)) n++;
-    for (const sub of it.subitems) if (enSemana(sub.status, sub.actualEnd)) n++;
-  }
-  return n;
 }
 
 // ── Meta de la semana ───────────────────────────────────────────────────
@@ -347,58 +355,17 @@ export function riesgosSemana(riesgos: Pick<RiesgoPrioridad, "estado" | "fechaPl
   return { vencidos, cerradosEnTiempo };
 }
 
-/** La tarjeta «Meta de la semana»: solo números (2026-12-30, pedido del usuario). */
-export interface MetaSemana {
+/** Los riesgos de los proyectos que cuentan en la prioridad (por su código; ver elementosDePrioridad). */
+export function riesgosDeLigados<R extends Pick<RiesgoPrioridad, "proyecto">>(riesgos: R[], ligados: Pick<ElementoPortafolio, "tipo" | "codigo">[]): R[] {
+  const codigos = new Set(ligados.filter((e) => e.tipo === "proyecto").map((e) => e.codigo.toUpperCase()));
+  return riesgos.filter((r) => codigos.has(r.proyecto.toUpperCase()));
+}
+
+/** La tarjeta «Resumen de la semana»: solo números (2026-12-30, pedido del usuario; ese día fueron primero la «Meta de la semana»). */
+export interface ResumenSemana {
   /** Actividades e hitos cerrados a tiempo en la semana (cerradosEnTiempoSemana). */
   cerradosEnTiempo: number;
   /** null mientras cargan los riesgos. */
   riesgos: RiesgosSemana | null;
 }
 
-// ── Resumen de la semana ────────────────────────────────────────────────
-
-export interface AvancePrioridad {
-  /** Avance real hoy (0–100): promedio del «Avance real» del Status Card de sus proyectos. */
-  pct: number;
-  /** El mismo avance hace DIAS_COMPLETADOS días (lo cerrado desde entonces se cuenta como abierto). */
-  antes: number;
-}
-
-/** Avance real de la prioridad: el promedio del «Avance real» (calcProgress, el del Status Card) de sus proyectos, y cuánto
- *  era hace una semana. Para «antes», lo que se cerró en los últimos 7 días vuelve a contar como abierto (sin fecha de cierre
- *  cuenta como cerrado de antes). Los PML no entran: no tienen avance por actividades. null si no hay proyectos con actividades. */
-export function avancePrioridad(elementos: ElementoPortafolio[], proj: ProjItem[], hoy: Date): AvancePrioridad | null {
-  const desde = inicioDelDia(masDias(hoy, -DIAS_COMPLETADOS));
-  const ids = new Set(elementos.filter((e) => e.tipo === "proyecto").map((e) => e.id));
-  const ahora: number[] = [];
-  const previo: number[] = [];
-  for (const id of ids) {
-    const { units, phases, progress } = buildProjectSummary(proj.filter((it) => it.boardId === id));
-    if (!progress.total) continue;
-    const sinLoDeLaSemana = units.map((u) => (u.status === "Done" && u.actualEnd && u.actualEnd >= desde ? { ...u, status: "Working on it" } : u));
-    ahora.push(progress.pct);
-    previo.push(calcProgress(sinLoDeLaSemana, phases).pct);
-  }
-  if (!ahora.length) return null;
-  const prom = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x, 0) / xs.length);
-  return { pct: prom(ahora), antes: prom(previo) };
-}
-
-/** Texto breve para Gerencia General: actividades (items y subitems) cerradas en la semana (completadasSemana) y el avance real.
- *  null si no hay nada que contar (sin proyectos con actividades ni actividades cerradas). */
-export function resumenSemana(completados: number, avance: AvancePrioridad | null): string | null {
-  if (!avance) {
-    if (!completados) return null;
-    return completados === 1 ? "Esta semana se completó 1 actividad." : `Esta semana se completaron ${completados} actividades.`;
-  }
-  const subio = avance.pct - avance.antes;
-  const cerrados = completados === 1 ? "se completó 1 actividad" : `se completaron ${completados} actividades`;
-  if (completados > 0) {
-    return subio > 0
-      ? `Esta semana ${cerrados} y el avance subió ${subio} pts, a ${avance.pct} %.`
-      : `Esta semana ${cerrados}; el avance va en ${avance.pct} %.`;
-  }
-  return subio > 0
-    ? `Esta semana no se cerraron actividades, pero el avance subió ${subio} pts, a ${avance.pct} %.`
-    : `Esta semana no se cerraron actividades; el avance se mantiene en ${avance.pct} %.`;
-}

@@ -67,6 +67,10 @@
 .numeros { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .numeros li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--suave); }
 .numeros .pct { font-size: 22px; min-width: 1.6ch; text-align: right; }
+/* En la fila de arriba («Resumen de la semana», 2026-12-30): más compacto, para que la tarjeta no crezca más que las otras. */
+.numerosResumen { margin-top: 4px; gap: 2px; }
+.numerosResumen li { font-size: 12px; }
+.numerosResumen .pct { font-size: 18px; }
 
 /* ── Tablas ── */
 .tablero table { width: 100%; border-collapse: collapse; font-size: 13px; }

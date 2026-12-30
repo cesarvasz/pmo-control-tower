@@ -144,7 +144,7 @@ describe("enlace de datos (JSON)", () => {
       { tipo: "pml", codigo: "PML-7", nombre: "Reporte", pm: "Beto PM", clase: "C", evm: null, fase: "Desarrollo", completo: false },
     ],
     avance: { real: 40, plan: 47, spi: 0.85106 },
-    resumen: null, metas: null, metaSemana: { cerradosEnTiempo: 0, riesgos: { vencidos: 0, cerradosEnTiempo: 0 } },
+    resumen: { cerradosEnTiempo: 0, riesgos: { vencidos: 0, cerradosEnTiempo: 0 } }, metas: null,
     hitos: [], riesgos: [], hoyIso: "2027-01-25", cpm: [],
     generadoAt: "2027-01-25T15:00:00.000Z",
   } satisfies VistaPublica;

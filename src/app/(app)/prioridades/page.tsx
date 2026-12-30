@@ -5,10 +5,10 @@
 // Las prioridades son los objetivos del tablero Estrategia con ese «Año»; lo que tiene ligado cada una (proyectos, PML e
 // iniciativas) lo arma el servidor (features/tableros/dominio/prioridades.ts). Lo calculado sale de los mismos datos que el
 // Control Tower y el Status Card (lib/prioridades.ts), así que los números coinciden con esas pantallas. Lo que está en On Hold
-// no cuenta (`data` ya viene sin eso). El resumen de la semana (actividades cerradas y avance real) y el Avance vs Plan (el del
-// Status Card) se calculan. Las metas del año y del trimestre son KPIs de negocio: por ahora datos fijos (ver
-// METAS_KPI_PROVISIONALES); la de la semana se calcula (2026-12-30: actividades e hitos cerrados a tiempo, riesgos vencidos y
-// cerrados a tiempo). Los riesgos salen de la pestaña «Riesgos» de los tableros de los proyectos ligados (2026-12-29,
+// no cuenta (`data` ya viene sin eso), y desde el 2026-12-30 solo cuentan los Proyectos de Clase A (cuentaEnPrioridad, pedido del
+// usuario). El resumen de la semana (2026-12-30: actividades e hitos cerrados a tiempo, riesgos vencidos y cerrados a tiempo) y el
+// Avance vs Plan (el del Status Card) se calculan. Las metas del año, del trimestre y el Beneficio $ son KPIs de negocio: por ahora
+// datos fijos (ver METAS_KPI_PROVISIONALES). Los riesgos salen de la pestaña «Riesgos» de los tableros de los proyectos ligados (2026-12-29,
 // /api/prioridades/riesgos, en todos sus estados). Los acuerdos se registran en la reunión y se guardan en la app
 // (2026-12-29, /api/prioridades/acuerdos; reglas en features/tableros/dominio/acuerdos.ts). Cada Sponsor ve solo sus prioridades;
 // todas, quien tiene la acción prioridades_ver_todas (Admin siempre). Lo filtra el servidor (2026-12-29).
@@ -18,10 +18,10 @@ import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { today } from "@/lib/business";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio, type ElementoPortafolio } from "@/lib/portafolio";
-import { sinAtrasosComoCien } from "@/lib/prioridades";
+import { prioridadesConClaseA, sinAtrasosComoCien } from "@/lib/prioridades";
 import {
-  avancePrioridad, avanceVsPlanPrioridad, cerradosEnTiempoSemana, completadasSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe,
-  pmsDePrioridad, resumenSemana, riesgosSemana, saludPrioridad,
+  avanceVsPlanPrioridad, cerradosEnTiempoSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad, riesgosSemana,
+  saludPrioridad,
 } from "@/lib/prioridades";
 import { buildStatusReportDataForBoard } from "@/lib/statusReportData";
 import { conActividad } from "@/lib/actividad";
@@ -67,14 +67,16 @@ function Prioridades({ data }: { data: DashboardData }) {
   if (error) return <ErrorBox msg={error} />;
   if (!api) return <Loader />;
 
-  const prioridad = api.prioridades.find((p) => p.id === elegida) ?? api.prioridades[0] ?? null;
+  // Solo las prioridades con algún proyecto Clase A (2026-12-30, pedido del usuario).
+  const visibles = prioridadesConClaseA(api.prioridades, elementos);
+  const prioridad = visibles.find((p) => p.id === elegida) ?? visibles[0] ?? null;
   const anioTablero = api.anio ?? hoy.getFullYear();
 
   return (
     <Marco
       anio={anioTablero}
       titulo={prioridad?.nombre ?? `Prioridades C807 ${anioTablero}`}
-      pestanas={api.prioridades}
+      pestanas={visibles}
       elegida={prioridad?.id ?? null}
       onElegir={setElegida}
       anios={api.anios}
@@ -91,7 +93,10 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
   p: Prioridad; anio: number; data: DashboardData; elementos: ElementoPortafolio[]; hoy: Date;
 }) {
   const ligados = elementosDePrioridad(p, elementos);
-  const urlRiesgos = p.proyectos.length ? `/api/prioridades/riesgos?proyectos=${encodeURIComponent(p.proyectos.join(","))}` : "";
+  const proyectos = ligados.elementos.filter((e) => e.tipo === "proyecto");
+  // Solo los riesgos de los proyectos que cuentan (Clase A).
+  const codigos = proyectos.map((e) => e.codigo).join(",");
+  const urlRiesgos = codigos ? `/api/prioridades/riesgos?proyectos=${encodeURIComponent(codigos)}` : "";
   const cargaRiesgos = useCarga<{ riesgos: RiesgoPrioridad[] }>(urlRiesgos);
   const riesgos = !urlRiesgos ? [] : cargaRiesgos.data?.riesgos ?? (cargaRiesgos.error ? [] : null);
   const [hoyIso] = useState(hoyLocal);
@@ -111,11 +116,9 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
     await cargaAcuerdos.recargar();
     return r.nota ?? null;
   });
-  const proyectos = ligados.elementos.filter((e) => e.tipo === "proyecto");
   const { pms, deLoLigado } = pmsDePrioridad(p.pm, ligados.elementos);
   const hitos = hitosPrioridad(ligados.elementos, data.proj, hoy);
-  const resumen = resumenSemana(completadasSemana(ligados.elementos, data.proj, hoy), avancePrioridad(ligados.elementos, data.proj, hoy));
-  const metaSemana = {
+  const resumen = {
     cerradosEnTiempo: cerradosEnTiempoSemana(ligados.elementos, data.proj, hoy),
     riesgos: riesgos ? riesgosSemana(riesgos, hoyIso) : null,
   };
@@ -129,7 +132,6 @@ function VistaPrioridad({ p, anio, data, elementos, hoy }: {
       avance={avanceVsPlanPrioridad(ligados.elementos, data.proj)}
       resumen={resumen}
       metas={metasKpiDe(p.corto, anio)}
-      metaSemana={metaSemana}
       anio={anio}
       trimestre={trimestre}
       hitos={hitos}

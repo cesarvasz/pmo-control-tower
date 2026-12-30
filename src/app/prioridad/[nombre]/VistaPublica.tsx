@@ -121,7 +121,6 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
           avance={vista.avance}
           resumen={vista.resumen}
           metas={vista.metas}
-          metaSemana={vista.metaSemana}
           anio={p.anio}
           trimestre={trimestreDeMeta(p.anio, aFecha(vista.hoyIso))}
           hitos={vista.hitos}
