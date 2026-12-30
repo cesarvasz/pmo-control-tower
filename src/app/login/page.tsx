@@ -91,7 +91,7 @@ export default function LoginPage() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/pmo-logo.png" alt="PMO" className="h-11 w-11 object-contain" />
           <div>
-            <div className="text-lg font-bold text-[var(--text-primary)]">PMO Suite</div>
+            <div className="text-lg font-bold text-[var(--text-primary)]">PMIS</div>
             <div className="text-xs text-[var(--text-muted)]">
               {registrando ? "Crea tu cuenta" : "Inicia sesión para continuar"}
             </div>

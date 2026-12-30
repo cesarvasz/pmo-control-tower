@@ -1,5 +1,5 @@
 /**
- * Correo a la bitácora de Iniciativas — PMO Control Tower
+ * Correo a la bitácora de Iniciativas — PMIS
  * ---------------------------------------------------------------------------
  * Como el «email del item» de Monday: cada iniciativa tiene su dirección, que es ESTA cuenta con «+»:
  *     pmo+in-120.k7f3q2@c807.com      (la app la muestra en la bitácora de cada iniciativa, con botón «Copiar»)

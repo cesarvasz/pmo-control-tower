@@ -31,7 +31,7 @@ export function saludoDe(
   if (!o.flujos.length) return mensaje(`${encabezado}\n\nPor ahora tu rol no tiene nada disponible en este bot. Si necesitas algo, pídele acceso al PMO.`);
   const lineas = o.flujos.map((f) => `• *${f.titulo}* (${f.comando}): ${f.descripcion}`);
   return mensaje(
-    `${encabezado}\n\nEsto puedo hacer por ti en PMO Control Tower:\n${lineas.join("\n")}\n\nToca un botón o escribe el comando.`,
+    `${encabezado}\n\nEsto puedo hacer por ti en PMIS:\n${lineas.join("\n")}\n\nToca un botón o escribe el comando.`,
     o.flujos.map((f) => botonBot({ url, flujo: f.clave, accion: "abrir", texto: f.titulo, dialogo: true })),
   );
 }

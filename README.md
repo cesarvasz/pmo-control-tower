@@ -1,4 +1,4 @@
-# PMO Dashboard
+# PMIS (antes PMO Control Tower)
 
 Suite de dashboards PMO construida con **Next.js 16 (App Router)**, **Tailwind CSS** y **Supabase**. Consume datos de **Monday.com** y **Google Calendar** mediante un único fetch seguro del lado del servidor.
 

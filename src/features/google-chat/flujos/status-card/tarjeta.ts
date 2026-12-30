@@ -107,7 +107,7 @@ export function tarjetaConImagen(d: StatusReportData, o: { url: string; enlace: 
       ] },
       { widgets: [{ buttonList: { buttons: [
         botonEnlace("Ver en grande", o.imagen),
-        botonEnlace("Abrir en PMO Control Tower", o.enlace),
+        botonEnlace("Abrir en PMIS", o.enlace),
         botonOtro(o.url),
       ] } }] },
     ],
@@ -168,7 +168,7 @@ export function tarjetaStatusCard(d: StatusReportData, o: { url: string; enlace:
       },
       { header: "Proyecto", collapsible: true, uncollapsibleWidgetsCount: 0, widgets: proyecto },
       { widgets: [{ buttonList: { buttons: [
-        botonEnlace("Abrir en PMO Control Tower", o.enlace),
+        botonEnlace("Abrir en PMIS", o.enlace),
         botonOtro(o.url),
       ] } }] },
     ],

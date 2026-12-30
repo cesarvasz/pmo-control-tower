@@ -802,7 +802,7 @@ ${m.upcomingActions.length > 0 ? `
 </table>` : `<div style="color:#9ca3af;font-size:9.5px">Sin acciones programadas para los próximos 7 días.</div>`}`}
 
 <div style="height:1px;background:#f3f4f6;margin:10px 0"></div>
-<div style="font-size:8px;color:#d1d5db;text-align:center">Generado por PMO Dashboard · ${today}</div>
+<div style="font-size:8px;color:#d1d5db;text-align:center">Generado por PMIS · ${today}</div>
 
 </body>
 </html>`;

@@ -168,7 +168,7 @@ export default function AvisosPushModal({ onClose }: { onClose: () => void }) {
         ))}
         {estado === "sin-configurar" && <p>Los avisos todavía no están configurados en el servidor.</p>}
         {estado === "bloqueado" && (
-          <p>Los avisos están bloqueados para esta app. Actívalos en los ajustes del teléfono (Notificaciones → PMO CT) o en el candado de la barra de direcciones, y vuelve a abrir esta ventana.</p>
+          <p>Los avisos están bloqueados para esta app. Actívalos en los ajustes del teléfono (Notificaciones → PMIS) o en el candado de la barra de direcciones, y vuelve a abrir esta ventana.</p>
         )}
         {(estado === "apagado" || estado === "encendido") && (
           <div className="flex flex-wrap items-center gap-2">

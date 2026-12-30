@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────
-# PMO Dashboard — despliegue en servidor propio.
+# PMIS — despliegue en servidor propio.
 #
 #   1. cp .env.example .env      y rellenar los valores
 #   2. docker compose build      (o docker compose pull si usas registry)

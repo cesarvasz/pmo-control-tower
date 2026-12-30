@@ -93,7 +93,7 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
             <img src="/pmo-logo.png" alt="PMO" className="h-8 w-8 flex-shrink-0 object-contain" />
             {!collapsed && (
               <span className="whitespace-nowrap text-[0.95rem] font-bold tracking-wide text-[var(--text-primary)]">
-                PMO Suite
+                PMIS
               </span>
             )}
           </div>
@@ -171,7 +171,7 @@ export default function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
             className="border-t px-4 py-3 text-[0.7rem] text-[var(--text-disabled)]"
             style={{ borderColor: "var(--border)" }}
           >
-            PMO Dashboard v1.0
+            PMIS v1.0
           </div>
         )}
       </nav>

@@ -17,11 +17,11 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "PMO Dashboard",
-  description: "Suite de dashboards del PMO",
+  title: "PMIS",
+  description: "PMIS del PMO de C807",
   // Nombre al instalarla como app (PWA / APK). El manifest vive en app/manifest.ts y el ícono de iOS en app/apple-icon.png.
-  applicationName: "PMO Control Tower",
-  appleWebApp: { capable: true, title: "PMO CT", statusBarStyle: "black" },
+  applicationName: "PMIS",
+  appleWebApp: { capable: true, title: "PMIS", statusBarStyle: "black" },
 };
 
 // Teléfono: color de la barra de estado = fondo del tema oscuro. (Sin viewportFit "cover" a propósito: la app aún no

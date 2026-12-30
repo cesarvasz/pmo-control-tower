@@ -72,7 +72,7 @@ Lista los proyectos que el usuario puede ver (por código; un **CKU solo los suy
 igual que en Players). Al elegir uno, deja en el chat una tarjeta con los MISMOS datos de la Status Card de la app
 (`buildStatusReportDataForBoard`): salud, avance real/plan y SPI, atraso, cierre plan/estimado, valor/ROI/payback, fases
 VALOR, entregables de Launch (plegable), causas de atraso (hasta 8) con su reparto, datos del proyecto, y botones
-«Abrir en PMO Control Tower» y «Ver otro proyecto». El Gantt no se dibuja en Chat (las fases van como lista).
+«Abrir en PMIS» y «Ver otro proyecto». El Gantt no se dibuja en Chat (las fases van como lista).
 
 Datos: se arman en el servidor como el cron semanal (`fetchDashboardRaw`, caché de 60 s, + Supabase + On Hold). La
 primera consulta tarda ~7 s; las siguientes, < 1 s. Solo lee: no sincroniza baselines.
@@ -82,7 +82,7 @@ Ojo en producción: «hoy» sale del reloj del servidor (igual que el cron); en 
 
 El mensaje lleva la **foto** de la hoja A4 de la app (decisión del usuario, 2026-11-23): 3 datos en texto (Salud, Atraso,
 Cierre estimado), la imagen (al tocarla se abre en grande), «Se puede ver hasta el …» y los botones Ver en grande /
-Abrir en PMO Control Tower / Ver otro proyecto.
+Abrir en PMIS / Ver otro proyecto.
 
 **Límite de tiempo de Google Chat:** corta la espera de cada respuesta a los pocos segundos (2026-11-23: 5,7 s pasó;
 8,9 s dio «Could not load dialog. Either the app is not responding or the response is invalid» en PM-012 y PM-013).

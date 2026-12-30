@@ -7,7 +7,7 @@
 //  - Avisos push (fase 5): los muestra y, al tocarlos, abre su pantalla (ver src/lib/push.ts y src/lib/avisosPush.ts).
 // Para invalidar todo lo guardado basta con subir VERSION.
 
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE_SHELL = `pmo-shell-${VERSION}`;
 const CACHE_ESTATICOS = `pmo-estaticos-${VERSION}`;
 const PRECARGA = ["/offline.html", "/iconos/icono-192.png", "/iconos/icono-512.png"];
@@ -61,7 +61,7 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let aviso = {};
   try { aviso = event.data ? event.data.json() : {}; } catch { aviso = { cuerpo: event.data ? event.data.text() : "" }; }
-  event.waitUntil(self.registration.showNotification(aviso.titulo || "PMO Control Tower", {
+  event.waitUntil(self.registration.showNotification(aviso.titulo || "PMIS", {
     body: aviso.cuerpo || "",
     icon: "/iconos/icono-192.png",
     tag: aviso.etiqueta || undefined,

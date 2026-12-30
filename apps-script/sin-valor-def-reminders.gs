@@ -1,5 +1,5 @@
 /**
- * Recordatorios "Sin Valor Def" — PMO Control Tower
+ * Recordatorios "Sin Valor Def" — PMIS
  * ---------------------------------------------------------------------------
  * Envía hasta 4 correos (uno cada 10 días hábiles) a las iniciativas que:
  *   - están en status "Sin Valor Def", y

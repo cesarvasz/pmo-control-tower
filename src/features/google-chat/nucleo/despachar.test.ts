@@ -82,7 +82,7 @@ describe("despachar", () => {
   });
 
   it("saludo de un CKU sin cuenta: ve lo que no pide cuenta; si no hay nada, el aviso de la cuenta", async () => {
-    usuarioDeEvento.mockResolvedValue(quien({ persona: { id: "p1", nombre: "Ana López", rol: "CKU" }, me: null, avisoCuenta: "Todavía no tienes cuenta en PMO Control Tower." }));
+    usuarioDeEvento.mockResolvedValue(quien({ persona: { id: "p1", nombre: "Ana López", rol: "CKU" }, me: null, avisoCuenta: "Todavía no tienes cuenta en PMIS." }));
     const conIni = texto(await despachar(hola, URL_BOT, [a, c]));
     expect(conIni).toContain("¡Hola Ana López! Rol CKU");
     expect(conIni).toContain("/iniciativa");
@@ -114,7 +114,7 @@ describe("despachar", () => {
   it("sin permiso: sin rol → con su CKU; con rol pero sin cuenta → la cuenta; si no → su rol", async () => {
     usuarioDeEvento.mockResolvedValue(quien({ persona: null }));
     expect(texto(await despachar(comando(3), URL_BOT, [c]))).toContain("contacta a tu CKU asignado");
-    usuarioDeEvento.mockResolvedValue(quien({ me: null, avisoCuenta: "Tu cuenta de PMO Control Tower está en espera" }));
+    usuarioDeEvento.mockResolvedValue(quien({ me: null, avisoCuenta: "Tu cuenta de PMIS está en espera" }));
     expect(texto(await despachar(comando(3), URL_BOT, [c]))).toContain("está en espera");
     usuarioDeEvento.mockResolvedValue(usuario);
     expect(texto(await despachar(comando(3), URL_BOT, [c]))).toContain("Pide acceso al PMO");

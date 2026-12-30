@@ -42,9 +42,9 @@ describe("service worker · avisos push", () => {
   it("un aviso sin datos o con texto suelto igual se muestra", async () => {
     const w = cargarWorker();
     await w.disparar("push", { data: null });
-    expect(w.showNotification).toHaveBeenCalledWith("PMO Control Tower", expect.objectContaining({ body: "", data: { url: "/" } }));
+    expect(w.showNotification).toHaveBeenCalledWith("PMIS", expect.objectContaining({ body: "", data: { url: "/" } }));
     await w.disparar("push", { data: { json: () => { throw new Error("no es JSON"); }, text: () => "hola" } });
-    expect(w.showNotification).toHaveBeenLastCalledWith("PMO Control Tower", expect.objectContaining({ body: "hola" }));
+    expect(w.showNotification).toHaveBeenLastCalledWith("PMIS", expect.objectContaining({ body: "hola" }));
   });
 
   it("al tocarlo, con la app abierta navega en esa ventana; sin ella, abre una", async () => {

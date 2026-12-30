@@ -41,7 +41,7 @@ export default function Topbar({ onMenuClick }: TopbarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { data } = useData();
-  const meta = PAGE_META[pathname] ?? { title: "PMO Dashboard", subtitle: "" };
+  const meta = PAGE_META[pathname] ?? { title: "PMIS", subtitle: "" };
 
   const [theme, setTheme] = useState<Theme>("dark");
   const [showAsuetos, setShowAsuetos] = useState(false);

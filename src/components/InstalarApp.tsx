@@ -72,7 +72,7 @@ export function PasosInstalarIphone({ navegador }: { navegador: NavegadorIos }) 
       )}
       <li>Toca <b>Compartir</b> <IconoCompartir /> en la barra de Safari.</li>
       <li>Elige <b>Agregar a pantalla de inicio</b> → Agregar.</li>
-      <li>Abre <b>PMO CT</b> desde el ícono, inicia sesión y activa los avisos en ⋯ → Avisos.</li>
+      <li>Abre <b>PMIS</b> desde el ícono, inicia sesión y activa los avisos en ⋯ → Avisos.</li>
     </ol>
   );
 }
@@ -88,7 +88,7 @@ export function PasosInstalarAndroid() {
       <ol className="ml-4 list-decimal space-y-0.5">
         <li>Abre el archivo descargado (en la notificación o en <b>Descargas</b>).</li>
         <li>Si Android lo pide, permite <b>instalar apps de esta fuente</b> y toca <b>Instalar</b>. Si sale «app desconocida», elige <b>Instalar de todas formas</b>.</li>
-        <li>Abre <b>PMO CT</b>, inicia sesión y activa los avisos en ⋯ → Avisos.</li>
+        <li>Abre <b>PMIS</b>, inicia sesión y activa los avisos en ⋯ → Avisos.</li>
       </ol>
     </>
   );

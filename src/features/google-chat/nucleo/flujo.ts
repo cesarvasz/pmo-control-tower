@@ -34,7 +34,7 @@ export interface UsuarioChat {
 
 /** La cuenta de la app de quien escribe; si no tiene una que sirva, AvisoChat con el porqué. */
 export function cuentaDe(u: UsuarioChat): AppUser {
-  if (!u.me) throw new AvisoChat(u.avisoCuenta ?? "Necesitas una cuenta en PMO Control Tower. Pide acceso al PMO.");
+  if (!u.me) throw new AvisoChat(u.avisoCuenta ?? "Necesitas una cuenta en PMIS. Pide acceso al PMO.");
   return u.me;
 }
 

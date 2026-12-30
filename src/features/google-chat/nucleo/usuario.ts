@@ -26,8 +26,8 @@ async function correoDe(e: EventoChat): Promise<string | null> {
 
 /** null si la cuenta sirve; si no, por qué (sin cuenta o en espera). */
 function problemaDeCuenta(me: AppUser | null): string | null {
-  if (!me) return "Todavía no tienes cuenta en PMO Control Tower. Entra una vez a la app con tu correo y pide acceso al PMO.";
-  if (!me.roleId) return "Tu cuenta de PMO Control Tower está en espera: un Admin tiene que asignarte un rol.";
+  if (!me) return "Todavía no tienes cuenta en PMIS. Entra una vez a la app con tu correo y pide acceso al PMO.";
+  if (!me.roleId) return "Tu cuenta de PMIS está en espera: un Admin tiene que asignarte un rol.";
   return null;
 }
 

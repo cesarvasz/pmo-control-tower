@@ -7,9 +7,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "PMO Control Tower",
-    short_name: "PMO CT",
-    description: "Control Tower del PMO de C807: portafolio, proyectos, PML e iniciativas bajo la metodología VALOR.",
+    name: "PMIS",
+    short_name: "PMIS",
+    description: "PMIS del PMO de C807: portafolio, proyectos, PML e iniciativas bajo la metodología VALOR.",
     lang: "es",
     start_url: "/",
     scope: "/",

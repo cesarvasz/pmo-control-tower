@@ -4,7 +4,7 @@
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
-# PMO Control Tower — guía para agentes
+# PMIS (antes PMO Control Tower) — guía para agentes
 
 Dashboard interno del PMO de C807 (portafolio de iniciativas, requerimientos y proyectos bajo la metodología **VALOR**). Todo vive en **Supabase** (Postgres): los tableros propios (Estrategia, Iniciativas, PML y un tablero por proyecto), el directorio y lo de la app (usuarios, roles, baselines, encuestas, snapshots). Además lee varias hojas de **Google Sheets / Calendar** expuestas por Apps Script. Antes los datos venían de **Monday.com**; la app dejó Monday el 2026-12-22 (ver [docs/tableros/diseno.md](docs/tableros/diseno.md)).
 
