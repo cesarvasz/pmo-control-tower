@@ -11,7 +11,7 @@ import type { TipoPortafolio } from "@/lib/portafolio";
 import { healthStatusFromIndex } from "@/lib/health";
 import { spiTone } from "@/lib/reportTheme";
 import { estadoAcuerdo, type Acuerdo, type EstadoAcuerdo, type ResponsableAcuerdo } from "@/features/tableros/dominio/acuerdos";
-import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
+import { resumenRiesgos, type RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 
 // ── El enlace ───────────────────────────────────────────────────────────
 
@@ -166,7 +166,8 @@ export type ResultadoVistaPublica =
 
 // ── El enlace de datos (/prioridad/<nombre>/datos) ──────────────────────
 // Lo mismo que muestra la vista, en JSON, para que otra página lo lea y lo pinte a su manera (2026-12-29, pedido del usuario):
-// el EVM (de la prioridad y de cada Proyecto/PML), el Avance vs Plan y los acuerdos con su estado del día. Solo lectura.
+// el EVM (de la prioridad y de cada Proyecto/PML), el Avance vs Plan, los acuerdos con su estado del día y cuántos riesgos tiene
+// (2026-12-30). Solo lectura.
 
 /** El color del semáforo, con los umbrales de la vista (EVM: 95 / 90 de toda la app; SPI: 0.9 / 0.8 del Status Card). */
 export type SemaforoPublico = "verde" | "amarillo" | "rojo" | "sin-dato";
@@ -227,10 +228,43 @@ export interface DatosPublicos {
     /** Los abiertos primero (los que vencen antes arriba), después los cerrados. */
     lista: AcuerdoPublico[];
   };
-  /** Hoy en Guatemala (AAAA-MM-DD): con él se calcula el estado de los acuerdos. */
+  /** Cuántos riesgos tienen los proyectos ligados (solo los números; la lista se ve en la vista). */
+  riesgos: RiesgosPublicos;
+  /** Hoy en Guatemala (AAAA-MM-DD): con él se calcula el estado de los acuerdos y los riesgos vencidos. */
   hoy: string;
-  /** Cuándo se calcularon el EVM y el avance (ISO; se recalculan a lo más cada minuto). Los acuerdos se leen al momento. */
+  /** Cuándo se calcularon el EVM, el avance y los riesgos (ISO; se recalculan a lo más cada minuto). Los acuerdos se leen al
+   *  momento. */
   calculadoAt: string;
+}
+
+/** Los riesgos de los proyectos ligados, contados con las reglas del PMIS (dominio/riesgos.ts), como el bloque de la vista. */
+export interface RiesgosPublicos {
+  /** Todos, en cualquier estado. */
+  total: number;
+  /** Identificado o En mitigación: los que aún pueden pasar (el filtro «Pendientes» de la vista). */
+  abiertos: number;
+  /** Abiertos con la fecha planificada de mitigación ya pasada y sin fecha real. */
+  vencidos: number;
+  /** Los abiertos por criticidad (probabilidad × impacto): alta 6–9, media 3–4, baja 1–2. */
+  porCriticidad: { alta: number; media: number; baja: number };
+  mitigados: number;
+  cerrados: number;
+  /** El riesgo pasó: se gestiona como incidente. */
+  materializados: number;
+}
+
+/** Cuenta los riesgos para el enlace de datos. `hoy` en AAAA-MM-DD. */
+export function riesgosPublicos(riesgos: RiesgoPrioridad[], hoy: string): RiesgosPublicos {
+  const r = resumenRiesgos(riesgos, hoy);
+  return {
+    total: riesgos.length,
+    abiertos: r.abiertos.length,
+    vencidos: r.vencidos,
+    porCriticidad: { alta: r.porNivel.Alta, media: r.porNivel.Media, baja: r.porNivel.Baja },
+    mitigados: riesgos.filter((x) => x.estado === "Mitigado").length,
+    cerrados: riesgos.filter((x) => x.estado === "Cerrado").length,
+    materializados: r.materializados,
+  };
 }
 
 /** Cuando el enlace no nombra una sola prioridad. */
@@ -286,6 +320,7 @@ export function datosPublicos(vista: VistaPublica, acuerdos: Acuerdo[], hoy: str
       },
       lista,
     },
+    riesgos: riesgosPublicos(vista.riesgos, hoy),
     hoy,
     calculadoAt: vista.generadoAt,
   };

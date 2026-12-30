@@ -2,10 +2,11 @@
 // que muestra /prioridad/<nombre>, en JSON, para que otra página lo lea y lo pinte a su manera. SIN sesión, como la vista (el
 // enlace es la llave), y solo de lectura: los acuerdos se siguen registrando desde la vista (/api/prioridad-publica/acuerdos).
 //  GET /prioridad/aduana/datos[?anio=2027] → 200 DatosPublicos: prioridad, EVM (de la prioridad y de cada Proyecto/PML ligado),
-//                                             Avance vs Plan y acuerdos con su estado del día
+//                                             Avance vs Plan, acuerdos con su estado del día y cuántos riesgos tiene
 //                                         → 404 DatosNoEncontrada: por qué, y las prioridades posibles con sus enlaces
 // La forma del JSON, en lib/prioridadPublica.ts (datosPublicos). Se puede leer desde el navegador de otro sitio (CORS abierto) o
-// desde su servidor. El EVM sale de la misma copia que la vista (se recalcula a lo más cada minuto); los acuerdos, de la base.
+// desde su servidor. El EVM y los riesgos salen de la misma copia que la vista (se recalcula a lo más cada minuto); los acuerdos,
+// de la base.
 
 import { NextResponse } from "next/server";
 import { vistaPublicaDePrioridad } from "@/lib/prioridadPublicaServidor";

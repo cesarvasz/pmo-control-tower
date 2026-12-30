@@ -4,6 +4,7 @@ import {
   evmPublico, fechasAGuatemala, horaGuatemala, isoLocal, slugPrioridad, textoDe, type VistaPublica,
 } from "./prioridadPublica";
 import type { Acuerdo } from "@/features/tableros/dominio/acuerdos";
+import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 
 // Las prioridades 2027 del tablero Estrategia (nombre corto y nombre), tal como están en la base.
 const P = [
@@ -189,6 +190,28 @@ describe("enlace de datos (JSON)", () => {
     expect(d.prioridad).toEqual({ id: "p1", nombre: "Modelo operativo: Air & Sea", corto: "Air & Sea", anio: 2027, sponsor: ["Ana Sponsor"], pm: ["Beto PM"] });
     expect(d.enlaces).toEqual({ vista: `${ORIGEN}/prioridad/air-sea`, datos: `${ORIGEN}/prioridad/air-sea/datos` });
     expect([d.hoy, d.calculadoAt]).toEqual(["2027-01-25", "2027-01-25T15:00:00.000Z"]);
+  });
+
+  it("cuántos riesgos: abiertos por criticidad, vencidos y los cerrados por estado", () => {
+    let n = 0;
+    const riesgo = (estado: RiesgoPrioridad["estado"], probabilidad: 1 | 2 | 3, impacto: 1 | 2 | 3, fechaPlan: string | null = null): RiesgoPrioridad => ({
+      id: `r${++n}`, numero: n, nombre: `Riesgo ${n}`, probabilidad, impacto, estrategia: "Mitigar", plan: "", fechaPlan, fechaReal: null,
+      estado, proyecto: "PM-030", responsable: null,
+    });
+    const riesgos = [
+      riesgo("Identificado", 3, 3, "2027-01-20"), // alta (9) y vencida
+      riesgo("En mitigación", 2, 2, "2027-02-01"), // media (4), a tiempo
+      riesgo("Identificado", 1, 2), // baja (2), sin fecha
+      riesgo("Mitigado", 3, 3),
+      riesgo("Cerrado", 1, 1),
+      riesgo("Materializado", 2, 3, "2027-01-10"), // vencida pero ya no está abierta: no cuenta como vencida
+    ];
+    expect(datosPublicos({ ...vista, riesgos }, [], "2027-01-25", ORIGEN).riesgos).toEqual({
+      total: 6, abiertos: 3, vencidos: 1, porCriticidad: { alta: 1, media: 1, baja: 1 }, mitigados: 1, cerrados: 1, materializados: 1,
+    });
+    expect(d.riesgos).toEqual({
+      total: 0, abiertos: 0, vencidos: 0, porCriticidad: { alta: 0, media: 0, baja: 0 }, mitigados: 0, cerrados: 0, materializados: 0,
+    });
   });
 
   it("sin una sola prioridad: el motivo y las posibles con sus enlaces", () => {
