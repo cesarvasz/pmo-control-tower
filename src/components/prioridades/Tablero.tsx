@@ -48,8 +48,8 @@ function Icono({ k }: { k: Semaforo }) {
   );
 }
 
-const Pill = ({ k, txt, status }: { k: Semaforo; txt?: string; status?: boolean }) => (
-  <span className={`${s.pill} ${CLASE_SEM[k]}`} style={status ? { color: TONE[TONO_DE[k]].fg } : undefined}><Icono k={k} />{txt ?? TXT[k]}</span>
+const Pill = ({ k, txt }: { k: Semaforo; txt?: string }) => (
+  <span className={`${s.pill} ${CLASE_SEM[k]}`}><Icono k={k} />{txt ?? TXT[k]}</span>
 );
 
 // Colores FUERTES del Status Card para el EVM y el Avance vs Plan (2026-12-29, y desde el 2026-12-30 sólidos, pedido del
@@ -153,9 +153,10 @@ export function VistaTablero({
         <div className={s.card} title={pmDeLoLigado ? "Sin PM en el tablero Estrategia: se muestran los PM de lo ligado" : undefined}>
           <div className={s.lbl}>PM</div><div className={s.val}>{pms.join(", ") || "—"}</div>
         </div>
-        <div className={`${s.card} ${s.solida}`} style={estiloSolido(semaforoDe(salud))} title="EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: En curso ≥ 95 %, En riesgo 90–94 %, Atrasado < 90 %">
+        <div className={`${s.card} ${s.solida}`} style={estiloSolido(semaforoDe(salud))} title={`EVM por Clase de lo ligado, como el EVM · PMO del Control Tower: verde ≥ 95 %, amarillo 90–94 %, rojo < 90 %. Hoy: ${TXT[semaforoDe(salud)]}`}>
           <div className={s.lbl}>Salud (EVM)</div>
-          <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span><Pill k={semaforoDe(salud)} status /></div>
+          {/* Sin la etiqueta «En curso / En riesgo / Atrasado» (2026-12-30, pedido del usuario): el color de la tarjeta ya lo dice. */}
+          <div className={s.evm}><span className={s.pct}>{porcentaje(salud)}</span></div>
         </div>
         <div className={`${s.card} ${s.solida}`} style={estiloSolido(avance ? DE_SPI[spiTone(avance.spi)] : "nd")} title="El Avance vs Plan del CPM: avance real y avance planificado a hoy (promedio de los proyectos ligados). El color sale de real ÷ plan: menos de 0.8 rojo, menos de 0.9 amarillo">
           <div className={s.lbl}>Avance real / Plan</div>

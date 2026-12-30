@@ -68,9 +68,11 @@
 .numeros li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--suave); }
 .numeros .pct { font-size: 22px; min-width: 1.6ch; text-align: right; }
 /* En la fila de arriba («Resumen de la semana», 2026-12-30): más compacto, para que la tarjeta no crezca más que las otras. */
-.numerosResumen { margin-top: 4px; gap: 2px; }
-.numerosResumen li { font-size: 12px; }
-.numerosResumen .pct { font-size: 18px; }
+.numerosResumen { margin-top: 4px; gap: 0; }
+.numerosResumen li { font-size: 12px; line-height: 1.2; }
+.numerosResumen .pct { font-size: 15px; }
+/* La fila de arriba (Sponsor, PM, Salud, Avance, Resumen), más baja (2026-12-30, pedido del usuario: sobraba espacio abajo). */
+.g5 > .card { padding: 10px 14px; }
 
 /* ── Tablas ── */
 .tablero table { width: 100%; border-collapse: collapse; font-size: 13px; }
