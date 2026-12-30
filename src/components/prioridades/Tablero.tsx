@@ -439,13 +439,15 @@ export function Acuerdos({ acuerdos, error, responsables, proyectos, puedeEditar
   onAgregar: (d: DatosAcuerdo) => Promise<string | null>;
   onCerrar: (id: string, estado: CierreAcuerdo) => Promise<string | null>;
 }) {
+  // Los cumplidos y desestimados, en una ventana (2026-12-30, pedido del usuario: listados aquí agrandaban la vista).
   const [verCerrados, setVerCerrados] = useState(false);
   const [cerrando, setCerrando] = useState<string | null>(null);
   const [errorCierre, setErrorCierre] = useState<string | null>(null);
   const [notaCierre, setNotaCierre] = useState<string | null>(null);
   const lista = acuerdos ?? [];
   const { abiertos, cerrados } = contarAcuerdos(lista);
-  const visibles = lista.filter((a) => verCerrados || !acuerdoCerrado(a.estado));
+  const visibles = lista.filter((a) => !acuerdoCerrado(a.estado));
+  const yaCerrados = lista.filter((a) => acuerdoCerrado(a.estado));
 
   const cerrar = async (a: Acuerdo, estado: CierreAcuerdo) => {
     const aviso = `¿Marcar como ${estado}?\n\n"${a.acuerdo}"\n\nSi también es un item del tablero de un proyecto, ese item ${CIERRE_EN_TABLERO[estado]}.`
@@ -464,7 +466,11 @@ export function Acuerdos({ acuerdos, error, responsables, proyectos, puedeEditar
         <div className={`${s.filtro} ${s.noPrint}`}>
           <span>{abiertos} en proceso{cerrados ? ` · ${cerrados} cerrados` : ""}</span>
           {cerrados > 0 && (
-            <label><input type="checkbox" checked={verCerrados} onChange={(e) => setVerCerrados(e.target.checked)} /> Ver cumplidos y desestimados</label>
+            <span className={s.chips}>
+              <button type="button" aria-haspopup="dialog" title="Ver los acuerdos ya cerrados (cumplidos y desestimados)" onClick={() => setVerCerrados(true)}>
+                Ver cumplidos y desestimados · {cerrados}
+              </button>
+            </span>
           )}
         </div>
       )}
@@ -472,40 +478,61 @@ export function Acuerdos({ acuerdos, error, responsables, proyectos, puedeEditar
         ? <p className={s.vacio}>{error ?? "Cargando acuerdos…"}</p>
         : !visibles.length
           ? <p className={s.vacio}>{lista.length ? "Sin acuerdos en proceso." : "Sin acuerdos registrados."}</p>
-          : visibles.map((a) => {
-            const e = estadoAcuerdo(a, hoyIso);
-            const cerrado = acuerdoCerrado(a.estado);
-            const quien = [`Registrado por ${a.creadoNombre || "—"}`, a.cerradoNombre ? `marcado ${a.estado} por ${a.cerradoNombre}` : null]
-              .filter(Boolean).join(" · ");
-            return (
-              <div key={a.id} className={`${s.acuerdo} ${a.estado === "desestimado" ? s.tachado : ""}`} title={quien}>
-                <div className={s.cuerpo}>
-                  <div className={s.linea}>
-                    {a.acuerdo}<span className={s.sep}>·</span><span className={s.resp}>{a.responsable}</span>
-                    <span className={s.sep}>·</span><span className={s.fecha}>{ddmmIso(a.fecha)}</span>
-                  </div>
-                  <div className={s.pie}>
-                    <span className={`${s.est} ${CLASE_EST[e]}`}>{ICON_EST[e]} {e}</span>
-                    {puedeEditar && !cerrado && (
-                      <span className={`${s.flags} ${s.noPrint}`}>
-                        {CIERRES_ACUERDO.map((m) => (
-                          <button key={m} type="button" className={s.flag} disabled={cerrando !== null}
-                            title={`Marcar como ${m} (no se puede revertir)`} onClick={() => cerrar(a, m)}>
-                            {ICON_EST[m]} {ETQ_CIERRE[m]}
-                          </button>
-                        ))}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          : visibles.map((a) => filaAcuerdo(a))}
       {errorCierre && <p className={s.errorForm} role="alert">{errorCierre}</p>}
       {notaCierre && <p className={s.notaGuardado} role="status">{notaCierre}</p>}
       {puedeEditar && acuerdos !== null && <NuevoAcuerdo responsables={responsables} proyectos={proyectos} onAgregar={onAgregar} />}
+      {/* La ventana va a document.body: dentro del tablero (container-type) un position: fixed no cubriría la pantalla. */}
+      {verCerrados && createPortal(
+        <Modal open onClose={() => setVerCerrados(false)} width={820} label="Acuerdos cumplidos y desestimados">
+          <div className={`${s.tablero} ${s.ventana}`}>
+            <div className={s.ventanaCab}>
+              <div>
+                <h2>Acuerdos cumplidos y desestimados · {yaCerrados.length}</h2>
+                <div className={s.nota}>Los ya cerrados de esta prioridad (no se pueden reabrir).</div>
+              </div>
+              <button type="button" className={s.cerrar} onClick={() => setVerCerrados(false)} aria-label="Cerrar">✕</button>
+            </div>
+            <div className={s.ventanaCuerpo}>
+              {yaCerrados.length ? yaCerrados.map((a) => filaAcuerdo(a)) : <p className={s.vacio}>Sin acuerdos cerrados.</p>}
+            </div>
+          </div>
+        </Modal>,
+        document.body,
+      )}
     </div>
   );
+
+  /** Una fila de acuerdo (en la lista y en la ventana de los cerrados, que no llevan botones de cierre). */
+  function filaAcuerdo(a: Acuerdo) {
+    const e = estadoAcuerdo(a, hoyIso);
+    const cerrado = acuerdoCerrado(a.estado);
+    const quien = [`Registrado por ${a.creadoNombre || "—"}`, a.cerradoNombre ? `marcado ${a.estado} por ${a.cerradoNombre}` : null]
+      .filter(Boolean).join(" · ");
+    return (
+      <div key={a.id} className={`${s.acuerdo} ${a.estado === "desestimado" ? s.tachado : ""}`} title={quien}>
+        <div className={s.cuerpo}>
+          <div className={s.linea}>
+            {a.acuerdo}<span className={s.sep}>·</span><span className={s.resp}>{a.responsable}</span>
+            <span className={s.sep}>·</span><span className={s.fecha}>{ddmmIso(a.fecha)}</span>
+          </div>
+          <div className={s.pie}>
+            <span className={`${s.est} ${CLASE_EST[e]}`}>{ICON_EST[e]} {e}</span>
+            {puedeEditar && !cerrado && (
+              <span className={`${s.flags} ${s.noPrint}`}>
+                {CIERRES_ACUERDO.map((m) => (
+                  <button key={m} type="button" className={s.flag} disabled={cerrando !== null}
+                    title={`Marcar como ${m} (no se puede revertir)`} onClick={() => cerrar(a, m)}>
+                    {ICON_EST[m]} {ETQ_CIERRE[m]}
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+            );
+  }
 }
 
 /** Formulario del HTML: acuerdo, responsable (Gerencia General primero, luego el directorio) y fecha. Desde el 2026-12-30 también
