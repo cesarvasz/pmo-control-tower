@@ -1,8 +1,8 @@
 // src/app/api/buenas-noticias/route.ts
-// Suplentes de «Buenas noticias» (portada). La rotación se calcula en el cliente (lib/buenasNoticias.ts); aquí solo se
+// Suplentes de «Buenas noticias» (Reunión Diaria; antes en la portada). La rotación se calcula en el cliente (lib/buenasNoticias.ts); aquí solo se
 // guardan los cambios por semana.
 // GET: cualquier usuario autenticado. POST { semana: "YYYY-MM-DD" (lunes), nombre: string | null }: requiere acceso a la
-// página "overview" (como las fechas de restauración); nombre null = volver al original de la rotación.
+// página "reunion-diaria", donde está el botón desde el 2026-12-30 (antes "overview"); nombre null = volver al original.
 
 import { NextResponse } from "next/server";
 import { requirePage, requireSession } from "@/lib/users";
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const me = await requirePage(request.headers.get("authorization"), "overview");
+    const me = await requirePage(request.headers.get("authorization"), "reunion-diaria");
     const body = (await request.json().catch(() => null)) as { semana?: unknown; nombre?: unknown } | null;
     const { semana, nombre } = body ?? {};
     if (typeof semana !== "string" || !DATE_RE.test(semana))

@@ -29,6 +29,7 @@ import { INK } from "@/lib/reportTheme";
 import type { DashboardData } from "@/types";
 import { ErrorBox, Loader } from "@/components/ui";
 import Modal from "@/components/Modal";
+import BuenasNoticias from "@/components/BuenasNoticias";
 import { MejorarTexto } from "@/components/MejorarTexto";
 import InformeReunionHoja, { type ReunionPrevia } from "@/components/reunion/InformeReunionHoja";
 import FilaReunionModal from "@/components/reunion/FilaReunionModal";
@@ -332,6 +333,9 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Quién da las buenas noticias (y por eso informa la reunión) cada semana; un suplente cambia aquí mismo a
+              quien informa. Hasta el 2026-12-30 estaba en la portada. */}
+          <BuenasNoticias onCambio={setSuplentes} />
           {enVivo && (
             <button onClick={() => { void refresh(); cargarRoi(); }} disabled={cargandoDatos}
               className="rounded-lg border px-3 py-1.5 text-[0.78rem] font-semibold text-[var(--text-secondary)] disabled:opacity-60" style={{ borderColor: "var(--border)" }}
@@ -495,7 +499,7 @@ Se borra del todo. Si ya se resolvió, mejor usa «✓ Completar». (Las fotos d
             })}
           </div>
           <div className="border-t px-6 py-3 text-[0.72rem] text-[var(--text-muted)]" style={{ borderColor: "var(--border)" }}>
-            El backup solo cambia ese día; el resto de la semana sigue informando {titular}. Para cambiar a quien le toca toda la semana, usa «Buenas noticias» en el Control Tower.
+            El backup solo cambia ese día; el resto de la semana sigue informando {titular}. Para cambiar a quien le toca toda la semana, usa «Buenas noticias» arriba en esta página.
             {accionErr && <div className="mt-1" style={{ color: "var(--bad)" }}>{accionErr}</div>}
           </div>
         </Modal>

@@ -37,7 +37,6 @@ import type { EnOnHold } from "@/lib/onHold";
 import WeeklyProgressChart from "@/components/WeeklyProgressChart";
 import NotificationsBell from "@/components/NotificationsBell";
 import PreprodRestoreDatesModal from "@/components/PreprodRestoreDatesModal";
-import BuenasNoticias from "@/components/BuenasNoticias";
 import PmScoreboard, { playerPalette } from "@/components/PmScoreboard";
 import MetricCell from "@/components/MetricCell";
 import VpaPlayerCard from "@/components/VpaPlayerCard";
@@ -246,9 +245,9 @@ function ControlTower({ data, enPausa }: { data: DashboardData; enPausa: EnOnHol
     <div>
       {/* Próxima restauración de Pre-producción — fechas administradas a mano
           (ver PreprodRestoreDatesModal). Afuera del cuadro de saludo/campanita,
-          alineado a la derecha ("float right"), tamaño justo al contenido. */}
+          alineado a la derecha ("float right"), tamaño justo al contenido. «Buenas noticias» estaba a su izquierda
+          hasta el 2026-12-30: se movió a la Reunión Diaria (pedido del usuario). */}
       <div className="mb-2 flex flex-wrap justify-end gap-2">
-        <BuenasNoticias />
         <button
           onClick={() => setShowPreprodDates(true)}
           // Teléfono: puede bajar de línea (en una sola era más ancho que la pantalla y se cortaba a la izquierda).

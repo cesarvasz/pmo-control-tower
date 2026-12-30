@@ -1,7 +1,8 @@
 "use client";
 
-// «Buenas noticias» (portada, a la izquierda de la próxima restauración de Pre-producción): quién da las buenas noticias
-// de la semana. El cuadro solo muestra el nombre el viernes previo y el día en que se dan (lunes, o martes si el lunes es
+// «Buenas noticias» (en la barra de la Reunión Diaria; hasta el 2026-12-30 estaba en la portada, junto a la próxima
+// restauración de Pre-producción): quién da las buenas noticias de la semana, que es también quien informa la Reunión
+// Diaria. El cuadro solo muestra el nombre el viernes previo y el día en que se dan (lunes, o martes si el lunes es
 // asueto); el resto de la semana queda solo el rótulo. Al hacer clic se abre la lista de la semana actual y las 8
 // siguientes, donde se puede elegir un suplente. La rotación está en lib/buenasNoticias.ts.
 
@@ -12,7 +13,9 @@ import { useRecargaEnVivo } from "@/components/EnVivo";
 import { fmtDateWithWeekday, today } from "@/lib/business";
 import { NOMBRES_BUENAS_NOTICIAS, listaDeSemanas, nombreVisibleHoy } from "@/lib/buenasNoticias";
 
-export default function BuenasNoticias() {
+/** `onCambio`: recibe los suplentes tras guardar uno, para que la página que lo muestra (la Reunión Diaria, que de ahí
+ *  saca quién informa) se ponga al día sin esperar el aviso en vivo, que no llega a la pestaña que hizo el cambio. */
+export default function BuenasNoticias({ onCambio }: { onCambio?: (suplentes: Record<string, string>) => void } = {}) {
   const [suplentes, setSuplentes] = useState<Record<string, string>>({});
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
@@ -47,7 +50,9 @@ export default function BuenasNoticias() {
         body: JSON.stringify({ semana, nombre }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
-      setSuplentes(((await res.json()) as { suplentes: Record<string, string> }).suplentes);
+      const nuevos = ((await res.json()) as { suplentes: Record<string, string> }).suplentes;
+      setSuplentes(nuevos);
+      onCambio?.(nuevos);
       setEditando(null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar el suplente");
