@@ -5,7 +5,7 @@ import type { ProjItem, ProjSubitem } from "@/types";
 import type { RiesgoPrioridad } from "@/features/tableros/dominio/riesgos";
 import {
   avanceDeMeta, avanceVsPlanPrioridad, cerradosEnTiempoSemana, conteoHitos, cuentaEnPrioridad, elementosDePrioridad,
-  hitosPrioridad, metasKpiDe, pctDeMeta, pmsDePrioridad, PRIORIDADES_DE_PRUEBA, prioridadesConClaseA, riesgosDeLigados, riesgosSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
+  hitosPrioridad, metasKpiDe, pctDeMeta, pmsDePrioridad, PRIORIDADES_DE_PRUEBA, prioridadesConClaseA, numeroPrioridad, conNumero, ordenarPorNumero, riesgosDeLigados, riesgosSemana, saludPrioridad, sinAtrasosComoCien, type MetaKpi,
 } from "./prioridades";
 
 const d = (s: string) => new Date(`${s}T00:00:00`);
@@ -63,6 +63,22 @@ describe("elementosDePrioridad", () => {
     expect(elementosDePrioridad(p, els).elementos.map((e) => e.id)).toEqual(["t"]);
     expect(prioridadesConClaseA([p, { ...p, id: "otra" }], els).map((x) => x.id)).toEqual([id]);
     expect(prioridadesConClaseA([{ id, proyectos: [], pml: [] }], [])).toHaveLength(1);
+  });
+});
+
+describe("número de la prioridad", () => {
+  it("el código de su proyecto sin «PM-»; con varios, juntos; sin proyectos, nada", () => {
+    expect(numeroPrioridad([{ tipo: "proyecto", codigo: "PM-2701" }])).toBe("2701");
+    expect(numeroPrioridad([{ tipo: "proyecto", codigo: "pm-2702" }, { tipo: "proyecto", codigo: "PM-2711" }, { tipo: "pml", codigo: "PML-1" }])).toBe("2702 / 2711");
+    expect(numeroPrioridad([])).toBeNull();
+  });
+  it("conNumero: «2701 - Simplificar Backoffice»; sin número, el texto tal cual", () => {
+    expect(conNumero("Simplificar Backoffice", "2701")).toBe("2701 - Simplificar Backoffice");
+    expect(conNumero("Soporte GT", null)).toBe("Soporte GT");
+  });
+  it("ordenarPorNumero: de menor a mayor, las sin número al final", () => {
+    const ps = [{ id: "a", n: "2710" }, { id: "b", n: null }, { id: "c", n: "2701" }, { id: "d", n: "2705" }];
+    expect(ordenarPorNumero(ps, (p) => p.n).map((p) => p.id)).toEqual(["c", "d", "a", "b"]);
   });
 });
 
@@ -193,9 +209,10 @@ describe("avanceVsPlanPrioridad (el Avance vs Plan del Status Card)", () => {
 });
 
 describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
-  it("Aduana 2027: anual % DUCAs sin intervención humana ≥ 50 %; Q1 100 DUCAs; actual 0", () => {
+  it("Aduana 2027: anual % DUCAs sin intervención humana ≥ 65 % (antes 50 %); Q1 100 DUCAs; actual 0; Beneficio $ 52,790", () => {
     const m = metasKpiDe(" ADUANA ", 2027);
-    expect(m?.anual).toEqual({ indicador: "% DUCAs sin intervención humana", medida: "porcentaje", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 });
+    expect(m?.anual).toEqual({ indicador: "% DUCAs sin intervención humana", medida: "porcentaje", meta: 0.65, metaTexto: "≥ 65 %", actual: 0 });
+    expect(m?.beneficio).toEqual({ indicador: "", medida: "monto", meta: 52790, metaTexto: "$52,790", actual: null });
     expect(m?.trimestres[1]).toMatchObject({ medida: "cantidad", unidad: "DUCAs", meta: 100, metaTexto: "100 DUCAs", actual: 0 });
     expect(m?.trimestres[2]).toBeUndefined();
     expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
@@ -219,14 +236,32 @@ describe("metasKpiDe (datos fijos mientras no hay fuente)", () => {
     expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
     expect(avanceDeMeta({ ...m!.trimestres[1]!, actual: 10 })).toBeCloseTo(0.25);
   });
-  it("Air & Sea 2027: dos metas anuales (liberación naviera sin meta, recompra 10 % de Files); Q1 33 % de satisfacción; actual 0", () => {
+  it("Air & Sea 2027: liberación naviera meta 90 %, recompra 10 % de Files; Q1 NPS cliente (un número) meta 75; actual 0", () => {
     const m = metasKpiDe("Air & Sea", 2027);
-    expect(m?.anual).toMatchObject({ indicador: "% de liberación naviera a tiempo", medida: "porcentaje", meta: null, actual: 0 });
+    expect(m?.anual).toEqual({ indicador: "% de liberación naviera a tiempo", medida: "porcentaje", meta: 0.9, metaTexto: "90 %", actual: 0 });
     expect(m?.anual2).toEqual({ indicador: "% de Files con recompra", medida: "porcentaje", meta: 0.1, metaTexto: "10 %", actual: 0 });
-    expect(m?.trimestres[1]).toEqual({ indicador: "% de satisfacción del cliente", medida: "porcentaje", meta: 0.33, metaTexto: "33 %", actual: 0 });
+    expect(m?.trimestres[1]).toEqual({ indicador: "NPS cliente", medida: "numero", meta: 75, metaTexto: "75", actual: 0 });
     expect(pctDeMeta(m!.trimestres[1]!)).toBe(0);
+    expect(avanceDeMeta({ ...m!.trimestres[1]!, actual: 30 })).toBeCloseTo(0.4); // la barra: 30 de 75
+    expect(m?.beneficio).toEqual({ indicador: "CM1", medida: "monto", meta: 2178521.11, metaTexto: "$2,178,521.11", actual: null });
     expect(avanceDeMeta({ ...m!.anual2!, actual: 0.05 })).toBeCloseTo(0.5);
-    expect(metasKpiDe("Aduana", 2027)?.anual2).toBeUndefined(); // las demás siguen con la tarjeta de la semana
+    expect(metasKpiDe("Aduana", 2027)?.anual2).toBeUndefined(); // Aduana sigue con una sola meta anual
+  });
+  it("Cuentas regionales 2027: 30 cuentas e incremento CM1 15 % (anuales), Q1 5 citas; actual 0; Beneficio $ sin definir", () => {
+    const m = metasKpiDe("Cuentas regionales", 2027);
+    // Cuentas y citas son números (sin % ni «0 de 30»).
+    expect(m?.anual).toEqual({ indicador: "Cantidad de cuentas regionales", medida: "numero", meta: 30, metaTexto: "30", actual: 0 });
+    expect(m?.anual2).toMatchObject({ indicador: "Incremento CM1", medida: "porcentaje", meta: 0.15, actual: 0 });
+    expect(m?.trimestres[1]).toEqual({ indicador: "Citas con clientes regionales", medida: "numero", meta: 5, metaTexto: "5", actual: 0 });
+    expect(m?.beneficio).toBeUndefined();
+    expect(avanceDeMeta({ ...m!.anual!, actual: 6 })).toBeCloseTo(0.2); // la barra: 6 de 30 cuentas
+  });
+  it("CEDI Sur 2027 (corto «CediSur»): migración a Volt, 37 clientes en el año y 3 en el Q1, números con actual 0", () => {
+    const m = metasKpiDe("CediSur", 2027);
+    expect(m?.anual).toEqual({ indicador: "Migración a Volt (clientes)", medida: "numero", meta: 37, metaTexto: "37", actual: 0 });
+    expect(m?.trimestres[1]).toEqual({ indicador: "Migración a Volt (clientes)", medida: "numero", meta: 3, metaTexto: "3", actual: 0 });
+    expect(m?.anual2).toBeUndefined();
+    expect(m?.beneficio).toBeUndefined();
   });
   it("una cantidad sin meta: sin % de avance", () => {
     const sinMeta: MetaKpi = { indicador: "x", medida: "cantidad", unidad: "clientes", meta: null, metaTexto: "por definir", actual: 5 };

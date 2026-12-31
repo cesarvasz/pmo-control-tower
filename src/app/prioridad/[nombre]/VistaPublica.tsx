@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import CpmGantt from "@/components/prioridades/CpmGantt";
 import { Acuerdos, ChipsProyectos, Marco, SinCronograma, trimestreDeMeta, VistaTablero } from "@/components/prioridades/Tablero";
 import { horaGuatemala, type AcuerdosPublicos, type CpmPublico, type VistaPublica } from "@/lib/prioridadPublica";
+import { conNumero, numeroPrioridad } from "@/lib/prioridades";
 import type { Acuerdo, CierreAcuerdo, DatosAcuerdo } from "@/features/tableros/dominio/acuerdos";
 import Esqueleto from "./Esqueleto";
 import s from "./vistaPublica.module.css";
@@ -92,7 +93,9 @@ export default function VistaPublicaPrioridad({ vista, acuerdos: delServidor }: 
   // gestores de contraseñas, traductores). Los datos ya vienen con la página: se dibuja al instante al cargar.
   const enNavegador = useSyncExternalStore(sinSuscripcion, () => true, () => false);
 
-  const { prioridad: p } = vista;
+  // El número de su proyecto delante del nombre (2026-12-31, como en /prioridades): «2701 - Simplificar Backoffice».
+  const numero = numeroPrioridad(proyectos);
+  const p = { ...vista.prioridad, nombre: conNumero(vista.prioridad.nombre, numero), corto: conNumero(vista.prioridad.corto || vista.prioridad.nombre, numero) };
   if (!enNavegador) return <Esqueleto titulo={p.nombre} anio={p.anio} />;
   return (
     <main className={s.pagina}>

@@ -18,7 +18,7 @@ import { useDashboardEnVivo, useData } from "@/context/DataContext";
 import { today } from "@/lib/business";
 import { buildBoardMaps } from "@/lib/players";
 import { elementosPortafolio, type ElementoPortafolio } from "@/lib/portafolio";
-import { prioridadesConClaseA, sinAtrasosComoCien } from "@/lib/prioridades";
+import { conNumero, numeroPrioridad, ordenarPorNumero, prioridadesConClaseA, sinAtrasosComoCien } from "@/lib/prioridades";
 import {
   avanceVsPlanPrioridad, cerradosEnTiempoSemana, elementosDePrioridad, hitosPrioridad, metasKpiDe, pmsDePrioridad, riesgosSemana,
   saludPrioridad,
@@ -67,16 +67,19 @@ function Prioridades({ data }: { data: DashboardData }) {
   if (error) return <ErrorBox msg={error} />;
   if (!api) return <Loader />;
 
-  // Solo las prioridades con algún proyecto Clase A (2026-12-30, pedido del usuario).
-  const visibles = prioridadesConClaseA(api.prioridades, elementos);
+  // Solo las prioridades con algún proyecto Clase A (2026-12-30, pedido del usuario), con el número de su proyecto delante y
+  // ordenadas de menor a mayor por ese número (2026-12-31: «2701 - Simplificar Backoffice»).
+  const numeroDe = (p: Prioridad) => numeroPrioridad(elementosDePrioridad(p, elementos).elementos);
+  const visibles = ordenarPorNumero(prioridadesConClaseA(api.prioridades, elementos), numeroDe);
   const prioridad = visibles.find((p) => p.id === elegida) ?? visibles[0] ?? null;
+  const pestanas = visibles.map((p) => ({ ...p, corto: conNumero(p.corto || p.nombre, numeroDe(p)), nombre: conNumero(p.nombre, numeroDe(p)) }));
   const anioTablero = api.anio ?? hoy.getFullYear();
 
   return (
     <Marco
       anio={anioTablero}
-      titulo={prioridad?.nombre ?? `Prioridades C807 ${anioTablero}`}
-      pestanas={visibles}
+      titulo={prioridad ? conNumero(prioridad.nombre, numeroDe(prioridad)) : `Prioridades C807 ${anioTablero}`}
+      pestanas={pestanas}
       elegida={prioridad?.id ?? null}
       onElegir={setElegida}
       anios={api.anios}

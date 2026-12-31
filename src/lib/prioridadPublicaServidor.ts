@@ -127,10 +127,10 @@ export async function vistaPublicaDePrioridad(texto: string, anio: number | null
   }
   const p = busqueda.prioridad;
   // Los acuerdos se editan desde la vista: siempre de la base (una consulta), nunca de la copia de la vista. La clave lleva la
-  // versión de la forma de VistaPublica (2 = con metaSemana; 3 = resumen en números y solo Clase A, 2026-12-30): una copia vieja
+  // versión de la forma de VistaPublica (2 = con metaSemana; 3 = resumen en números y solo Clase A, 2026-12-30; 4–6 = metas «numero» y «monto» y sus datos, 2026-12-31): una copia vieja
   // en memoria no llega a la página nueva.
   const [vista, acuerdos] = await Promise.all([
-    conCache({ clave: `prioridad-publica:vista:v3:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
+    conCache({ clave: `prioridad-publica:vista:v7:${p.id}`, ...COPIA, traer: () => armarVista(p) }),
     listarAcuerdos(p.id),
   ]);
   return { tipo: "ok", vista, acuerdos };

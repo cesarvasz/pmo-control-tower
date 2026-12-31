@@ -14,7 +14,7 @@ import {
 } from "@/lib/prioridades";
 import { spiTone, TONE, type Tone } from "@/lib/reportTheme";
 import {
-  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, riesgoAbierto, type EstadoRiesgo, type NivelCriticidad,
+  codigoRiesgo, criticidad, mitigacionVencida, nivelCriticidad, type EstadoRiesgo, type NivelCriticidad,
   type RiesgoPrioridad,
 } from "@/features/tableros/dominio/riesgos";
 import {
@@ -180,7 +180,7 @@ export function VistaTablero({
 
       <section className={`${s.grid} ${s.g2} ${s.mt}`}>
         <div className={s.card}><h2>Hitos de la próxima semana</h2><TablaHitos hitos={hitos} /></div>
-        <div className={s.card}><h2>Riesgos principales y mitigación</h2><TablaRiesgos riesgos={riesgos} hoy={hoyIso} /></div>
+        <div className={s.card}><h2>Riesgos</h2><TablaRiesgos riesgos={riesgos} hoy={hoyIso} /></div>
       </section>
 
       <section className={`${s.grid} ${s.g2} ${s.mt}`}>
@@ -200,17 +200,29 @@ export function VistaTablero({
  *  actual. Meta en cantidad (100 DUCAs): el % es cuánto se lleva y abajo «N de 100 DUCAs». KPI sin meta todavía: el actual y
  *  «Meta por definir», barra vacía. Sin KPI: «KPI por definir» (o el texto de `pendiente`). */
 function MetaCard({ nivel, m, pendiente = "KPI por definir" }: { nivel: string; m: MetaKpi | null; pendiente?: string }) {
+  // Un monto (Beneficio $): grande, con el indicador en pequeño debajo (CM1); sin meta ni barra.
+  if (m?.medida === "monto") {
+    return (
+      <div className={s.meta} title={`${nivel}: ${m.metaTexto}${m.indicador ? ` (${m.indicador})` : ""}`}>
+        <div className={s.lbl}>{nivel}</div>
+        <div className={s.nums} style={{ marginTop: 6 }}><span className={s.pct}>{m.metaTexto}</span></div>
+        {m.indicador && <div className={s.nota} style={{ marginTop: 4 }}>{m.indicador}</div>}
+      </div>
+    );
+  }
   const pct = m ? pctDeMeta(m) : null;
   const avance = m ? avanceDeMeta(m) : 0;
   const cuenta = m?.medida === "cantidad" && m.actual !== null && m.meta !== null
     ? `${m.actual.toLocaleString("es")} de ${m.meta.toLocaleString("es")}${m.unidad ? ` ${m.unidad}` : ""}` : null;
-  const lectura = m ? (cuenta ? `${porcentaje(pct)}: ${cuenta}` : `actual ${porcentaje(pct)} · meta ${m.metaTexto}`) : "";
+  // Un «numero» (NPS cliente) se muestra tal cual, sin %.
+  const grande = !m ? "—" : m.medida === "numero" ? (m.actual === null ? "—" : m.actual.toLocaleString("es")) : porcentaje(pct);
+  const lectura = m ? (cuenta ? `${grande}: ${cuenta}` : `actual ${grande} · meta ${m.metaTexto}`) : "";
   return (
     <div className={s.meta} title={m ? `${m.indicador}: ${lectura}` : undefined}>
       <div className={s.lbl}>{nivel}</div>
       <div className={s.val} style={{ fontSize: 14 }}>{m ? m.indicador : <span className={s.vacio}>{pendiente}</span>}</div>
       <div className={s.nums}>
-        <span className={s.pct}>{m ? porcentaje(pct) : "—"}</span>
+        <span className={s.pct}>{grande}</span>
         {m && <span>Meta {m.metaTexto}</span>}
       </div>
       <div className={s.bar} role="img" aria-label={m ? `${lectura} (meta ${m.metaTexto})` : "Sin meta"}>
@@ -328,24 +340,25 @@ function TablaDeRiesgos({ riesgos, hoy, completo = false }: { riesgos: RiesgoPri
   );
 }
 
-type FiltroRiesgos = { tipo: "pendientes" } | { tipo: "cerrados" } | { tipo: "responsable"; nombre: string };
+type FiltroRiesgos = { tipo: "resueltos" } | { tipo: "responsable"; nombre: string };
 
-/** Un riesgo resuelto: Mitigado o Cerrado (2026-12-30, decisión del usuario para el filtro «Cerrados»). */
+/** Un riesgo resuelto: Mitigado o Cerrado (2026-12-30, decisión del usuario para el filtro «Resueltos»). */
 const riesgoResuelto = (e: EstadoRiesgo) => e === "Mitigado" || e === "Cerrado";
 
 /** Los riesgos de los proyectos ligados (pestaña «Riesgos» de cada tablero). Solo los botones-filtro (desde el 2026-12-30,
- *  pedido del usuario: ya no va la tabla con los abiertos más críticos); cada uno abre una ventana: «Pendientes» = los abiertos
- *  (aún sin resolver), «Cerrados» = los Mitigados y Cerrados (solo si hay alguno), y uno por responsable con TODOS sus riesgos
- *  (primero los pendientes; propuesta mía). El número del botón = las filas de su ventana. */
+ *  pedido del usuario: ya no va la tabla con los abiertos más críticos); cada uno abre una ventana. Desde el 2026-12-31 (pedido
+ *  del usuario) ya no hay «Pendientes»: va uno por responsable con sus riesgos SIN resolver y «Resueltos» con los Mitigados y
+ *  Cerrados (solo si hay alguno); un riesgo resuelto sale del botón de su responsable y pasa a «Resueltos». El número del botón =
+ *  las filas de su ventana. */
 function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy: string }) {
   const [filtro, setFiltro] = useState<FiltroRiesgos | null>(null);
   if (!riesgos) return <p className={s.vacio}>Cargando riesgos…</p>;
-  const abiertos = riesgos.filter((r) => riesgoAbierto(r.estado));
   const cerrados = riesgos.filter((r) => riesgoResuelto(r.estado));
 
-  // Por responsable, en el orden en que llegan (abiertos primero, del más crítico al menos).
+  // Por responsable, sus riesgos sin resolver, en el orden en que llegan (abiertos primero, del más crítico al menos).
   const porPersona = new Map<string, RiesgoPrioridad[]>();
   for (const r of riesgos) {
+    if (riesgoResuelto(r.estado)) continue;
     const quien = r.responsable?.trim() || SIN_RESPONSABLE;
     porPersona.set(quien, [...(porPersona.get(quien) ?? []), r]);
   }
@@ -353,16 +366,13 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
     .sort((a, b) => (a === SIN_RESPONSABLE ? 1 : b === SIN_RESPONSABLE ? -1 : a.localeCompare(b, "es")));
 
   const enVentana = !filtro ? []
-    : filtro.tipo === "pendientes" ? abiertos
-    : filtro.tipo === "cerrados" ? cerrados
+    : filtro.tipo === "resueltos" ? cerrados
     : porPersona.get(filtro.nombre) ?? [];
   const titulo = !filtro ? ""
-    : filtro.tipo === "pendientes" ? "Riesgos pendientes"
-    : filtro.tipo === "cerrados" ? "Riesgos cerrados"
+    : filtro.tipo === "resueltos" ? "Riesgos resueltos"
     : `Riesgos de ${filtro.nombre}`;
-  const explica = filtro?.tipo === "pendientes" ? "Los que aún no se resuelven (Identificados o En mitigación), del más crítico al menos."
-    : filtro?.tipo === "cerrados" ? "Los ya resueltos: Mitigados o Cerrados."
-    : "Todos sus riesgos en los proyectos ligados: primero los pendientes.";
+  const explica = filtro?.tipo === "resueltos" ? "Los ya resueltos: Mitigados o Cerrados."
+    : "Sus riesgos sin resolver en los proyectos ligados, del más crítico al menos (los resueltos están en «Resueltos»).";
   const cerrar = () => setFiltro(null);
 
   return (
@@ -370,19 +380,16 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
       {riesgos.length === 0 && <p className={s.vacio}>Sin riesgos en los proyectos ligados.</p>}
       {riesgos.length > 0 && (
         <div className={s.chips} role="group" aria-label="Filtrar riesgos">
-          <button type="button" aria-haspopup="dialog" title="Ver los riesgos que aún no se resuelven" onClick={() => setFiltro({ tipo: "pendientes" })}>
-            Pendientes · {abiertos.length}
-          </button>
-          {cerrados.length > 0 && (
-            <button type="button" aria-haspopup="dialog" title="Ver los riesgos ya resueltos (Mitigados o Cerrados)" onClick={() => setFiltro({ tipo: "cerrados" })}>
-              Cerrados · {cerrados.length}
-            </button>
-          )}
           {personas.map((p) => (
             <button key={p} type="button" aria-haspopup="dialog" title={`Ver los riesgos de ${p}`} onClick={() => setFiltro({ tipo: "responsable", nombre: p })}>
               {p} · {porPersona.get(p)!.length}
             </button>
           ))}
+          {cerrados.length > 0 && (
+            <button type="button" aria-haspopup="dialog" title="Ver los riesgos ya resueltos (Mitigados o Cerrados)" onClick={() => setFiltro({ tipo: "resueltos" })}>
+              Resueltos · {cerrados.length}
+            </button>
+          )}
         </div>
       )}
       {/* La ventana va a document.body: dentro del tablero (container-type) un position: fixed no cubriría la pantalla. */}
@@ -399,7 +406,7 @@ function TablaRiesgos({ riesgos, hoy }: { riesgos: RiesgoPrioridad[] | null; hoy
             <div className={s.ventanaCuerpo}>
               {enVentana.length
                 ? <TablaDeRiesgos riesgos={enVentana} hoy={hoy} completo />
-                : <p className={s.vacio}>Sin riesgos pendientes.</p>}
+                : <p className={s.vacio}>Sin riesgos.</p>}
             </div>
           </div>
         </Modal>,

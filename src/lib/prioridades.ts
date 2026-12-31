@@ -62,6 +62,23 @@ export function elementosDePrioridad(
   };
 }
 
+/** El número de una prioridad (2026-12-31, pedido del usuario): el código de su proyecto sin «PM-» (PM-2701 → «2701»). Hoy cada
+ *  prioridad tiene un solo proyecto que cuenta; con varios, se juntan con « / ». null sin proyectos. Se le pasan los proyectos que
+ *  cuentan (elementosDePrioridad), así la de pruebas (PMO APP) también lleva el suyo. */
+export function numeroPrioridad(proyectos: Pick<ElementoPortafolio, "tipo" | "codigo">[]): string | null {
+  const numeros = [...new Set(proyectos.filter((e) => e.tipo === "proyecto" && e.codigo).map((e) => e.codigo.trim().replace(/^PM-/i, "")))];
+  return numeros.length ? numeros.join(" / ") : null;
+}
+
+/** Las prioridades de menor a mayor por su número (2026-12-31, pedido del usuario); las que no tienen, al final, en su orden. */
+export function ordenarPorNumero<P>(prioridades: P[], numeroDe: (p: P) => string | null): P[] {
+  const valor = (p: P) => { const n = parseInt(numeroDe(p) ?? "", 10); return Number.isFinite(n) ? n : Infinity; };
+  return prioridades.map((p, i) => ({ p, i, v: valor(p) })).sort((a, b) => a.v - b.v || a.i - b.i).map((x) => x.p);
+}
+
+/** «2701 - Simplificar Backoffice»: el texto con el número delante (sin número, tal cual). */
+export const conNumero = (texto: string, numero: string | null): string => (numero ? `${numero} - ${texto}` : texto);
+
 /** Las prioridades que se muestran (2026-12-30, pedido del usuario): solo las que tienen al menos un proyecto Clase A ligado. Las
  *  que solo tienen proyectos B/C, sin clasificar, PML o nada no salen ni en /prioridades ni en la vista pública. Excepción: las
  *  de PRIORIDADES_DE_PRUEBA salen siempre. */
@@ -232,8 +249,10 @@ export interface MetaKpi {
   /** Qué se mide («% DUCAs sin intervención humana»). */
   indicador: string;
   /** «porcentaje»: la meta y el actual son 0–1 y el % que se muestra es el actual. «cantidad»: son cantidades de `unidad`
-   *  (100 DUCAs) y el % que se muestra es el avance, actual ÷ meta. */
-  medida: "porcentaje" | "cantidad";
+   *  (100 DUCAs) y el % que se muestra es el avance, actual ÷ meta. «numero» (2026-12-31, NPS cliente de Air & Sea): un valor que
+   *  se muestra tal cual, sin %; la barra es actual ÷ meta. «monto» (2026-12-31, Beneficio $ de Air & Sea): un monto en dólares
+   *  (en `meta`) que se muestra grande, con el indicador en pequeño debajo (CM1); sin barra. */
+  medida: "porcentaje" | "cantidad" | "numero" | "monto";
   unidad?: string;
   /** La meta y cómo se escribe («≥ 50 %», «100 DUCAs»). meta null = el KPI ya se conoce pero su meta todavía no (metaTexto
    *  «por definir»): la tarjeta muestra el actual y la barra queda vacía. */
@@ -243,7 +262,7 @@ export interface MetaKpi {
   actual: number | null;
 }
 
-/** El % de la tarjeta: el valor actual si la meta es un porcentaje; el avance (actual ÷ meta) si es una cantidad. */
+/** El % de la tarjeta: el valor actual si la meta es un porcentaje; el avance (actual ÷ meta) si es una cantidad o un número. */
 export function pctDeMeta(m: MetaKpi): number | null {
   if (m.actual === null) return null;
   if (m.medida === "porcentaje") return m.actual;
@@ -262,22 +281,26 @@ export interface MetasKpi {
   /** Por trimestre (1–4). */
   trimestres: Partial<Record<number, MetaKpi>>;
   /** Beneficio $ de la prioridad (2026-12-30, pedido del usuario: tarjeta en todas, donde iba la «Meta de la semana»). Dato fijo
-   *  como las demás metas; sin él la tarjeta dice «Por definir». Aún no hay ningún monto: el de Aduana está pendiente. */
+   *  como las demás metas; sin él la tarjeta dice «Por definir». Hoy Air & Sea y Aduana (2026-12-31, medida «monto»). */
   beneficio?: MetaKpi | null;
 }
 
 const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 /** PROVISIONAL (2026-12-29, pedido del usuario): las metas se calcularán como KPIs cuando exista su fuente de datos. Mientras,
- *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Aduana, FI BackOffice y Air & Sea 2027. */
+ *  datos fijos por prioridad (su «Nombre corto», sin tildes ni mayúsculas) y año. Aduana, FI BackOffice, Air & Sea, Cuentas
+ *  regionales y CEDI Sur 2027. */
 export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> = {
   aduana: {
     2027: {
-      anual: { indicador: "% DUCAs sin intervención humana", medida: "porcentaje", meta: 0.5, metaTexto: "≥ 50 %", actual: 0 },
+      // 2026-12-31 (usuario): la meta anual sube de 50 % a 65 %.
+      anual: { indicador: "% DUCAs sin intervención humana", medida: "porcentaje", meta: 0.65, metaTexto: "≥ 65 %", actual: 0 },
       // 2026-12-29 (usuario): la meta del Q1 es una CANTIDAD, 100 DUCAs; el % es cuánto se lleva de esas 100.
       trimestres: {
         1: { indicador: "DUCAs sin intervención humana", medida: "cantidad", unidad: "DUCAs", meta: 100, metaTexto: "100 DUCAs", actual: 0 },
       },
+      // 2026-12-31 (usuario): Beneficio $ 52,790 (sin indicador debajo).
+      beneficio: { indicador: "", medida: "monto", meta: 52790, metaTexto: "$52,790", actual: null },
     },
   },
   // 2026-12-29 (usuario): anual «reducción de horas extras», actual 0 %, SIN meta todavía; Q1 40 clientes usando FactFast, actual 0.
@@ -289,14 +312,37 @@ export const METAS_KPI_PROVISIONALES: Record<string, Record<number, MetasKpi>> =
       },
     },
   },
-  // 2026-12-29 (usuario): DOS metas anuales (sin la de la semana): liberación naviera a tiempo (sin número todavía) y recompra en
-  // el 10 % de los Files; Q1 33 % de satisfacción del cliente. Todas con actual 0 %.
+  // 2026-12-29 (usuario): DOS metas anuales (sin la de la semana): liberación naviera a tiempo y recompra en el 10 % de los Files.
+  // 2026-12-31 (usuario): liberación naviera con meta 90 %; el Q1 pasa a «NPS cliente», un número (no %), actual 0 y meta 75.
   "air & sea": {
     2027: {
-      anual: { indicador: "% de liberación naviera a tiempo", medida: "porcentaje", meta: null, metaTexto: "por definir", actual: 0 },
+      anual: { indicador: "% de liberación naviera a tiempo", medida: "porcentaje", meta: 0.9, metaTexto: "90 %", actual: 0 },
       anual2: { indicador: "% de Files con recompra", medida: "porcentaje", meta: 0.1, metaTexto: "10 %", actual: 0 },
       trimestres: {
-        1: { indicador: "% de satisfacción del cliente", medida: "porcentaje", meta: 0.33, metaTexto: "33 %", actual: 0 },
+        1: { indicador: "NPS cliente", medida: "numero", meta: 75, metaTexto: "75", actual: 0 },
+      },
+      // 2026-12-31 (usuario): Beneficio $ 2,178,521.11, «CM1» en pequeño.
+      beneficio: { indicador: "CM1", medida: "monto", meta: 2178521.11, metaTexto: "$2,178,521.11", actual: null },
+    },
+  },
+  // 2026-12-31 (usuario, 2704): DOS metas anuales, 30 cuentas regionales e incremento del CM1 del 15 %; Q1 5 citas con clientes
+  // regionales. Todas con actual 0. Beneficio $ sin definir. Las cuentas y las citas son NÚMEROS (sin %, sin «0 de 30»).
+  "cuentas regionales": {
+    2027: {
+      anual: { indicador: "Cantidad de cuentas regionales", medida: "numero", meta: 30, metaTexto: "30", actual: 0 },
+      anual2: { indicador: "Incremento CM1", medida: "porcentaje", meta: 0.15, metaTexto: "15 %", actual: 0 },
+      trimestres: {
+        1: { indicador: "Citas con clientes regionales", medida: "numero", meta: 5, metaTexto: "5", actual: 0 },
+      },
+    },
+  },
+  // 2026-12-31 (usuario, 2706; nombre corto «CediSur»): migración a Volt, 37 clientes en el año y 3 en el Q1, actual 0. Son
+  // NÚMEROS como en Cuentas regionales. Beneficio $ sin definir.
+  cedisur: {
+    2027: {
+      anual: { indicador: "Migración a Volt (clientes)", medida: "numero", meta: 37, metaTexto: "37", actual: 0 },
+      trimestres: {
+        1: { indicador: "Migración a Volt (clientes)", medida: "numero", meta: 3, metaTexto: "3", actual: 0 },
       },
     },
   },
