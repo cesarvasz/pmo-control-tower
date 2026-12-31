@@ -161,6 +161,26 @@ export function calcNpsFromRecords(records: NpsRecord[], pm?: string): NpsData {
   return { nps, promoters, passives, detractors, total, responses, questions, overallAvg };
 }
 
+/**
+ * Ajustes manuales del NPS de un PM por MES (AAAA-MM → PM → NPS). Mientras dura ese mes, su NPS (en su Player, el KPI y la tarjeta
+ * del PM en Control Tower) es este número en vez del de sus encuestas. Pedido del usuario 2026-12-31: «las notas NPS de David Guzmán
+ * y Luis Aguilar se bajarán a 38 (PMO Táctica) para dejarlas igual que Daniela; por este mes será así». El NPS global y la página
+ * Encuestas siguen con las encuestas tal cual.
+ */
+export const NPS_PM_AJUSTES: Record<string, Record<string, number>> = {
+  "2026-12": { "David Guzmán": 38, "Luis Aguilar": 38 },
+};
+
+const mesDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+
+/** El NPS de un PM: el de sus encuestas, o el ajuste manual del mes en curso si lo tiene (ver NPS_PM_AJUSTES). */
+export function npsDelPm(records: NpsRecord[], pm: string, ahora: Date = new Date()): NpsData {
+  const n = calcNpsFromRecords(records, pm);
+  const mes = mesDe(ahora);
+  const fijo = NPS_PM_AJUSTES[mes]?.[pm];
+  return fijo === undefined ? n : { ...n, nps: fijo, ajuste: { calculado: n.nps, mes } };
+}
+
 /** Rangos de clasificación del NPS — FUENTE ÚNICA de color/etiqueta (usados por
  *  npsCfg y por el pop-up de rangos, NpsRangesModal). Puramente descriptivos:
  *  YA NO determinan el logro del componente NPS del KPI — ver npsKpiLogro()

@@ -10,7 +10,7 @@ import { claseDeItemProyecto, claseDePml, fuenteDeClase, type Clase } from "@/li
 import { notasPorClase, partesEvm } from "@/lib/evmClase";
 import { calcBoardMetrics, deriveBoardHealth, esPlantillaLite, splitBoardName, type BoardHealthData } from "@/lib/proj";
 import { REQ_ACTIVE_GRUPOS } from "@/lib/req";
-import { calcNpsFromRecords } from "@/lib/nps";
+import { npsDelPm } from "@/lib/nps";
 import { computeBenefitKpiCku, computeKpi, type DucafastKpi, type ImplementacionKpi, type KpiWeights } from "@/lib/kpi";
 import { metodologiaActual, type MetodologiaMap } from "@/lib/metodologia";
 import { lateExcused, type DelayMap, type DelayResponsible } from "@/lib/delay";
@@ -1593,7 +1593,7 @@ export function calcPmMetrics(
   const evmRaw = calcPmEvm(pm, ini, req, projBoards, boardHealthMap, calMap, clases);
   const evmPct = evmRaw !== null ? Math.round(evmRaw * 100) : null;
 
-  const nps = calcNpsFromRecords(npsRecords, pm);
+  const nps = npsDelPm(npsRecords, pm); // con el ajuste manual del mes, si lo tiene (NPS_PM_AJUSTES)
 
   const pmBoardIdSet = new Set(projBoards.filter((b) => b.pm === pm).map((b) => b.id));
   const entregaArgs = [

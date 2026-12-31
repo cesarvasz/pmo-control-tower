@@ -1,6 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { calcNps, npsCfg, npsKpiLogro } from "./nps";
-import type { SheetRow } from "@/types";
+import { calcNps, npsCfg, npsDelPm, npsKpiLogro } from "./nps";
+import type { NpsRecord, SheetRow } from "@/types";
+
+describe("npsDelPm (ajuste manual del mes)", () => {
+  const rec = (pm: string, nps: number) => ({ pm, answers: { nps } }) as unknown as NpsRecord;
+  const recs = [rec("Luis Aguilar", 10), rec("Luis Aguilar", 10), rec("Daniela Alvarez", 10)];
+  it("en diciembre 2026 David Guzmán y Luis Aguilar quedan en 38 (como Daniela); se guarda lo que daban sus encuestas", () => {
+    const dic = new Date(2026, 11, 31);
+    expect(npsDelPm(recs, "Luis Aguilar", dic)).toMatchObject({ nps: 38, total: 2, ajuste: { calculado: 100, mes: "2026-12" } });
+    expect(npsDelPm(recs, "David Guzmán", dic)).toMatchObject({ nps: 38, ajuste: { calculado: null } });
+    expect(npsDelPm(recs, "David Guzman", dic).ajuste).toBeUndefined(); // el nombre va como en los datos, con tilde
+    expect(npsDelPm(recs, "Daniela Alvarez", dic).ajuste).toBeUndefined();
+  });
+  it("en otro mes, el de sus encuestas", () => {
+    const n = npsDelPm(recs, "Luis Aguilar", new Date(2027, 0, 2));
+    expect(n.nps).toBe(100);
+    expect(n.ajuste).toBeUndefined();
+  });
+});
 
 describe("calcNps", () => {
   const rows: SheetRow[] = [

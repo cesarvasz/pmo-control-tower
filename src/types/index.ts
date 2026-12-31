@@ -628,6 +628,9 @@ export interface NpsData {
   responses: NpsResponse[];
   questions: NpsQuestionAvg[];  // % promedio por pregunta
   overallAvg: number | null;    // promedio total de todas las preguntas
+  /** Solo cuando la PMO fijó a mano el NPS de un PM por ese mes (lib/nps.ts · NPS_PM_AJUSTES): `nps` es el fijado y aquí va el
+   *  que daban sus encuestas. */
+  ajuste?: { calculado: number | null; mes: string };
 }
 
 /** Datos ya procesados que expone el DataContext a las páginas. */

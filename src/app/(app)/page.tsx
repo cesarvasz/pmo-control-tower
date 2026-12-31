@@ -15,7 +15,7 @@ import {
 } from "@/lib/dashboard";
 import type { DelayMap } from "@/lib/delay";
 import { healthStatusFromIndex, pmHealthStatus, EVM_PESOS_TXT, EVM_WEIGHTS, FUENTES_EVM, HEALTH_CFG, VEM_RANGOS_TXT, type HealthStatus } from "@/lib/health";
-import { calcNpsFromRecords, npsCfg } from "@/lib/nps";
+import { npsCfg, npsDelPm } from "@/lib/nps";
 import { REQ_ACTIVE_GRUPOS } from "@/lib/req";
 import { resumenPorClase } from "@/lib/claseCard";
 import type { CalMap, ClaseEntry, DashboardData, IniItem, NpsRecord, OnHoldDoc, ProjBoard, ProjItem, ReqItem } from "@/types";
@@ -538,8 +538,8 @@ function PMPortfolioCard({
   const iniLista = iniSaludDelPM(pm, ini, calMap);
   const planFuturoDue = countPlanFuturoDue(pm, ini);
 
-  // NPS personal del PM (mismas fórmulas, filtrando por PM).
-  const pmNps = calcNpsFromRecords(npsRecords, pm);
+  // NPS personal del PM (mismas fórmulas, filtrando por PM), con el ajuste manual del mes si lo tiene (NPS_PM_AJUSTES).
+  const pmNps = npsDelPm(npsRecords, pm);
   const npsColor = npsCfg(pmNps.nps)?.color ?? "#6b7280";
 
   // Cumplimiento de Entrega del PM: REQ cerrados + hitos ÚNICOS de sus proyectos
@@ -655,7 +655,7 @@ function PMPortfolioCard({
           ), color: "var(--ok)", onClick: () => setShowValue(true), title: `Beneficio HardSaving · Validado (Aprobación VPB): ${fmtMoney(pmBenefitDisplay)} · Confirmado (VPC${pmValueHard.confirmacionRoi ? `, ${pmValueHard.confirmacionRoi}` : ""}): ${fmtMoney(pmValueHard.confirmacionBenefit)} (${Math.round(confRatio * 100)}% de la meta a ${today().getMonth()} meses terminados, ${fmtMoney(metaConfirmacionAcumulada())}) · clic para ver el detalle` },
           { label: "Calidad de Entrega", value: pmReprocesoPct !== null ? `${pmReprocesoPct}%` : "—", color: repColor, title: "Calidad de Entrega · % de unidades limpias sin reproceso imputable al PM" },
           { label: "Cumplimiento de Entrega", value: entPct !== null ? `${entPct}%` : "—", color: entColor, onClick: () => setShowEntregaDetail(true), title: `Cumplimiento de Entrega · ${entOn} a tiempo / ${entLate} con atraso de ${entTotal} · clic para ver el detalle` },
-          { label: "NPS", value: pmNps.nps !== null ? String(pmNps.nps) : "—", color: npsColor, onClick: () => setShowNpsRanges(true), title: `NPS del PM · ${pmNps.total} respuesta${pmNps.total !== 1 ? "s" : ""} · clic para ver cómo se mide`, sub: npsLabel },
+          { label: "NPS", value: pmNps.nps !== null ? String(pmNps.nps) : "—", color: npsColor, onClick: () => setShowNpsRanges(true), title: `NPS del PM · ${pmNps.total} respuesta${pmNps.total !== 1 ? "s" : ""}${pmNps.ajuste ? ` · fijado por la PMO este mes (sus encuestas dan ${pmNps.ajuste.calculado ?? "sin dato"})` : ""} · clic para ver cómo se mide`, sub: npsLabel },
         ];
         return (
           <div className="grid grid-cols-5 border-b" style={{ borderColor: "var(--border)" }}>

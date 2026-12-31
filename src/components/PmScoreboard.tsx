@@ -188,8 +188,9 @@ export default function PmScoreboard({ pms, ini, req, proj, projBoards, boardHea
                   )}
                 </td>
                 {/* NPS (peso 20) */}
-                <td className={`${td} text-center`}>
-                  <div className="tabular-nums font-bold" style={{ color: npsColor }}>{r.nps.nps !== null ? r.nps.nps : "s/d"}</div>
+                <td className={`${td} text-center`}
+                  title={r.nps.ajuste ? `Fijado por la PMO este mes (sus encuestas dan ${r.nps.ajuste.calculado ?? "sin dato"})` : undefined}>
+                  <div className="tabular-nums font-bold" style={{ color: npsColor }}>{r.nps.nps !== null ? r.nps.nps : "s/d"}{r.nps.ajuste ? "*" : ""}</div>
                   {r.nps.nps !== null && <div className="text-[0.62rem] font-semibold text-[var(--text-muted)]">{pts("nps")} pts</div>}
                 </td>
                 {/* Calidad de Entregas — reproceso (peso 10) */}
